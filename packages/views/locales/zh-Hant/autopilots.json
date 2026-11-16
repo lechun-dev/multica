@@ -15,7 +15,14 @@
     },
     "last_run_empty": "--",
     "no_matches": "沒有匹配的自動化",
-    "retry": "重試"
+    "retry": "重試",
+    "title": "Autopilot",
+    "start_blank": "Start from scratch",
+    "empty": {
+      "title": "No autopilots yet",
+      "hint": "Schedule recurring tasks for your AI agents. Pick a template or start from scratch."
+    },
+    "scope_all": "All"
   },
   "status": {
     "active": "啟用",
@@ -117,7 +124,9 @@
       "confirm": "刪除",
       "deleting": "刪除中..."
     },
-    "paused_project_archived": "由於所屬專案已歸檔，自動化已暫停。還原專案後請重新啟用。"
+    "paused_project_archived": "由於所屬專案已歸檔，自動化已暫停。還原專案後請重新啟用。",
+    "section_properties": "Properties",
+    "section_danger": "Danger Zone"
   },
   "access": {
     "title": "管理訪問",
@@ -451,7 +460,16 @@
     "section_assignee": "執行者",
     "section_mode": "模式",
     "section_trigger": "觸發器",
-    "section_creator": "建立者"
+    "section_creator": "建立者",
+    "result_count_title": "Matching automations / all automations",
+    "filter_label": "Filter",
+    "filter_active_count_other": "{{count}} filters",
+    "clear_filters": "Clear filters",
+    "display": "Display",
+    "sort_by": "Sort by",
+    "direction_asc": "Ascending",
+    "direction_desc": "Descending",
+    "section_columns": "Columns"
   },
   "actions": {
     "row_menu": "自動化操作",
@@ -465,7 +483,9 @@
       "cancel": "取消",
       "confirm": "永久刪除",
       "deleting": "刪除中…"
-    }
+    },
+    "selected_other": "{{count}} selected",
+    "clear_selection": "Clear selection"
   },
   "wakeups": {
     "title": "任務喚醒",
@@ -564,7 +584,19 @@
       "load_error": "無法載入喚醒預設值。",
       "edit_instruction": "編輯預設指令",
       "view_instruction": "查看預設指令"
-    }
+    },
+    "scope": "Scope",
+    "next": "Wakeup state",
+    "search": "Search issues or agents",
+    "search_action": "Search",
+    "empty": "No wakeup rules yet",
+    "selected": "{{count}} selected",
+    "clear": "Clear selection",
+    "results": "Page {{page}} · {{count}} results",
+    "previous": "Previous",
+    "next_page": "Next",
+    "wakeup_run": "Runs from wakeup",
+    "clear_filters": "Clear filters"
   },
   "intro": {
     "label": "自動化",

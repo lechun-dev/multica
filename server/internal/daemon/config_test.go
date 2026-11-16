@@ -208,23 +208,27 @@ func TestLoadConfig_WSClaimPollIntervalPrecedence(t *testing.T) {
 	}
 }
 
-// The completed-task retention bound is on by default for every server, not
-// just Multica Cloud: a self-hosted or team-hosted daemon whose issues sit open
-// fills its disk just as fast. The env var still overrides in both directions.
-func TestLoadConfig_CompletedTaskTTLDefaultsBoundedOnEveryServer(t *testing.T) {
+// Completed-task retention is bounded on Multica Cloud only. Self-host keeps
+// keep-until-terminal retention: the private fork deliberately does not turn a
+// routine daemon upgrade into a silent deletion the operator never opted into.
+// The env var still overrides in both directions on every server.
+func TestLoadConfig_CompletedTaskTTLDefaultsBoundedOnlyOnCloud(t *testing.T) {
 	stageFakeAgent(t)
 	redirectTestHome(t, t.TempDir())
 	t.Setenv("SHELL", filepath.Join(t.TempDir(), "missing-shell"))
 
-	for _, serverURL := range []string{
-		"https://" + officialCloudHost,
-		"https://api-staging.multica.ai",
-		"https://multica.example.com",
-		"http://localhost:0",
+	for _, tc := range []struct {
+		serverURL string
+		want      time.Duration
+	}{
+		{"https://" + officialCloudHost, 14 * 24 * time.Hour},
+		{"https://api-staging.multica.ai", 0},
+		{"https://multica.example.com", 0},
+		{"http://localhost:0", 0},
 	} {
-		t.Run(serverURL, func(t *testing.T) {
+		t.Run(tc.serverURL, func(t *testing.T) {
 			overrides := Overrides{
-				ServerURL:      serverURL,
+				ServerURL:      tc.serverURL,
 				WorkspacesRoot: t.TempDir(),
 			}
 
@@ -233,8 +237,8 @@ func TestLoadConfig_CompletedTaskTTLDefaultsBoundedOnEveryServer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("LoadConfig with default completed-task TTL: %v", err)
 			}
-			if cfg.GCCompletedTaskTTL != 14*24*time.Hour {
-				t.Fatalf("GCCompletedTaskTTL = %s, want 14d", cfg.GCCompletedTaskTTL)
+			if cfg.GCCompletedTaskTTL != tc.want {
+				t.Fatalf("GCCompletedTaskTTL = %s, want %s", cfg.GCCompletedTaskTTL, tc.want)
 			}
 
 			// An explicit 0 restores keep-until-terminal retention.
@@ -1606,7 +1610,17 @@ func TestLoadConfig_PrefersNestedChatGPTCodexCLIPath(t *testing.T) {
 }
 
 func TestCodexDesktopAppBundlePaths_IncludesChatGPTAndLegacy(t *testing.T) {
-	paths := codexDesktopAppBundlePaths()
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS app-bundle discovery")
+	}
+	// The package-level init stub keeps default tests from probing real
+	// user-installed bundles; this test asserts the candidate list itself, so
+	// it calls the pure builder the production function wraps.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("resolve home dir: %v", err)
+	}
+	paths := codexDesktopBundlePathsFor(home)
 	const (
 		nestedSuffix = "ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
 		flatSuffix   = "ChatGPT.app/Contents/Resources/codex"

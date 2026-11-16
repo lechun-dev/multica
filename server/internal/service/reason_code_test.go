@@ -233,7 +233,11 @@ func TestRuntimeUnusableNotice(t *testing.T) {
 	}
 }
 
-func TestRuntimeProfileNoticeIncludesManualMigrationPath(t *testing.T) {
+// The private fork replaces custom DSH profile provisioning with the official
+// ACP integration (PRIVATE_FEATURES "Official DeepSeek Harness integration"), so
+// the repair notice must route the user through the official upgrade and must
+// never send them back to the retired custom-profile migration steps.
+func TestRuntimeProfileNoticeIncludesOfficialACPMigrationPath(t *testing.T) {
 	verdict := runtimeVerdict(db.AgentRuntime{
 		Status:   "offline",
 		Metadata: []byte(`{"offline_reason":{"code":"dsh_profile","detail":"the multica DSH profile needs manual migration","installing":false}}`),
@@ -244,14 +248,22 @@ func TestRuntimeProfileNoticeIncludesManualMigrationPath(t *testing.T) {
 	notice := RuntimeUnusableNotice("Kit", verdict)
 	for _, required := range []string{
 		"Kit",
+		"official DSH ACP",
+		"do not install a third-party multica plugin",
+		"Existing DSH settings are not removed",
+		"session history is not automatically migrated",
+	} {
+		if !strings.Contains(notice, required) {
+			t.Errorf("blocked-trigger notice lacks official-ACP instruction %q:\n%s", required, notice)
+		}
+	}
+	for _, retired := range []string{
 		"https://github.com/multica-ai/dsh-multica-runtime",
 		"`dsh.profile.bundles`",
 		"replace `dsh-profile-multica` with `@multica-ai/dsh-runtime`",
-		"back up",
-		"will not migrate",
 	} {
-		if !strings.Contains(notice, required) {
-			t.Errorf("blocked-trigger notice lacks migration instruction %q:\n%s", required, notice)
+		if strings.Contains(notice, retired) {
+			t.Errorf("blocked-trigger notice still instructs the retired custom-profile migration %q:\n%s", retired, notice)
 		}
 	}
 }

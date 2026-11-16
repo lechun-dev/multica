@@ -12,11 +12,15 @@
       "mine": "我的 AI 代理",
       "all": "全部 AI 代理",
       "archived": "已歸檔 AI 代理"
-    }
+    },
+    "tagline": "AI teammates that pick up issues, comment, and update status.",
+    "learn_more": "Learn more →",
+    "search_placeholder": "Search agents…"
   },
   "scope": {
     "mine": "我的",
-    "all": "全部"
+    "all": "全部",
+    "archived": "Archived"
   },
   "sort": {
     "label_recent": "最近活躍",
@@ -52,7 +56,9 @@
       "issue": "指派一個任務給它",
       "done": "（已完成）",
       "connect_runtime": "去接入"
-    }
+    },
+    "title": "No agents yet",
+    "description": "Create an agent, then assign it issues."
   },
   "no_matches": {
     "title": "無匹配項",
@@ -85,7 +91,8 @@
     "fallback_runtime_cloud": "雲端",
     "fallback_runtime_local": "本地",
     "actions_aria": "行操作",
-    "task_count_other": "{{count}} 次執行"
+    "task_count_other": "{{count}} 次執行",
+    "active": "Active"
   },
   "activity_tooltip": {
     "created_today": "今天建立",
@@ -160,7 +167,11 @@
     "copy_link": "複製連結",
     "copy_id": "複製 AI 代理 ID",
     "link_copied_toast": "連結已複製",
-    "id_copied_toast": "AI 代理 ID 已複製"
+    "id_copied_toast": "AI 代理 ID 已複製",
+    "catalog_read_only": "Read-only. You can’t edit this agent.",
+    "runtime_bound": "Runtime bound",
+    "back_to_agents": "Agents",
+    "updated": "Updated {{when}}"
   },
   "inspector": {
     "section_profile": "資料",
@@ -191,11 +202,17 @@
     "rename_required": "名稱必填",
     "edit_description_title": "編輯描述",
     "description_placeholder": "這個 AI 代理做什麼？",
-    "cancel": "取消"
+    "cancel": "取消",
+    "section_execution_hint": "Choose the runtime, model, reasoning level, speed, and parallel task limit.",
+    "section_skills": "Skills",
+    "no_description_placeholder": "No description",
+    "save": "Save"
   },
   "overview": {
     "attention_title": "需要處理的執行",
-    "attention_queued_other": "執行時不可用，當前有 {{count}} 次執行正在排隊。"
+    "attention_queued_other": "執行時不可用，當前有 {{count}} 次執行正在排隊。",
+    "agent_context": "Agent",
+    "access": "Access"
   },
   "sections": {
     "runs_count_other": "{{count}} 次執行",
@@ -248,7 +265,11 @@
     "service_tier_standard_description": "明確使用標準速度和標準用量",
     "service_tier_tooltip": "速度 · {{value}}",
     "service_tier_clear": "執行時預設",
-    "service_tier_clear_title": "清除速度覆蓋，交由本地 Codex 配置決定"
+    "service_tier_clear_title": "清除速度覆蓋，交由本地 Codex 配置決定",
+    "concurrency_tooltip": "Concurrency · {{value}} max concurrent tasks",
+    "model_source_cli": "CLI catalog",
+    "model_source_configured": "Configured",
+    "model_configuration_failed": "System model configuration could not be loaded. CLI models and manual entry remain available."
   },
   "model_dropdown": {
     "label": "模型",
@@ -281,7 +302,9 @@
     "discard_dialog_title": "放棄未儲存的修改？",
     "discard_dialog_description": "當前 tab 有未儲存的修改，離開會丟棄這些修改。",
     "discard_keep": "繼續編輯",
-    "discard_confirm": "放棄修改"
+    "discard_confirm": "放棄修改",
+    "overview": "Overview",
+    "page_navigation_aria": "Agent page"
   },
   "creation_studio": {
     "title": "建立 AI 代理",
@@ -290,7 +313,16 @@
     "step_ai": "透過對話建立",
     "modes": {
       "ai": {
-        "title": "透過 AI 建立"
+        "title": "透過 AI 建立",
+        "description": "Create an editable configuration through conversation."
+      },
+      "blank": {
+        "title": "Start blank",
+        "description": "Set the name, instructions, and runtime yourself."
+      },
+      "template": {
+        "title": "Use a template",
+        "description": "Start from curated instructions and skills, then adapt every detail to your workspace."
       }
     },
     "sections": {
@@ -336,7 +368,11 @@
       "prompt_assistant": "幫助團隊規劃和撰寫專案",
       "thinking": "正在更新草稿…",
       "placeholder": "描述你需要的 AI 代理…",
-      "send": "傳送訊息"
+      "send": "傳送訊息",
+      "setup_title": "Choose a runtime for Agent Builder",
+      "setup_description": "This runtime powers setup and is the default for the new agent.",
+      "start": "Start conversation",
+      "connect_runtime": "Connect a runtime"
     },
     "live_draft": "AI 代理配置",
     "live_draft_hint": "可直接修改草稿。",
@@ -422,7 +458,16 @@
       "footer_selected": "已選：",
       "cancel": "取消",
       "next": "下一步"
-    }
+    },
+    "back": "Go back",
+    "eyebrow": "Agent creation",
+    "choose_title": "How would you like to start?",
+    "recommended": "Recommended",
+    "continue": "Continue",
+    "step_choose": "Choose a starting point",
+    "step_configure": "Review and configure",
+    "create_and_open": "Create & open agent",
+    "created": "{{name}} was created"
   },
   "create_dialog": {
     "name_label": "名稱",
@@ -436,7 +481,9 @@
       "public_desc": "選擇誰可以執行該 AI 代理",
       "public_workspace_option": "工作區內所有人",
       "public_members_group": "指定成員",
-      "public_targets_empty_hint": "至少勾選下方一項——否則該 AI 代理仍為私有。"
+      "public_targets_empty_hint": "至少勾選下方一項——否則該 AI 代理仍為私有。",
+      "label": "Access",
+      "public_members_empty": "No workspace members to choose from"
     },
     "runtime_label": "執行時",
     "runtime_filter_mine": "我的",
@@ -454,7 +501,10 @@
     "squad_join_failed_toast": "AI 代理\"{{name}}\"已建立，但加入小隊失敗：{{error}}。你可以在 Members 標籤裡手動新增。",
     "instructions": {
       "label": "指令",
-      "editor_placeholder": "寫下這個 AI 代理該做什麼、關注什麼、要避開什麼…"
+      "editor_placeholder": "寫下這個 AI 代理該做什麼、關注什麼、要避開什麼…",
+      "placeholder_blank": "Click to write instructions…",
+      "placeholder_duplicate": "Click to view or edit the duplicated instructions",
+      "collapse": "Collapse"
     },
     "skills_section": {
       "label": "Skills",
@@ -473,7 +523,15 @@
       "remove_aria": "移除頭像",
       "select_image_toast": "請選擇圖片檔案。",
       "upload_failed_toast": "頭像上傳失敗"
-    }
+    },
+    "title_create": "Create Agent",
+    "title_duplicate": "Duplicate Agent",
+    "description_duplicate": "Create a new agent based on \"{{name}}\". Instructions, env, and skills are copied for you.",
+    "visibility_label": "Visibility",
+    "create": "Create",
+    "creating": "Creating...",
+    "cancel": "Cancel",
+    "create_failed_toast": "Failed to create agent"
   },
   "conversation_starters": {
     "label": "對話開場建議",
@@ -779,7 +837,15 @@
       "cancel_failed_toast": "取消執行失敗",
       "started_prefix": "{{when}}啟動",
       "dispatched_prefix": "{{when}}派發",
-      "queued_prefix": "{{when}}排隊"
+      "queued_prefix": "{{when}}排隊",
+      "subtitle_no_active": "No active work",
+      "subtitle_active_other": "{{count}} active tasks",
+      "subtitle_performance": "Performance",
+      "subtitle_no_recent": "Nothing finished yet",
+      "subtitle_recent_progress": "{{shown}} of {{total}} runs",
+      "subtitle_recent_latest": "{{count}} latest runs",
+      "avg_duration": "avg {{value}}",
+      "failed_count": "{{count}} failed"
     },
     "connected_apps": {
       "loading": "正在載入應用…",
@@ -801,6 +867,21 @@
       "account_for": "{{app}} 的帳號",
       "connect_hint": "找不到需要的應用程式？前往設定連線帳號。",
       "available_personal": "你的帳號"
+    },
+    "composio_mcp": {
+      "subtitle": "Check a toolkit to let this agent mount it as an MCP server — but only when you (its creator) are the one who triggered the run, directly or down a sub-agent chain.",
+      "loading": "Loading your connections…",
+      "load_failed": "Couldn't load your connected apps. Try again shortly.",
+      "empty_title": "No connected apps yet",
+      "empty_link_to_settings": "Connect one in Settings → Integrations",
+      "connected": "Connected",
+      "toggle_aria": "Allow {{toolkit}} for this agent",
+      "saving": "Saving…",
+      "save_failed_toast": "Couldn't save — please try again",
+      "redacted_title": "Configured — hidden from your view",
+      "redacted_hint": "Only the agent's creator can view or change which apps it may use.",
+      "shared_warning": "This agent is shared. People who can run this agent may use the Composio apps you enable here. Use Private or narrow the access list if these apps expose sensitive data.",
+      "workspace_warning": "Public to workspace: any workspace member may use these Composio apps through this agent."
     }
   },
   "char_counter": {
@@ -984,7 +1065,22 @@
     "context_load_verified": "已驗證",
     "context_load_verified_other_version": "僅在 {{version}} 驗證過",
     "context_load_unverified": "未驗證",
-    "context_load_not_delivered": "未送達"
+    "context_load_not_delivered": "未送達",
+    "antigravity_live_unavailable": "Antigravity does not currently provide live execution events. The transcript will be available after the task completes.",
+    "no_summary": "No reasoning recorded.",
+    "view_details": "Execution details",
+    "view_human": "Execution summary",
+    "human_agent_message": "The agent sent a message.",
+    "human_thinking": "The agent is thinking",
+    "human_running": "In progress: {{action}}",
+    "human_completed": "Completed: {{action}}",
+    "human_command": "run command {{subject}}",
+    "human_read": "read {{subject}}",
+    "human_search": "search for {{subject}}",
+    "human_edit": "edit {{subject}}",
+    "human_tool": "use tool {{subject}}",
+    "human_error": "Execution ran into a problem: {{text}}",
+    "human_group": "make {{count}} {{tool}} actions"
   },
   "task_failure": {
     "cancelled_by_system": "已由系統取消",
@@ -1039,9 +1135,21 @@
     "section_access": "訪問權限",
     "section_runtime": "執行時",
     "section_owner": "owner",
-    "section_model": "模型"
+    "section_model": "模型",
+    "result_count_title": "Matching agents / agents in scope",
+    "filter_label": "Filter",
+    "filter_active_count_other": "{{count}} filters",
+    "clear_filters": "Clear filters",
+    "display": "Display",
+    "sort_by": "Sort by",
+    "direction_asc": "Ascending",
+    "direction_desc": "Descending",
+    "section_columns": "Columns"
   },
-  "actions": {},
+  "actions": {
+    "selected_other": "{{count}} selected",
+    "clear_selection": "Clear selection"
+  },
   "intro": {
     "title": "招募第一位 AI 隊友",
     "description": "AI 代理像團隊成員一樣接任務：在你的執行時上用 Claude Code、Codex 等工具動手做，做完在評論裡交付。",
@@ -1065,5 +1173,28 @@
       "comment": "修好了：價格卡片在 375px 下改為單欄。已開 PR，測試通過。",
       "step_read": "讀取 {{file}}"
     }
+  },
+  "runtime_filter": {
+    "all": "All runtimes",
+    "section_local": "Local",
+    "section_remote": "Remote",
+    "section_cloud": "Cloud",
+    "agent_count_other": "{{count}} agents",
+    "empty": "No machines yet"
+  },
+  "skill_attach": {
+    "trigger_aria": "Attach a workspace skill",
+    "trigger_label": "Attach"
+  },
+  "sharing_warning": {
+    "title": "High risk: let others operate your computer",
+    "description": "Sharing lets the selected people run this agent. On your computer or in a cloud environment, they may execute commands, read or change files, and use accounts and tools already authorized there. The agent’s permissions and safety restrictions determine the actual scope.",
+    "trust": "Share only with people you trust.",
+    "acknowledgement": "I understand that others may operate my computer or the agent’s environment through this agent.",
+    "confirm": "Confirm sharing",
+    "agents": "Agents",
+    "audience": "Share with",
+    "workspace": "Entire workspace",
+    "selected_members": "Selected people"
   }
 }

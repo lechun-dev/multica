@@ -23,9 +23,11 @@ func TestAutopilotDispatch_PrivateProjectNeedsTheRunsHuman(t *testing.T) {
 				"user_id":      creatorA,
 			}, "project_id = $1 AND user_id = $2", projectID, creatorA)
 
-			// B owns the agent and the trigger, so invocation admits B; only
-			// the project stands between B and the run.
-			agentID := fx.privateAgentOwnedBy(t, triggerOwnerB, "project-"+mode)
+			// A created the autopilot and owns the private agent, so automation
+			// admission (which consults the autopilot creator in this fork) lets
+			// the dispatch through; B created the trigger and is the human the
+			// run acts for. Only the project stands between B and the run.
+			agentID := fx.privateAgentOwnedBy(t, creatorA, "project-"+mode)
 			autopilotID, triggerID := fx.autopilotWithTrigger(t, agentID, creatorA, triggerOwnerB)
 			fx.Exec(t, `UPDATE autopilot SET project_id = $2, execution_mode = $3, issue_title_template = 'ap issue' WHERE id = $1`,
 				autopilotID, projectID, mode)

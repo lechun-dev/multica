@@ -170,7 +170,11 @@ func TestDingTalkPersonalMentionOutboxCommentPolicy(t *testing.T) {
 		return fixture.Count(t, `SELECT count(*) FROM dingtalk_personal_message WHERE comment_id = $1`, commentID)
 	}
 	wakeup := &personalMentionWakeupRecorder{}
-	runtime := &dingtalkNotifyRuntime{pool: testPool, personalWakeup: wakeup}
+	runtime := &dingtalkNotifyRuntime{
+		pool:           testPool,
+		personalWakeup: wakeup,
+		agentOwner:     dingtalkAgentOwnerResolver(testPool),
+	}
 	emit := func(commentID, authorType, authorID, content string) {
 		runtime.handleComment(events.Event{
 			Type:        "comment:created",

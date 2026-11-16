@@ -46,6 +46,12 @@ interface AssigneePickerProps {
   assigneeType: IssueAssigneeType | null;
   assigneeId: string | null;
   /**
+   * Display name projected by the task payload; preferred over the directory
+   * lookup. An actor in another workspace, or one whose row is gone, is not in
+   * the directory, and the trigger read "Unknown Agent" for exactly that case.
+   */
+  assigneeName?: string | null;
+  /**
    * `true` when a batch selection spans different assignees ("mixed"): no row
    * is checked, including the unassigned row. Distinct from `assigneeType` /
    * `assigneeId` both being `null`, which means every selected issue is
@@ -97,6 +103,7 @@ export function AssigneePicker(props: AssigneePickerProps) {
 function AssigneePickerImpl({
   assigneeType,
   assigneeId,
+  assigneeName,
   mixed = false,
   onUpdate,
   trigger: customTrigger,
@@ -116,7 +123,7 @@ function AssigneePickerImpl({
 
   const triggerLabel =
     assigneeType && assigneeId
-      ? getActorName(assigneeType, assigneeId)
+      ? assigneeName || getActorName(assigneeType, assigneeId)
       : t(($) => $.pickers.assignee.trigger_unassigned);
 
   return (

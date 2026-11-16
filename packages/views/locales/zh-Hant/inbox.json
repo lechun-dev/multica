@@ -32,7 +32,8 @@
     "received_today": "今天",
     "received_last_7_days": "最近 7 天",
     "received_last_30_days": "最近 30 天",
-    "agent_idle": "閒置"
+    "agent_idle": "閒置",
+    "unread_only": "읽지 않음만"
   },
   "context_menu": {
     "mark_read": "標為已讀",
@@ -103,7 +104,9 @@
     "app_action_requested": "等待你確認",
     "app_action_reminder": "確認即將過期",
     "app_connect_requested": "請連線應用",
-    "app_action_result": "應用操作結果"
+    "app_action_result": "應用操作結果",
+    "task_access_request": "Task access request",
+    "task_access_granted": "Task access granted"
   },
   "labels": {
     "set_status_to": "狀態設為",

@@ -116,9 +116,7 @@
       "workload_hint": "실행 중 {{running}}개 · 대기 중 {{queued}}개",
       "cli": "CLI",
       "cloud_worker": "클라우드 워커",
-      "local_daemon": "로컬 데몬",
-      "runtimes_hint_one": "{{count}} online",
-      "health_issues_one": "{{count}} issue"
+      "local_daemon": "로컬 데몬"
     },
     "rename": "기기 이름 변경",
     "rename_dialog": {
@@ -133,8 +131,7 @@
       "toast_cleared": "기기 이름을 지웠습니다",
       "toast_failed": "기기 이름 변경에 실패했습니다"
     },
-    "daemon_title": "데몬",
-    "busy_count_one": "{{count}} busy"
+    "daemon_title": "데몬"
   },
   "health": {
     "online": {
@@ -225,10 +222,7 @@
           "workload_queued": "대기 중",
           "visibility_workspace": "워크스페이스",
           "visibility_private": "비공개"
-        },
-        "title_one": "Unbind {{count}} agent and delete this Runtime?",
-        "checkbox_one": "I understand this {{count}} agent will be unbound and cannot run until I bind it to a runtime, and that any queued or running tasks will be cancelled.",
-        "confirm_one": "Unbind {{count}} agent and delete runtime"
+        }
       }
     },
     "toast_deleted": "런타임을 삭제했습니다",
@@ -262,10 +256,7 @@
       "submitting": "접근을 취소하는 중...",
       "toast_success": "런타임 접근 권한을 변경했습니다",
       "toast_failed": "Runtime 접근을 취소하지 못했습니다"
-    },
-    "visibility_members_count_one": "{{count}} member",
-    "running_chip_one": "· {{count}} running",
-    "queued_chip_one": "· {{count}} queued"
+    }
   },
   "detail_page": {
     "not_found_title": "런타임을 찾을 수 없습니다",
@@ -368,8 +359,7 @@
     "heatmap_quietest_weekday": "가장 한산한 요일",
     "heatmap_average": "평균 {{value}}",
     "heatmap_window_total_other": "{{count}}일 합계",
-    "tooltip_total": "합계",
-    "heatmap_window_total_one": "{{count}}-day total"
+    "tooltip_total": "합계"
   },
   "list": {
     "col_runtime": "런타임",
@@ -537,10 +527,7 @@
     "table_cache_r": "캐시 R",
     "table_cache_w": "캐시 W",
     "no_data": "아직 사용량 데이터가 없습니다",
-    "cost_by_label": "그룹 기준",
-    "unmapped_notice_one": "{{count}} model has no maintained price — its tokens are excluded from cost totals.",
-    "cost_by_caption_agent_one": "{{count}} agent on this runtime",
-    "cost_by_caption_model_one": "{{count}} model used"
+    "cost_by_label": "그룹 기준"
   },
   "qoder": {
     "title": "Qoder Cloud Agents runtime",
@@ -620,15 +607,13 @@
       "environment_waiting": "토큰을 확인하면 불러옵니다",
       "repo_count_other": "저장소 {{count}}개",
       "optional": "선택 사항",
-      "execution_summary": "동시에 최대 {{concurrency}}개 · 제한 시간 {{timeout}}분",
-      "repo_count_one": "{{count}} repository"
+      "execution_summary": "동시에 최대 {{concurrency}}개 · 제한 시간 {{timeout}}분"
     },
     "stop_confirm": {
       "title": "Qoder Cloud Agents를 일시 중지할까요?",
       "description": "다시 시작하기 전까지 새 작업은 Qoder로 보내지지 않습니다.",
       "cancel": "취소",
-      "description_agents_other": "다음 {{count}}개 에이전트는 지침과 기록을 유지하지만 Qoder를 다시 시작하거나 다른 런타임으로 옮기기 전까지 새 작업을 받을 수 없습니다.",
-      "description_agents_one": "This agent keeps its instructions and history but cannot take new tasks until Qoder is resumed or it moves to another runtime."
+      "description_agents_other": "다음 {{count}}개 에이전트는 지침과 기록을 유지하지만 Qoder를 다시 시작하거나 다른 런타임으로 옮기기 전까지 새 작업을 받을 수 없습니다."
     },
     "connect_title": "Qoder Cloud Agents 연결",
     "connect_description": "Multica는 Qoder 샌드박스에서 작업을 실행합니다.",
@@ -664,8 +649,7 @@
       "edit_limits": "실행 설정 편집",
       "run_timeout": "실행 제한 시간",
       "manage_title": "관리",
-      "minutes_other": "{{count}}분",
-      "minutes_one": "{{count}} minute"
+      "minutes_other": "{{count}}분"
     },
     "disconnect_confirm": {
       "title": "Qoder Cloud Agents 연결을 해제할까요?",
@@ -675,10 +659,8 @@
       "confirm": "연결 해제",
       "working": "연결 해제 중…",
       "cancel": "취소",
-      "done": "Qoder 연결을 해제했습니다",
-      "description_agents_one": "This agent will be unbound. It keeps its instructions and history and can move to another runtime."
-    },
-    "agent_count_one": "{{count}} agent"
+      "done": "Qoder 연결을 해제했습니다"
+    }
   },
   "intro": {
     "title": "에이전트에게 일할 컴퓨터를",
@@ -703,7 +685,5 @@
       "run_there": "해당 머신에서 실행",
       "connected": "{{name}}이(가) Multica에 연결됨"
     }
-  },
-  "running_one": "{{count}} running",
-  "queued_one": "{{count}} queued"
+  }
 }

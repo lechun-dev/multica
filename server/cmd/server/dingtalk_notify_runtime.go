@@ -977,6 +977,12 @@ func (r *dingtalkNotifyRuntime) enqueuePersonalMentions(workspaceID, commentID, 
 		event.Actor.Name = contextData.actorName
 	}
 	markdown := notify.FormatPersonalMentionText(event)
+	// An owned Agent speaks through its owner's signed-in DingTalk account, so
+	// the copy must disclose the Agent rather than read as the human's own
+	// comment. (MUL-7108: never impersonate the human sender.)
+	if actorType == "agent" {
+		markdown = "你的 Agent 提到了你\n\n" + markdown
+	}
 	if updated {
 		markdown = "**评论已更新**\n\n" + markdown
 	}

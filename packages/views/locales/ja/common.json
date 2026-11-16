@@ -167,6 +167,7 @@
   },
   "not_found": {
     "title": "ページが見つかりません",
-    "description": "お探しのページは存在しないか、移動された可能性があります。"
+    "description": "お探しのページは存在しないか、移動された可能性があります。",
+    "back_to_multica": "Back to Multica"
   }
 }

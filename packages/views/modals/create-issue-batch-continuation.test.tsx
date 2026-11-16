@@ -90,6 +90,7 @@ vi.mock("../navigation/context", () => ({
 
 vi.mock("@multica/core/paths", () => ({
   useCurrentWorkspace: () => ({ name: "Test Workspace" }),
+  useWorkspaceSlug: () => "ws-test",
   useWorkspacePaths: () => ({
     issueDetail: (id: string) => `/ws-test/issues/${id}`,
     settings: () => "/ws-test/settings",
@@ -177,6 +178,9 @@ vi.mock("@multica/core/api", async () => {
         { id: "agent-x", name: "Agent X", owner_id: "user-1", runtime_id: "runtime-1", archived_at: null },
       ],
       listMembers: async () => [{ user_id: "user-1", role: "admin" }],
+      listWorkspaces: async () => [
+        { id: "ws-test", slug: "ws-test", name: "Test Workspace", role: "owner" },
+      ],
       listSquads: async () => [],
       listRuntimes: async () => [{ id: "runtime-1", metadata: { cli_version: "1.2.3" } }],
       listProjects: async () => ({ projects: [] }),

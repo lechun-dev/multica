@@ -266,7 +266,10 @@
     "service_tier_standard_description": "기본 속도 및 표준 사용량",
     "service_tier_tooltip": "속도 · {{value}}",
     "service_tier_clear": "런타임 기본값",
-    "service_tier_clear_title": "속도 재정의를 지우고 로컬 Codex 설정에 맡깁니다"
+    "service_tier_clear_title": "속도 재정의를 지우고 로컬 Codex 설정에 맡깁니다",
+    "model_refresh": "Refresh models",
+    "model_refreshing": "Refreshing models…",
+    "model_unavailable_heading": "Needs a newer CLI"
   },
   "model_dropdown": {
     "label": "모델",
@@ -955,7 +958,8 @@
       "agent_error": "에이전트 실행 오류",
       "codex_semantic_inactivity": "Codex 의미 진행 없음 시간 초과",
       "manual": "사용자가 취소함",
-      "user_cancelled": "사용자가 취소함"
+      "user_cancelled": "사용자가 취소함",
+      "environment_prepare_failed": "Couldn't prepare the execution environment"
     }
   },
   "last_active": {

@@ -940,8 +940,11 @@ DELETE FROM agent_invocation_target WHERE agent_id = $1 AND target_type = 'works
 		t.Fatalf("member Agent request failed: %v", err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("member visible-Agent DingTalk groups status = %d, want 200", resp.StatusCode)
+	// Private Agents restrict another member's profile reads to the Agent's
+	// owner (a workspace owner gets the separate read-only catalog), so even a
+	// workspace-shared Agent answers 403 to an unrelated member here.
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member visible-Agent DingTalk groups status = %d, want 403", resp.StatusCode)
 	}
 
 	var runtimeID, privateAgentID string

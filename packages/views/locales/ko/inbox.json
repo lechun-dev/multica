@@ -33,9 +33,7 @@
     "received_today": "오늘",
     "received_last_7_days": "최근 7일",
     "received_last_30_days": "최근 30일",
-    "agent_idle": "유휴",
-    "active_count_one": "{{count}} active filter",
-    "notification_count_one": "{{count}} notification"
+    "agent_idle": "유휴"
   },
   "context_menu": {
     "mark_read": "읽음으로 표시",
@@ -165,8 +163,7 @@
     "title": "구독을 해제하고 보관합니다. 이 태스크의 업데이트 알림은 오지 않지만 @멘션은 계속 알림을 받습니다.",
     "this_issue": "이 태스크만",
     "subtree_other": "이 태스크와 하위 태스크 {{count}}개",
-    "subtree_unknown": "이 태스크와 하위 태스크",
-    "subtree_one": "This issue and its {{count}} sub-issue"
+    "subtree_unknown": "이 태스크와 하위 태스크"
   },
   "snooze": {
     "action": "다시 알림",
@@ -198,7 +195,6 @@
     "view_empty": "미뤄둔 항목이 없습니다",
     "view_empty_description": "인박스에서 태스크를 미루면 돌아올 시간까지 여기에서 기다립니다.",
     "col_updates": "미뤄둔 동안",
-    "col_back": "돌아오는 시간",
-    "updates_one": "{{count}} update while snoozed"
+    "col_back": "돌아오는 시간"
   }
 }

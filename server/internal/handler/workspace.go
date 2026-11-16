@@ -367,7 +367,8 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	// new ones in the creation transaction so the former hardcoded Grok catalog
 	// remains available without a deployment-time gap.
 	if err := seedDefaultWorkspaceRuntimeModels(r.Context(), qtx, ws.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to seed runtime models: "+err.Error())
+		slog.Warn("seed runtime models failed", append(logger.RequestAttrs(r), "error", err)...)
+		writeError(w, http.StatusInternalServerError, "failed to seed runtime models")
 		return
 	}
 
@@ -515,17 +516,6 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		params.Context = pgtype.Text{String: *req.Context, Valid: true}
 	}
 	if req.Settings != nil {
-		if incoming, ok := req.Settings.(map[string]any); ok {
-			// Only an old client's flip of the retired PR switch needs the
-			// stored value; see reconcilePRMergeSettings.
-			var stored map[string]any
-			if _, sent := incoming[prAutoCompleteLegacyKey]; sent {
-				if existing, err := h.Queries.GetWorkspace(r.Context(), idUUID); err == nil {
-					_ = json.Unmarshal(existing.Settings, &stored)
-				}
-			}
-			reconcilePRMergeSettings(stored, incoming)
-		}
 		var existingSettings []byte
 		if existing, fetchErr := h.Queries.GetWorkspace(r.Context(), idUUID); fetchErr == nil {
 			existingSettings = existing.Settings
@@ -534,6 +524,22 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid settings")
 			return
+		}
+		// The merge keeps keys this write did not mention, so the retired PR
+		// switch has to be reconciled against the stored blob on the MERGED
+		// settings: reconciling only the incoming map would persist a stale
+		// legacy key next to the chosen target, and an old client flipping that
+		// switch off later would look like no change. See
+		// reconcilePRMergeSettings.
+		if _, incoming := req.Settings.(map[string]any); incoming {
+			var stored, mergedSettings map[string]any
+			_ = json.Unmarshal(existingSettings, &stored)
+			if json.Unmarshal(s, &mergedSettings) == nil {
+				reconcilePRMergeSettings(stored, mergedSettings)
+				if marshaled, mErr := json.Marshal(mergedSettings); mErr == nil {
+					s = marshaled
+				}
+			}
 		}
 		params.Settings = s
 	}

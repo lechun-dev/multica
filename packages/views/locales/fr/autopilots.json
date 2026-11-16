@@ -15,7 +15,14 @@
     },
     "last_run_empty": "--",
     "no_matches": "Aucune automatisation correspondante",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "title": "Autopilot",
+    "start_blank": "Start from scratch",
+    "empty": {
+      "title": "No autopilots yet",
+      "hint": "Schedule recurring tasks for your AI agents. Pick a template or start from scratch."
+    },
+    "scope_all": "All"
   },
   "status": {
     "active": "Active",
@@ -117,7 +124,9 @@
       "confirm": "Supprimer",
       "deleting": "Suppression..."
     },
-    "paused_project_archived": "En pause car son projet a été archivé. Restaurez le projet, puis réactivez cette automatisation."
+    "paused_project_archived": "En pause car son projet a été archivé. Restaurez le projet, puis réactivez cette automatisation.",
+    "section_properties": "Properties",
+    "section_danger": "Danger Zone"
   },
   "access": {
     "title": "Gérer l'accès",
@@ -451,7 +460,17 @@
     "section_assignee": "Assigné à",
     "section_mode": "Mode",
     "section_trigger": "Déclencheur",
-    "section_creator": "Créé par"
+    "section_creator": "Créé par",
+    "result_count_title": "Matching automations / all automations",
+    "filter_label": "Filter",
+    "filter_active_count_one": "{{count}} filter",
+    "filter_active_count_other": "{{count}} filters",
+    "clear_filters": "Clear filters",
+    "display": "Display",
+    "sort_by": "Sort by",
+    "direction_asc": "Ascending",
+    "direction_desc": "Descending",
+    "section_columns": "Columns"
   },
   "actions": {
     "row_menu": "Actions de l'automatisation",
@@ -466,7 +485,10 @@
       "cancel": "Annuler",
       "confirm": "Supprimer définitivement",
       "deleting": "Suppression…"
-    }
+    },
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "clear_selection": "Clear selection"
   },
   "wakeups": {
     "title": "Réveils de tâches",
@@ -567,7 +589,19 @@
       "load_error": "Impossible de charger les valeurs par défaut des réveils.",
       "edit_instruction": "Modifier l’instruction par défaut",
       "view_instruction": "Voir l’instruction par défaut"
-    }
+    },
+    "scope": "Scope",
+    "next": "Wakeup state",
+    "search": "Search issues or agents",
+    "search_action": "Search",
+    "empty": "No wakeup rules yet",
+    "selected": "{{count}} selected",
+    "clear": "Clear selection",
+    "results": "Page {{page}} · {{count}} results",
+    "previous": "Previous",
+    "next_page": "Next",
+    "wakeup_run": "Runs from wakeup",
+    "clear_filters": "Clear filters"
   },
   "intro": {
     "label": "Automatisation",

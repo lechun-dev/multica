@@ -2,5 +2,10 @@
   "attach_file": "ファイルを添付",
   "toggle_sidebar": "左サイドバーの開閉",
   "copy_code": "コードをコピー",
-  "plain_text": "プレーンテキスト"
+  "plain_text": "プレーンテキスト",
+  "error_boundary": {
+    "title": "Something went wrong displaying this section.",
+    "description": "An unexpected error occurred.",
+    "try_again": "Try again"
+  }
 }

@@ -33,19 +33,24 @@ const (
 // `mentioned` is deliberately apart from `comments`: muting comment volume
 // must not silence someone asking for you by name.
 var typeGroups = map[string]string{
-	"issue_assigned":     GroupAssignments,
-	"unassigned":         GroupAssignments,
-	"assignee_changed":   GroupAssignments,
-	"status_changed":     GroupStatusChanges,
-	"new_comment":        GroupComments,
-	"mentioned":          GroupMentions,
-	"reaction_added":     GroupReactions,
-	"priority_changed":   GroupUpdates,
-	"start_date_changed": GroupUpdates,
-	"due_date_changed":   GroupUpdates,
-	"task_failed":        GroupAgentActivity,
-	"app_action_result":  GroupAgentActivity,
-	"issue_created":      GroupNewIssues,
+	// Private task-access requests/grants are delivered by the MissionOS task
+	// authorization path; they share the updates preference group so a member
+	// who muted low-priority updates can silence them.
+	"task_access_request": GroupUpdates,
+	"task_access_granted": GroupUpdates,
+	"issue_assigned":      GroupAssignments,
+	"unassigned":          GroupAssignments,
+	"assignee_changed":    GroupAssignments,
+	"status_changed":      GroupStatusChanges,
+	"new_comment":         GroupComments,
+	"mentioned":           GroupMentions,
+	"reaction_added":      GroupReactions,
+	"priority_changed":    GroupUpdates,
+	"start_date_changed":  GroupUpdates,
+	"due_date_changed":    GroupUpdates,
+	"task_failed":         GroupAgentActivity,
+	"app_action_result":   GroupAgentActivity,
+	"issue_created":       GroupNewIssues,
 
 	"issue_subscribed":         "",
 	"quick_create_done":        "",

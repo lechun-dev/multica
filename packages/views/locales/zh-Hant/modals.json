@@ -88,7 +88,10 @@
     "toast_failed": "操作失敗",
     "create_will_start": "建立後 {{name}} 會立即開始工作。",
     "create_will_start_squad": "建立後 {{name}} 的隊長會評估並開始安排任務。",
-    "create_parked": "已指派——在 backlog 中不會開始工作。"
+    "create_parked": "已指派——在 backlog 中不會開始工作。",
+    "note_label": "Handoff note (optional)",
+    "note_placeholder": "Tell them what matters — scope, focus, or what to avoid…",
+    "note_unsupported": "Their runtime is too old to receive this handoff note; it may not be read."
   },
   "create_squad": {
     "title": "建立小隊",
@@ -164,7 +167,10 @@
     "local_invalid_dir": "這個資料夾無法使用，請重新選擇。",
     "local_hint": "其他電腦上的 AI 代理存取不到這個資料夾，會啟動失敗。需要協作請用倉庫。",
     "repos_ref_default": "預設分支",
-    "repos_remove_aria": "移除 {{repo}}"
+    "repos_remove_aria": "移除 {{repo}}",
+    "toast_permission_migration_required": "Project permissions are not initialized. Run the project-permission database migrations, then try again.",
+    "toast_permission_unavailable": "Project permissions are temporarily unavailable. Check the database and backend logs, then try again.",
+    "toast_permission_init_failed": "Project permissions could not be initialized. Check that the project-permission migrations have been applied and review the backend logs."
   },
   "create_issue": {
     "sr_manual": "新建任務",
@@ -272,7 +278,8 @@
       "error_daemon_version": "該 AI 代理的守護程序 CLI（{{current}}）低於要求的 {{min}}。請升級守護程序後再使用透過 AI 代理建立。",
       "error_unknown": "提交失敗，請重試。",
       "sub_issue_of": "作為 {{identifier}} 的子任務"
-    }
+    },
+    "no_project_collaboration_hint": "Tasks without a project cannot be collaborated on."
   },
   "mark_duplicate": {
     "title": "標記為重複",

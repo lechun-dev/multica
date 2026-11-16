@@ -63,7 +63,10 @@
     "toast_failed": "La acción falló",
     "create_will_start": "{{name}} empezará a trabajar justo después de la creación.",
     "create_will_start_squad": "El líder de {{name}} lo revisará y empezará a asignar trabajo justo después de la creación.",
-    "create_parked": "Asignada: no empezará a trabajar en el backlog."
+    "create_parked": "Asignada: no empezará a trabajar en el backlog.",
+    "note_label": "Handoff note (optional)",
+    "note_placeholder": "Tell them what matters — scope, focus, or what to avoid…",
+    "note_unsupported": "Their runtime is too old to receive this handoff note; it may not be read."
   },
   "create_squad": {
     "title": "Crear squad",
@@ -141,7 +144,10 @@
     "local_invalid_dir": "Esta carpeta no se puede usar. Elige otra.",
     "local_hint": "Los agentes de otros ordenadores no pueden acceder a esta carpeta y no arrancarán. Usa repositorios para el trabajo compartido.",
     "repos_ref_default": "Rama por defecto",
-    "repos_remove_aria": "Quitar {{repo}}"
+    "repos_remove_aria": "Quitar {{repo}}",
+    "toast_permission_migration_required": "Project permissions are not initialized. Run the project-permission database migrations, then try again.",
+    "toast_permission_unavailable": "Project permissions are temporarily unavailable. Check the database and backend logs, then try again.",
+    "toast_permission_init_failed": "Project permissions could not be initialized. Check that the project-permission migrations have been applied and review the backend logs."
   },
   "create_issue": {
     "sr_manual": "Nueva tarea",
@@ -249,7 +255,8 @@
       "error_unknown": "No se ha podido enviar. Inténtalo de nuevo.",
       "sub_issue_of": "Subtarea de {{identifier}}",
       "qoder_attachments_unsupported": "Qoder Cloud Agents no puede leer adjuntos. Quítalos o elige otro agente."
-    }
+    },
+    "no_project_collaboration_hint": "Tasks without a project cannot be collaborated on."
   },
   "mark_duplicate": {
     "title": "Marcar como duplicada",

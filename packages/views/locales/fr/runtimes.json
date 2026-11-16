@@ -68,7 +68,10 @@
       "all": "Tous les runtimes",
       "online": "En ligne",
       "offline": "Hors ligne"
-    }
+    },
+    "tagline": "에이전트의 CLI 세션을 실행하는 기기와 클라우드 워커입니다.",
+    "learn_more": "자세히 보기 →",
+    "search_placeholder": "런타임 검색..."
   },
   "mika_setup": {
     "title": "Votre runtime est prêt. Commencez avec Mika.",
@@ -130,7 +133,8 @@
       "toast_saved": "Machine renommée",
       "toast_cleared": "Nom de la machine effacé",
       "toast_failed": "Échec du renommage de la machine"
-    }
+    },
+    "runtime_count_other": "런타임 {{count}}개"
   },
   "health": {
     "online": {
@@ -257,7 +261,11 @@
     "running_chip_one": "· {{count}} en cours",
     "running_chip_other": "· {{count}} en cours",
     "queued_chip_one": "· {{count}} en attente",
-    "queued_chip_other": "· {{count}} en attente"
+    "queued_chip_other": "· {{count}} en attente",
+    "technical_details": "기술 세부 정보",
+    "serving_title": "제공 중",
+    "serving_count_other": "에이전트 {{count}}개",
+    "diagnostics_title": "진단"
   },
   "detail_page": {
     "not_found_title": "Runtime introuvable",
@@ -531,7 +539,10 @@
     "table_output": "Sortie",
     "table_cache_r": "Cache L",
     "table_cache_w": "Cache É",
-    "no_data": "Aucune donnée de consommation pour l'instant"
+    "no_data": "Aucune donnée de consommation pour l'instant",
+    "dimension_label": "단위",
+    "when_tab_daily": "일별",
+    "when_tab_weekly": "주별"
   },
   "qoder": {
     "title": "Environnement Qoder Cloud Agents",

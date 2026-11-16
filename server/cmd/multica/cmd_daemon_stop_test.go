@@ -81,6 +81,55 @@ func stopTestServer(t *testing.T, health map[string]any, shutdown func()) (*http
 	return server, server.Listener.Addr().(*net.TCPAddr).Port
 }
 
+// installPSStubIfUnavailable keeps the PID-verification tests runnable where
+// the OS refuses to execute ps (some sandboxes deny setuid binaries). The stub
+// answers only for PIDs the test registered, with the exact comm/args the OS
+// would report, so the verification decision itself is still exercised. Where
+// ps works, nothing is installed.
+func installPSStubIfUnavailable(t *testing.T) {
+	t.Helper()
+	if err := exec.Command("ps", "-p", strconv.Itoa(os.Getpid()), "-o", "pid=").Run(); err == nil {
+		return
+	}
+	dir := t.TempDir()
+	registry := filepath.Join(dir, "processes")
+	if err := os.Mkdir(registry, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	script := `#!/bin/sh
+pid=""
+fmt=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -p) pid="$2"; shift 2 ;;
+    -o) fmt="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+key="$MULTICA_FAKE_PS_DIR/$pid"
+[ -f "$key" ] || exit 1
+if [ "$fmt" = "comm=" ]; then sed -n '1p' "$key"; else sed -n '2p' "$key"; fi
+`
+	if err := os.WriteFile(filepath.Join(dir, "ps"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MULTICA_FAKE_PS_DIR", registry)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// registerPSStubProcess records the identity ps should report for pid.
+func registerPSStubProcess(t *testing.T, pid int, comm, args string) {
+	t.Helper()
+	dir := os.Getenv("MULTICA_FAKE_PS_DIR")
+	if dir == "" {
+		return
+	}
+	body := comm + "\n" + args + "\n"
+	if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(pid)), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDaemonStopForceWaitsForCleanupAfterHealthCloses(t *testing.T) {
 	clearDaemonTaskEnv(t)
 	const profile = "stop-cleanup-test"
@@ -156,12 +205,15 @@ func TestDaemonStopForceKillsOnlyAfterGraceExpires(t *testing.T) {
 }
 
 func TestDaemonStopForceHandlesUnresponsiveHealthWithVerifiedProfilePID(t *testing.T) {
+	installPSStubIfUnavailable(t)
 	for _, portRecord := range []bool{false, true} {
 		t.Run(fmt.Sprintf("port_record_%t", portRecord), func(t *testing.T) {
 			clearDaemonTaskEnv(t)
 			const profile = "stop-unresponsive-test"
 			mkProfiles(t, profile)
 			child, _ := startStopLockHolder(t, profile, true)
+			registerPSStubProcess(t, child.Process.Pid, "multica",
+				"multica daemon start --foreground --profile "+profile)
 			_, port := stopTestServer(t, nil, func() {})
 			if portRecord {
 				if err := publishDaemonPort(profile, daemonPortRecord{Port: port, PID: child.Process.Pid}); err != nil {
@@ -248,10 +300,13 @@ func TestDaemonStopForceKeepsFailedCleanupOnRepeatedStop(t *testing.T) {
 }
 
 func TestDaemonStopForceRefusesUnverifiedPIDAndForeignProfile(t *testing.T) {
+	installPSStubIfUnavailable(t)
 	clearDaemonTaskEnv(t)
 	const profile = "stop-identity-test"
 	mkProfiles(t, profile)
 	child, _ := startStopLockHolder(t, profile, false)
+	registerPSStubProcess(t, child.Process.Pid, os.Args[0],
+		os.Args[0]+" daemon start --foreground --profile "+profile)
 	var shutdowns atomic.Int32
 	_, port := stopTestServer(t, nil, func() { shutdowns.Add(1) })
 	foreign := map[string]any{"status": "running", "profile": "other", "pid": float64(child.Process.Pid)}

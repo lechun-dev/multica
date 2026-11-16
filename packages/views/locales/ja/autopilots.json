@@ -15,7 +15,14 @@
     },
     "last_run_empty": "--",
     "no_matches": "該当する自動化はありません",
-    "retry": "再試行"
+    "retry": "再試行",
+    "title": "Autopilot",
+    "start_blank": "Start from scratch",
+    "empty": {
+      "title": "No autopilots yet",
+      "hint": "Schedule recurring tasks for your AI agents. Pick a template or start from scratch."
+    },
+    "scope_all": "All"
   },
   "status": {
     "active": "アクティブ",
@@ -117,7 +124,9 @@
       "confirm": "削除",
       "deleting": "削除中..."
     },
-    "paused_project_archived": "プロジェクトがアーカイブされたため一時停止しました。プロジェクトを復元してから再度有効にしてください。"
+    "paused_project_archived": "プロジェクトがアーカイブされたため一時停止しました。プロジェクトを復元してから再度有効にしてください。",
+    "section_properties": "Properties",
+    "section_danger": "Danger Zone"
   },
   "access": {
     "title": "アクセス管理",
@@ -451,7 +460,16 @@
     "section_assignee": "担当",
     "section_mode": "モード",
     "section_trigger": "トリガー",
-    "section_creator": "作成者"
+    "section_creator": "作成者",
+    "result_count_title": "Matching automations / all automations",
+    "filter_label": "Filter",
+    "filter_active_count_other": "{{count}} filters",
+    "clear_filters": "Clear filters",
+    "display": "Display",
+    "sort_by": "Sort by",
+    "direction_asc": "Ascending",
+    "direction_desc": "Descending",
+    "section_columns": "Columns"
   },
   "actions": {
     "row_menu": "自動化の操作",
@@ -465,7 +483,9 @@
       "cancel": "キャンセル",
       "confirm": "完全に削除",
       "deleting": "削除中…"
-    }
+    },
+    "selected_other": "{{count}} selected",
+    "clear_selection": "Clear selection"
   },
   "wakeups": {
     "title": "タスクのウェイクアップ",
@@ -564,7 +584,19 @@
       "load_error": "ウェイクアップの既定値を読み込めませんでした。",
       "edit_instruction": "既定の指示を編集",
       "view_instruction": "既定の指示を表示"
-    }
+    },
+    "scope": "Scope",
+    "next": "Wakeup state",
+    "search": "Search issues or agents",
+    "search_action": "Search",
+    "empty": "No wakeup rules yet",
+    "selected": "{{count}} selected",
+    "clear": "Clear selection",
+    "results": "Page {{page}} · {{count}} results",
+    "previous": "Previous",
+    "next_page": "Next",
+    "wakeup_run": "Runs from wakeup",
+    "clear_filters": "Clear filters"
   },
   "intro": {
     "label": "オートパイロット",

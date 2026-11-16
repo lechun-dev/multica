@@ -1137,6 +1137,7 @@ function SubIssueRow({
           <AssigneePicker
             assigneeType={child.assignee_type}
             assigneeId={child.assignee_id}
+            assigneeName={child.assignee_name}
             onUpdate={handleUpdate}
             align="end"
             trigger={
@@ -3387,7 +3388,13 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
             />
           </PropRow>
           <PropRow label={t(($) => $.detail.prop_assignee)}>
-            <AssigneePicker assigneeType={issue.assignee_type} assigneeId={issue.assignee_id} onUpdate={handleUpdateField} align="start" />
+            <AssigneePicker
+              assigneeType={issue.assignee_type}
+              assigneeId={issue.assignee_id}
+              assigneeName={issue.assignee_name}
+              onUpdate={handleUpdateField}
+              align="start"
+            />
           </PropRow>
           <PropRow label={t(($) => $.detail.prop_project)}>
             <IssueProjectPicker

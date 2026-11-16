@@ -1149,8 +1149,7 @@ func (c *Client) writePump() {
 			if !c.accountAccessAllowed() {
 				return
 			}
-			if err := wscompress.Write(c.compression, c.conn, message); err != nil {
-				slog.Warn("websocket write error", "error", err, "user_id", c.userID, "workspace_id", c.workspaceID)
+			if !c.writeBatch(message) {
 				return
 			}
 		case <-accountTicker.C:

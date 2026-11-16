@@ -68,7 +68,10 @@
       "all": "全部執行時",
       "online": "線上",
       "offline": "離線"
-    }
+    },
+    "tagline": "에이전트의 CLI 세션을 실행하는 기기와 클라우드 워커입니다.",
+    "learn_more": "자세히 보기 →",
+    "search_placeholder": "런타임 검색..."
   },
   "mika_setup": {
     "title": "執行時已準備好，和 Mika 開始。",
@@ -127,7 +130,8 @@
       "toast_saved": "已重新命名機器",
       "toast_cleared": "已清除機器名稱",
       "toast_failed": "重新命名機器失敗"
-    }
+    },
+    "runtime_count_other": "런타임 {{count}}개"
   },
   "health": {
     "online": {
@@ -248,7 +252,11 @@
     "toast_deleted": "已刪除執行時",
     "toast_delete_failed": "刪除執行時失敗",
     "running_chip_other": "· {{count}} 個進行中",
-    "queued_chip_other": "· {{count}} 個排隊中"
+    "queued_chip_other": "· {{count}} 個排隊中",
+    "technical_details": "기술 세부 정보",
+    "serving_title": "제공 중",
+    "serving_count_other": "에이전트 {{count}}개",
+    "diagnostics_title": "진단"
   },
   "detail_page": {
     "not_found_title": "未找到執行時",
@@ -516,7 +524,10 @@
     "table_output": "輸出",
     "table_cache_r": "快取讀",
     "table_cache_w": "快取寫",
-    "no_data": "還沒有使用資料"
+    "no_data": "還沒有使用資料",
+    "dimension_label": "단위",
+    "when_tab_daily": "일별",
+    "when_tab_weekly": "주별"
   },
   "qoder": {
     "title": "Qoder Cloud Agents 執行時",

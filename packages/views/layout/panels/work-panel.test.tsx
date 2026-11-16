@@ -463,7 +463,7 @@ describe("WorkPanel Inbox across desktop tabs", () => {
   const inInbox = () => document.querySelector('[data-sidebar-list="inbox"]') as HTMLElement;
   const inMyIssues = () => document.querySelector('[data-sidebar-list="builtin:my_work"]') as HTMLElement;
   const inboxRow = (issue: Issue) => within(inInbox()).getByRole("link", { name: new RegExp(`^${issue.title}`) });
-  const offersInboxActions = () => !!within(screen.getByTestId("issue-header")).queryByRole("button", { name: "Archive" });
+  const offersInboxActions = () => !!within(screen.getByTestId("issue-header")).queryByRole("button", { name: "Archive notification" });
   const switchToNewTab = () => fireEvent.click(screen.getByRole("button", { name: "Switch to new tab" }));
   const switchBack = () => fireEvent.click(screen.getByRole("button", { name: "Return to issue" }));
 

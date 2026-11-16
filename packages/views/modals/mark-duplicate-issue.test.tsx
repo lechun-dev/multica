@@ -7,6 +7,7 @@ import { buildIssueStatusCatalog } from "@multica/core/issue-statuses";
 import { issueKeys } from "@multica/core/issues/queries";
 import { createQueryClient } from "@multica/core/query-client";
 import type { Issue } from "@multica/core/types";
+import { WorkspaceSlugProvider } from "@multica/core/paths";
 import { renderWithI18n } from "../test/i18n";
 import { MarkDuplicateIssueModal } from "./mark-duplicate-issue";
 
@@ -15,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   getIssue: vi.fn(),
   listIssueDuplicates: vi.fn(),
   searchIssues: vi.fn(),
+  listWorkspaces: vi.fn(),
+  listMembers: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
@@ -59,12 +62,19 @@ function mountPicker() {
       </QueryClientProvider>
     );
   }
-  renderWithI18n(<Host />);
+  renderWithI18n(
+    <WorkspaceSlugProvider slug="ws-1">
+      <Host />
+    </WorkspaceSlugProvider>,
+  );
   return client;
 }
 
 async function select(issue = target) {
-  fireEvent.change(await screen.findByPlaceholderText("Search issues..."), {
+  const input = await screen.findByPlaceholderText("Search issues...");
+  // The picker only searches once workspace visibility has resolved.
+  await waitFor(() => expect(mocks.listMembers).toHaveBeenCalled());
+  fireEvent.change(input, {
     target: { value: issue.title },
   });
   fireEvent.click(await screen.findByText(issue.title));
@@ -76,6 +86,8 @@ beforeEach(() => {
   mocks.getIssue.mockResolvedValue(source);
   mocks.listIssueDuplicates.mockResolvedValue({ duplicate_of: null, duplicates: [] });
   mocks.searchIssues.mockResolvedValue({ issues: [target, original], total: 2 });
+  mocks.listWorkspaces.mockResolvedValue([{ id: "ws-1", slug: "ws-1", name: "Workspace" }]);
+  mocks.listMembers.mockResolvedValue([]);
 });
 afterEach(cleanup);
 

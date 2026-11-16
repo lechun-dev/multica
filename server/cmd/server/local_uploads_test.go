@@ -79,7 +79,8 @@ func TestLocalAttachmentAPIStillRequiresMembership(t *testing.T) {
 		"filename": "private.png", "url": "/uploads/" + key,
 		"content_type": "image/png", "size_bytes": len(body),
 	})
-	foreignToken, err := generateTestJWT(uuid.NewString(), "outsider@example.test", "Outsider")
+	foreignUserID := fixture.User(t, "Outsider", "outsider-"+uuid.NewString()+"@example.test")
+	foreignToken, err := generateTestJWT(foreignUserID, "outsider-"+uuid.NewString()+"@example.test", "Outsider")
 	if err != nil {
 		t.Fatal(err)
 	}

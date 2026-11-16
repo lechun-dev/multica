@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/multica-ai/multica/server/internal/wscompress"
 	"log/slog"
 	"time"
 
@@ -184,7 +185,7 @@ drain:
 		if c.stopped.Load() {
 			return false
 		}
-		if err := c.conn.WriteMessage(websocket.TextMessage, frame); err != nil {
+		if err := wscompress.Write(c.compression, c.conn, frame); err != nil {
 			slog.Warn("websocket write error", "error", err, "user_id", c.userID, "workspace_id", c.workspaceID)
 			return false
 		}

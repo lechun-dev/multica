@@ -40,7 +40,8 @@
     "steer_resend": "作為新一輪傳送",
     "steer_resend_failed": "沒能作為新一輪傳送。",
     "steer_step": "{{name}} 插話",
-    "steer_step_read": "已讀取"
+    "steer_step_read": "已讀取",
+    "capacity_full": "Agent execution capacity is full."
   },
   "working_filter_error": {
     "title": "無法載入 AI 代理正在處理的任務"
@@ -125,7 +126,8 @@
     "server_version": "服務端最新版本",
     "local_version": "你的本地版本",
     "keep_local": "保留我的版本",
-    "use_server": "使用最新版本"
+    "use_server": "使用最新版本",
+    "compare_description": "The description was changed concurrently. Compare both versions."
   },
   "page": {
     "breadcrumb_title": "任務",
@@ -273,7 +275,11 @@
     "advanced_group_match_trailing": "條件",
     "advanced_group_hint": "組內條件之間用「{{word}}」連接",
     "advanced_add_to_group": "新增到條件組",
-    "advanced_turn_into_group": "轉為條件組"
+    "advanced_turn_into_group": "轉為條件組",
+    "section_archive": "Archive",
+    "archive_active": "Active",
+    "archive_archived": "Archived",
+    "archive_all": "All"
   },
   "display": {
     "tooltip": "顯示設定",
@@ -318,7 +324,8 @@
     "card_child_progress": "子任務進度",
     "card_pull_requests": "Pull Request",
     "show_sub_issues": "顯示子任務",
-    "layout_options": "{{layout}}選項"
+    "layout_options": "{{layout}}選項",
+    "show_workspace_owned_items": "Show workspace-owned tasks"
   },
   "view": {
     "tooltip_board": "看板檢視",
@@ -450,7 +457,9 @@
     "empty_grouping": "沒有匹配的任務",
     "no_value": "未設定",
     "ordered_by": "按{{field}}排序",
-    "manual_reorder_hint": "切換到“手動”排序後，才能調整同一列內的順序。"
+    "manual_reorder_hint": "切換到“手動”排序後，才能調整同一列內的順序。",
+    "hidden_columns_label": "Hidden columns",
+    "show_column": "Show column"
   },
   "peek": {
     "panel_label": "任務預覽",
@@ -597,7 +606,53 @@
     "workdir_path_unavailable": "暫無本地 workdir — 這個任務還沒被本地 AI 代理執行過",
     "unsubscribe_subtree_succeeded": "已取消訂閱此任務及其子任務。",
     "subscription_update_failed": "無法更新訂閱狀態，請重試。",
-    "pull_requests_empty_title": "暫無關聯 PR。"
+    "pull_requests_empty_title": "暫無關聯 PR。",
+    "access_denied_title": "You don't have access",
+    "access_denied_description": "You can't view this task yet. Request access from the task owner.",
+    "requested_role": "Access level",
+    "request_reason": "Reason (optional)",
+    "request_access": "Request access",
+    "request_submitting": "Submitting...",
+    "my_access_requests": "My access requests",
+    "cancel_request": "Cancel request",
+    "access_request_submitted": "Access request submitted to the task owner",
+    "access_request_failed": "Access request failed. Please try again.",
+    "access_request_cancel_failed": "Could not cancel the request. Please try again.",
+    "access_request_role_viewer": "Can view",
+    "access_request_role_editor": "Can edit",
+    "access_request_role_manager": "Can manage",
+    "access_request_status_pending": "Pending approval",
+    "access_request_status_approved": "Approved",
+    "access_request_status_rejected": "Rejected",
+    "access_request_status_cancelled": "Cancelled",
+    "access_request_status_expired": "Expired",
+    "access_request_unknown_role": "Other access",
+    "access_request_unknown_status": "Unknown status",
+    "access_check_failed": "Could not check task access.",
+    "try_again": "Try again",
+    "pull_request_checks_failed_named": "{{failed}}/{{total}} failed · {{names}}",
+    "pull_request_merge_unstable": "Unstable",
+    "pull_request_merge_has_hooks": "Has hooks",
+    "refresh_task": "Refresh task",
+    "refresh_task_failed": "Couldn't refresh the task. Try again.",
+    "thread_nav": {
+      "button_label_other": "Comment threads ({{count}})",
+      "search_placeholder": "Search threads or authors",
+      "match_count_other": "{{count}} matches",
+      "filter_all": "All",
+      "filter_unresolved": "Unresolved",
+      "filter_resolved": "Resolved",
+      "filter_mine": "@me",
+      "group": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "earlier": "Earlier"
+      },
+      "empty": "No threads match",
+      "hint_select": "select",
+      "hint_jump": "jump",
+      "hint_close": "close"
+    }
   },
   "timeline": {
     "loading": "載入中…",
@@ -761,7 +816,11 @@
     "restart_failed": "沒能停止當前執行，訊息還沒有傳送。",
     "reply_action": "回覆",
     "actions_label": "評論操作",
-    "create_issue_from_selection": "用選取內容建立子任務"
+    "create_issue_from_selection": "用選取內容建立子任務",
+    "trigger_blocked_task_permission_denied": "You need task Member access or higher to run an agent.",
+    "trigger_blocked_task_permission_unavailable": "Task permission checks are temporarily unavailable. Please try again later.",
+    "trigger_blocked_short_task_permission_denied": "Task permission required",
+    "trigger_blocked_short_task_permission_unavailable": "Permission check unavailable"
   },
   "reply": {
     "recipients_changed": "回覆目標已變更。請重新確認收件者後再傳送。",
@@ -876,7 +935,10 @@
     "more_runs_other": "顯示其餘 {{count}} 次執行",
     "strip_aria": "每次執行的費用——開啟執行時間線",
     "strip_no_usage": "沒有用量記錄",
-    "queued_count_other": "{{count}} 個排隊中"
+    "queued_count_other": "{{count}} 個排隊中",
+    "show_past": "Show past runs ({{count}})",
+    "hide_past": "Hide past runs ({{count}})",
+    "trigger_handoff_prefix": "Handoff: "
   },
   "runs_timeline": {
     "title": "執行記錄",
@@ -995,7 +1057,8 @@
       "assignee_not_allowed": "不能指派給這個負責人",
       "properties_too_large": "自訂屬性會超出大小上限",
       "write_failed": "儲存失敗"
-    }
+    },
+    "delete_dialog_warning": "Any workspace member can delete issues."
   },
   "card": {
     "update_failed": "更新任務失敗",
@@ -1039,7 +1102,13 @@
     "add_sub_issue": "新增子任務...",
     "delete_issue": "刪除任務",
     "mark_duplicate": "標記為重複...",
-    "open_in_new_window": "在新視窗中開啟"
+    "open_in_new_window": "在新視窗中開啟",
+    "archive": "Archive issue",
+    "restore": "Restore issue",
+    "archive_success": "Issue archived",
+    "restore_success": "Issue restored",
+    "archive_failed": "Failed to archive issue",
+    "restore_failed": "Failed to restore issue"
   },
   "pickers": {
     "custom_property": {
@@ -1135,7 +1204,39 @@
     "variant_my_any": "任何相關",
     "variant_my_assigned": "分配給我",
     "variant_my_created": "我建立的",
-    "variant_my_involved": "我的 AI 代理在做"
+    "variant_my_involved": "我的 AI 代理在做",
+    "title": "Save as view",
+    "hint_workspace": "Based on all workspace issues",
+    "hint_my_any": "Based on My issues · All",
+    "hint_my_assigned": "Based on My issues · Assigned",
+    "hint_my_created": "Based on My issues · Created",
+    "hint_my_involved": "Based on My issues · Involved",
+    "hint_project": "Based on project “{{title}}”, available only on that project page",
+    "hint_project_agents": "Based on project “{{title}}” issues assigned to agents, available only on that project page",
+    "hint_project_members": "Based on project “{{title}}” issues assigned to members, available only on that project page",
+    "my_private_note": "My issues views are visible only to you",
+    "name_label": "Name",
+    "visibility_label": "Visibility",
+    "visibility_private": "Only visible to me",
+    "visibility_workspace": "Visible to workspace members",
+    "filters_label": "Filters",
+    "custom_property": "Custom property",
+    "create": "Create view",
+    "layout_label": "Layout",
+    "display_defaults": "Default display",
+    "default_hint": "How members first see this view; everyone can adjust for themselves afterwards",
+    "add_filter": "Add filter",
+    "name_placeholder": "e.g. Needs review",
+    "cancel": "Cancel",
+    "name_required": "Enter a view name",
+    "toast_created": "View created",
+    "toast_failed": "Failed to create view",
+    "edit_title": "Edit view",
+    "update": "Save changes",
+    "toast_updated": "View updated",
+    "toast_conflict": "Someone else edited this view — reopen it and try again",
+    "hint_workspace_members": "Based on workspace issues assigned to members",
+    "hint_workspace_agents": "Based on workspace issues assigned to agents"
   },
   "plugins": {
     "panels": "Plugins",
@@ -2012,5 +2113,61 @@
     "focus_failed": "無法切到 {{name}}",
     "retry": "重試",
     "dismiss": "忽略"
+  },
+  "usage_detail": {
+    "title": "Usage breakdown",
+    "subtitle_other": "{{identifier}} · {{count}} runs",
+    "empty": "No run on this issue has recorded token usage yet.",
+    "kpi_cost": "Cost",
+    "kpi_cost_hint_other": "{{count}} failed runs account for {{pct}}%",
+    "kpi_cache": "Cache savings",
+    "kpi_cache_hint": "{{pct}}% hit rate · {{reads}} read",
+    "kpi_tokens": "Tokens",
+    "kpi_tokens_hint": "{{input}} in · {{output}} out",
+    "by_agent": "By agent",
+    "by_agent_total": "Total {{cost}}",
+    "col_run": "Run",
+    "col_model": "Model",
+    "col_duration": "Duration",
+    "col_input": "In",
+    "col_output": "Out",
+    "col_cache_read": "Cache R",
+    "col_cache_write": "Cache W",
+    "col_tokens": "Tokens",
+    "col_cost": "Cost",
+    "total": "Total",
+    "note_unpriced_other": "{{count}} runs have no recorded usage and are not counted in the total.",
+    "note_unmapped": "No price on file for {{models}}; their tokens are counted but their cost is not.",
+    "note_estimate": "Cost is estimated from published model rates, except where the provider reported its own figure."
+  },
+  "view_selector": {
+    "trigger": "Views",
+    "empty": "No saved views yet",
+    "private_group": "Private",
+    "shared_group": "Shared with workspace",
+    "exit": "Exit view",
+    "unavailable": "This view is no longer available",
+    "edit": "Edit view"
+  },
+  "view_bar": {
+    "menu_label": "Views",
+    "menu_new": "New view",
+    "builtin_tag": "Built-in",
+    "drag_handle": "Drag to reorder",
+    "delete": "Delete",
+    "delete_title": "Delete view?",
+    "delete_description": "“{{name}}” will be deleted for everyone who can see it",
+    "toast_deleted": "View deleted",
+    "context_edit": "Edit view",
+    "context_pin": "Pin to sidebar",
+    "context_unpin": "Unpin from sidebar",
+    "row_menu": "More actions",
+    "row_hide": "Hide from bar",
+    "row_show": "Show on bar",
+    "menu_manage": "Manage views",
+    "manage_title": "Manage views",
+    "manage_hint": "Order and visibility only affect you",
+    "visible_toggle": "Show in view bar",
+    "more_label": "More views"
   }
 }

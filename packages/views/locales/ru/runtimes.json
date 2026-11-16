@@ -68,7 +68,10 @@
       "all": "Все среды выполнения",
       "online": "В сети",
       "offline": "Не в сети"
-    }
+    },
+    "tagline": "에이전트의 CLI 세션을 실행하는 기기와 클라우드 워커입니다.",
+    "learn_more": "자세히 보기 →",
+    "search_placeholder": "런타임 검색..."
   },
   "mika_setup": {
     "title": "Среда выполнения готова. Начните с Mika.",
@@ -136,7 +139,11 @@
       "toast_failed": "Не удалось переименовать машину"
     },
     "busy_count_few": "{{count}} заняты",
-    "busy_count_many": "{{count}} занято"
+    "busy_count_many": "{{count}} занято",
+    "runtime_count_other": "런타임 {{count}}개",
+    "runtime_count_one": "런타임 {{count}}개",
+    "runtime_count_few": "런타임 {{count}}개",
+    "runtime_count_many": "런타임 {{count}}개"
   },
   "health": {
     "online": {
@@ -275,7 +282,14 @@
     "running_chip_few": "· {{count}} выполняется",
     "running_chip_many": "· {{count}} выполняется",
     "queued_chip_few": "· {{count}} в очереди",
-    "queued_chip_many": "· {{count}} в очереди"
+    "queued_chip_many": "· {{count}} в очереди",
+    "technical_details": "기술 세부 정보",
+    "serving_title": "제공 중",
+    "serving_count_other": "에이전트 {{count}}개",
+    "diagnostics_title": "진단",
+    "serving_count_one": "에이전트 {{count}}개",
+    "serving_count_few": "에이전트 {{count}}개",
+    "serving_count_many": "에이전트 {{count}}개"
   },
   "detail_page": {
     "not_found_title": "Среда выполнения не найдена",
@@ -557,7 +571,10 @@
     "cost_by_caption_agent_few": "{{count}} агента в этой среде выполнения",
     "cost_by_caption_agent_many": "{{count}} агентов в этой среде выполнения",
     "cost_by_caption_model_few": "{{count}} модели использовано",
-    "cost_by_caption_model_many": "{{count}} моделей использовано"
+    "cost_by_caption_model_many": "{{count}} моделей использовано",
+    "dimension_label": "단위",
+    "when_tab_daily": "일별",
+    "when_tab_weekly": "주별"
   },
   "qoder": {
     "title": "Среда выполнения Qoder Cloud Agents",

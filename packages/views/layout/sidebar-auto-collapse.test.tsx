@@ -165,11 +165,12 @@ describe("sidebar auto-collapse between md and lg", () => {
   });
 
   it("gates the in-flow sidebar on the same breakpoint the hook uses", () => {
-    // `useIsCompact()` resolves after the first paint, so between the two
-    // breakpoints the CSS gate alone decides that frame. While it said `md`
-    // and the hook said `lg`, every load in 768–1023 painted a 256px sidebar
-    // before collapsing it into a sheet. jsdom applies no stylesheet, so the
-    // agreement is asserted on the class itself.
+    // `useIsCompact()` resolves after the first paint, so below the docked
+    // breakpoint the CSS gate alone decides that frame. While the two
+    // disagreed, every load in 768–1023 painted a 256px sidebar before
+    // collapsing it into a sheet. jsdom applies no stylesheet, so the
+    // agreement is asserted on the class itself: both gate on the same `md`
+    // (768px) breakpoint `useIsCompact()` reads.
     const { container } = renderWithI18n(
       <SidebarProvider>
         <Sidebar />
@@ -181,10 +182,10 @@ describe("sidebar auto-collapse between md and lg", () => {
       "[data-slot='sidebar-container']",
     )!;
 
-    expect(root.className).toContain("lg:block");
-    expect(root.className).not.toContain("md:block");
-    expect(inner.className).toContain("lg:flex");
-    expect(inner.className).not.toContain("md:flex");
+    expect(root.className).toContain("md:block");
+    expect(root.className).not.toContain("lg:block");
+    expect(inner.className).toContain("md:flex");
+    expect(inner.className).not.toContain("lg:flex");
   });
 
   it("does not touch the collapsed state below the band", () => {

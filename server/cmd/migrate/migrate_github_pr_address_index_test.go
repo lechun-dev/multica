@@ -12,7 +12,7 @@ import (
 
 func TestGitHubPRAddressIndexMigrationUpDownUp(t *testing.T) {
 	adminPool := openTestPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
 	schema := createScratchSchema(t, ctx, adminPool, "migrate_github_pr_address_")

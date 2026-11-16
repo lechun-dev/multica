@@ -33,9 +33,7 @@
     "received_today": "今天",
     "received_last_7_days": "最近 7 天",
     "received_last_30_days": "最近 30 天",
-    "agent_idle": "空闲",
-    "active_count_one": "{{count}} active filter",
-    "notification_count_one": "{{count}} notification"
+    "agent_idle": "空闲"
   },
   "context_menu": {
     "mark_read": "标为已读",
@@ -165,8 +163,7 @@
     "title": "取消订阅并归档：不再收到它的订阅通知，@你时仍会通知",
     "this_issue": "仅此任务",
     "subtree_other": "此任务及其 {{count}} 个子任务",
-    "subtree_unknown": "此任务及其子任务",
-    "subtree_one": "This issue and its {{count}} sub-issue"
+    "subtree_unknown": "此任务及其子任务"
   },
   "snooze": {
     "action": "延后",
@@ -198,7 +195,6 @@
     "view_empty": "没有延后的事项",
     "view_empty_description": "在收件箱里延后一个任务，它会在这里等到时间再回来。",
     "col_updates": "延后期间",
-    "col_back": "回来时间",
-    "updates_one": "{{count}} update while snoozed"
+    "col_back": "回来时间"
   }
 }

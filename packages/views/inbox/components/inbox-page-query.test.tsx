@@ -16,6 +16,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 let workspaceId = "workspace-1";
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => workspaceId }));
 vi.mock("@multica/core/paths", () => ({
+  useWorkspaceSlug: () => "acme",
   useWorkspacePaths: () => ({
     inbox: () => "/acme/inbox",
     issueDetail: (id: string) => `/acme/issues/${id}`,
@@ -23,6 +24,13 @@ vi.mock("@multica/core/paths", () => ({
 }));
 vi.mock("../../modals/use-issue-limit-upgrade-prompt", () => ({
   useIssueLimitUpgradePrompt: () => vi.fn(),
+}));
+// The page waits for workspace visibility before it reads either list. That
+// gate belongs to the platform (slugs, membership); here every workspace is
+// ready, so the tests stay about the inbox queries.
+vi.mock("../../issues/surface/visibility-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../issues/surface/visibility-context")>()),
+  useWorkspaceTaskVisibility: () => ({ includeWorkspaceOwned: true, ready: true }),
 }));
 
 const detailUnmounted = vi.hoisted(() => vi.fn());

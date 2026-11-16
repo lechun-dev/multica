@@ -88,7 +88,8 @@
       "context_overflow": "这次对话超出了模型的上下文长度。开一个新会话，或把需求拆得更小一些。",
       "runtime_missing_executable": "无法在这台设备上运行智能体的 CLI。确认已正确安装并且在 PATH 中，然后重试。",
       "runtime_version_unsupported": "智能体的 CLI 版本过低。升级后重试。",
-      "fallback": "出了点问题，智能体未能完成回复。请重试。"
+      "fallback": "出了点问题，智能体未能完成回复。请重试。",
+      "environment_prepare_failed": "The machine running the agent couldn't set this run up, so it never started. The error below says what failed there — often disk space, a permission, a folder still in use, or a local config that couldn't be read. It isn't the agent or the model provider."
     },
     "tools_other": "{{count}} 个工具",
     "tool_result_named": "{{tool}} 结果：",

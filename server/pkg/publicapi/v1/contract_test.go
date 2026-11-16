@@ -73,6 +73,8 @@ func TestOperationLedgerPinsSharedScopes(t *testing.T) {
 		http.MethodPatch + " " + PathIssue:        "issues:write",
 		http.MethodGet + " " + PathIssueComments:  "comments:read",
 		http.MethodPost + " " + PathIssueComments: "comments:write",
+		// Private task-thread endpoint: reading a task's messages is a read.
+		http.MethodGet + " " + PathTaskMessages: "tasks:read",
 	}
 	for _, operation := range Operations {
 		if operation.Contract != ContractSharedResource {

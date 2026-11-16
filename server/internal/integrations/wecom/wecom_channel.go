@@ -61,13 +61,8 @@ const writeDeadline = 10 * time.Second
 // handshakeTimeout bounds the initial TCP + WS handshake dial.
 const handshakeTimeout = 15 * time.Second
 
-// unsupportedMsgTypeReceipt is the one line sent back for a message this
-// adapter cannot read at all. It used to say "我目前只能处理文字消息" — text
-// only — which stopped being true the moment photos, files, videos and
-// 图文混排 started routing: a person who has just watched the bot answer a
-// screenshot, then gets told it only handles text, reads that as the bot
-// being broken rather than as this one kind not being supported.
-const unsupportedMsgTypeReceipt = "抱歉，我暂时无法处理这类消息。"
+// The unsupported-kind receipt lives in copyPack.UnsupportedMsgType (strings.go)
+// so both locales can answer it; see receiptCopy for the language lookup.
 
 // wecomChannel is one installation's aibot smart-bot WebSocket connection.
 // The engine.Supervisor builds one per active installation via the

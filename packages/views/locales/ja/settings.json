@@ -603,7 +603,9 @@
       "zoom_in": "拡大",
       "zoom_out": "縮小",
       "reset_zoom": "ズームをリセット",
-      "close_dialog": "ダイアログまたはメニューを閉じる"
+      "close_dialog": "ダイアログまたはメニューを閉じる",
+      "select_tab_1_to_8": "Select tab 1–8",
+      "select_last_tab": "Select last tab"
     }
   },
   "chat": {

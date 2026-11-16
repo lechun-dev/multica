@@ -58,7 +58,10 @@ function runtime(daemonId: string, host: string, status: "online" | "offline") {
   };
 }
 
-vi.mock("@tanstack/react-query", () => ({
+// Keep the real module surface: shared surface code creates a fallback
+// QueryClient at import time, so only the hook call itself is stubbed.
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQuery: (options: { queryKey?: unknown[] }) => {
     const key = options?.queryKey?.[0];
     if (key === "project-resources") return { data: state.resources };

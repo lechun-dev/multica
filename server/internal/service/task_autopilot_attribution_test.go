@@ -51,11 +51,14 @@ func TestEnqueueTaskForIssueAutopilotPreservesTriggerOwnerAfterRunCloses(t *test
 			if stored.OriginatorSource.String != string(attribution.SourceTriggerOwner) {
 				t.Errorf("source = %q, want trigger_owner", stored.OriginatorSource.String)
 			}
-			if got := util.UUIDToString(stored.OriginatorUserID); got != triggerOwner {
-				t.Errorf("originator = %q, want trigger creator %q", got, triggerOwner)
+			// This fork keeps scheduled runs authorizer-less (PRIVATE_FEATURES:
+			// "Preserve empty scheduled attribution"). Only the audit-accountable
+			// human is stamped; execution-time authorization falls back to it.
+			if stored.OriginatorUserID.Valid {
+				t.Errorf("originator = %q, want NULL for an autonomous schedule run", util.UUIDToString(stored.OriginatorUserID))
 			}
 			if got := util.UUIDToString(stored.AccountableUserID); got != triggerOwner {
-				t.Errorf("accountable = %q, want trigger creator %q", got, triggerOwner)
+				t.Errorf("accountable = %q, want trigger publisher %q", got, triggerOwner)
 			}
 			if status == "completed" || status == "failed" || status == "skipped" {
 				if _, err := fx.q.GetAutopilotRunByIssue(ctx, issue.ID); !errors.Is(err, pgx.ErrNoRows) {
@@ -94,9 +97,14 @@ func TestAutopilotIssueAttributionUsesLatestMatchingRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Latest matching run wins: only the newer trigger is published by
+	// triggerOwner, so resolving to them proves the newest run (not merely any
+	// matching run, and not the newer run of a different autopilot) was read.
+	// trigger_owner stays audit-only in this fork: originator is NULL and the
+	// publisher is the accountable human.
 	got := fx.svc.TaskSvc.attributionForIssueTask(ctx, issue, pgtype.UUID{}, attribution.SourceCommentSource, pgtype.UUID{})
-	if got.Source != attribution.SourceTriggerOwner || util.UUIDToString(got.UserID) != triggerOwner {
-		t.Fatalf("attribution = %+v, want latest matching trigger owner %s", got, triggerOwner)
+	if got.Source != attribution.SourceTriggerOwner || util.UUIDToString(got.AccountableUserID) != triggerOwner || got.UserID.Valid {
+		t.Fatalf("attribution = %+v, want latest matching trigger publisher %s as audit-accountable with no originator", got, triggerOwner)
 	}
 	otherWorkspaceID := fx.Workspace(t, "foreign attribution workspace", "foreign-attribution-workspace")
 	_, err = fx.q.GetLatestAutopilotRunForIssueAttribution(ctx, db.GetLatestAutopilotRunForIssueAttributionParams{
@@ -105,10 +113,17 @@ func TestAutopilotIssueAttributionUsesLatestMatchingRun(t *testing.T) {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("foreign workspace lookup = %v, want no rows", err)
 	}
+	// Removing the publisher from the workspace erases no audit record, but it
+	// grants no authority either: trigger_owner attribution never carries an
+	// authorization identity (originator stays NULL) and execution-time
+	// authorization re-checks membership through the accountable human.
 	fx.Exec(t, `DELETE FROM member WHERE workspace_id = $1 AND user_id = $2`, fx.WorkspaceID, triggerOwner)
 	got = fx.svc.TaskSvc.attributionForIssueTask(ctx, issue, pgtype.UUID{}, attribution.SourceCommentSource, pgtype.UUID{})
 	if got.UserID.Valid {
-		t.Fatalf("removed trigger creator still authorizes handoff: %+v", got)
+		t.Fatalf("removed trigger publisher still authorizes handoff: %+v", got)
+	}
+	if util.UUIDToString(got.AccountableUserID) != triggerOwner {
+		t.Fatalf("accountable = %q, want the audit record to keep naming %q", util.UUIDToString(got.AccountableUserID), triggerOwner)
 	}
 	_, err = fx.q.GetLatestAutopilotRunForIssueAttribution(ctx, db.GetLatestAutopilotRunForIssueAttributionParams{
 		IssueID: util.MustParseUUID(fx.Issue(t, "unlinked issue")), AutopilotID: issue.OriginID,

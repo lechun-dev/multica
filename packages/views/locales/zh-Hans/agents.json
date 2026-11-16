@@ -42,8 +42,7 @@
   },
   "presence_status_aria": "状态：{{status}}",
   "avatar_stack": {
-    "overflow_aria_other": "还有 {{count}} 个智能体",
-    "overflow_aria_one": "{{count}} more agent"
+    "overflow_aria_other": "还有 {{count}} 个智能体"
   },
   "archived": {
     "active_link": "活跃智能体",
@@ -77,8 +76,7 @@
     "section_remote": "远程",
     "section_cloud": "云端",
     "agent_count_other": "{{count}} 个智能体",
-    "empty": "还没有机器",
-    "agent_count_one": "{{count}} agent"
+    "empty": "还没有机器"
   },
   "columns": {
     "agent": "智能体",
@@ -102,8 +100,7 @@
     "fallback_runtime_cloud": "云端",
     "fallback_runtime_local": "本地",
     "actions_aria": "行操作",
-    "task_count_other": "{{count}} 个 task",
-    "task_count_one": "{{count}} task"
+    "task_count_other": "{{count}} 个 task"
   },
   "activity_tooltip": {
     "created_today": "今天创建",
@@ -111,9 +108,7 @@
     "last_7_days": "近 7 天",
     "no_activity": "无活动",
     "runs_other": "{{count}} 次运行",
-    "failed_suffix": " · {{count}} 次失败（{{percent}}%）",
-    "created_days_ago_one": "Created {{count}} day ago",
-    "runs_one": "{{count}} run"
+    "failed_suffix": " · {{count}} 次失败（{{percent}}%）"
   },
   "row_actions": {
     "cancel_all_tasks": "取消全部 task",
@@ -145,11 +140,7 @@
     "archive_dialog_title": "归档\"{{name}}\"？",
     "archive_dialog_description": "归档后这个智能体将无法被分配或提及，进行中的 task 会被取消。所有历史会被保留，可以稍后恢复。",
     "archive_dialog_cancel": "取消",
-    "archive_dialog_confirm": "归档",
-    "cancelled_tasks_toast_one": "Cancelled {{count}} task",
-    "cancel_dialog_running_one": "{{count}} running",
-    "cancel_dialog_queued_one": "{{count}} queued",
-    "cancel_dialog_impact_one": "This will cancel {{summary}} task."
+    "archive_dialog_confirm": "归档"
   },
   "detail": {
     "catalog_read_only": "只读。你无法编辑此智能体。",
@@ -229,8 +220,7 @@
     "agent_context": "智能体",
     "access": "访问权限",
     "attention_title": "task 需要处理",
-    "attention_queued_other": "运行时不可用，当前有 {{count}} 个 task 正在排队。",
-    "attention_queued_one": "{{count}} task is queued while the runtime is unavailable."
+    "attention_queued_other": "运行时不可用，当前有 {{count}} 个 task 正在排队。"
   },
   "skill_attach": {
     "trigger_aria": "附加工作区 skill",
@@ -472,10 +462,7 @@
       "member_fix": "需要管理员处理",
       "footer_selected": "已选：",
       "cancel": "取消",
-      "next": "下一步",
-      "harness_count_one": "{{count}} harness",
-      "more_harnesses_one": "{{count}} more: {{names}}",
-      "hidden_remote_one": "{{count}} more machine is only usable by its owner"
+      "next": "下一步"
     }
   },
   "create_dialog": {
@@ -532,8 +519,7 @@
       "list_loading": "加载中…",
       "list_empty_default": "暂无 skill。",
       "list_no_match": "没有匹配的 skill。",
-      "search_placeholder": "搜索 skill…",
-      "selected_one": "{{count}} selected — click to edit"
+      "search_placeholder": "搜索 skill…"
     },
     "avatar": {
       "change_aria": "更换头像",
@@ -561,8 +547,7 @@
     "done": "完成",
     "untitled": "未命名建议",
     "customize": "自定义",
-    "defaults_summary_other": "正在使用 {{count}} 条内置建议",
-    "defaults_summary_one": "Using {{count}} built-in suggestion"
+    "defaults_summary_other": "正在使用 {{count}} 条内置建议"
   },
   "tab_body": {
     "common": {
@@ -586,8 +571,7 @@
       "mode_write": "编辑",
       "mode_preview": "预览",
       "preview_empty": "还没有可预览的内容。",
-      "char_count_other": "{{count}} 个字符",
-      "char_count_one": "{{count}} character"
+      "char_count_other": "{{count}} 个字符"
     },
     "env": {
       "intro_readonly": "在智能体进程启动时注入。只有工作区所有者 / 管理员可以查看或编辑值；每次解锁和编辑都会写入工作区审计日志。",
@@ -618,8 +602,7 @@
       "revealing": "正在解锁…",
       "reveal_failed_toast": "加载环境变量值失败",
       "empty_editable": "暂无环境变量。",
-      "bulk_invalid_key_toast": "批量编辑只支持 API_KEY 这类变量名，请用逐条编辑修改 \"{{key}}\"",
-      "not_revealed_title_one": "{{count}} variable configured"
+      "bulk_invalid_key_toast": "批量编辑只支持 API_KEY 这类变量名，请用逐条编辑修改 \"{{key}}\""
     },
     "custom_args": {
       "intro": "添加智能体启动时传入的 CLI 参数。",
@@ -816,8 +799,7 @@
       "add_dialog_confirm_default": "添加",
       "add_dialog_confirm_other": "添加 {{count}} 个 skill",
       "add_dialog_cancel": "取消",
-      "add_failed_toast": "添加 skill 失败",
-      "add_dialog_confirm_one": "Add {{count}} skill"
+      "add_failed_toast": "添加 skill 失败"
     },
     "integrations": {
       "members_note": "在智能体主页查看和管理消息渠道。"
@@ -874,9 +856,7 @@
       "cancel_failed_toast": "取消 task 失败",
       "started_prefix": "{{when}}启动",
       "dispatched_prefix": "{{when}}派发",
-      "queued_prefix": "{{when}}排队",
-      "subtitle_active_one": "{{count}} active task",
-      "runs_one": "run"
+      "queued_prefix": "{{when}}排队"
     },
     "connected_apps": {
       "loading": "正在加载应用…",
@@ -1096,12 +1076,7 @@
     "context_load_verified": "已验证",
     "context_load_verified_other_version": "仅在 {{version}} 验证过",
     "context_load_unverified": "未验证",
-    "context_load_not_delivered": "未送达",
-    "outcome_files_one": "{{count}} file",
-    "outcome_commands_one": "{{count}} command",
-    "group_calls_one": "{{count}} call",
-    "steps_count_one": "{{count}} step",
-    "context_receipt_summary_one": "{{count}} source · {{size}}"
+    "context_load_not_delivered": "未送达"
   },
   "task_failure": {
     "cancelled_by_system": "已由系统取消",
@@ -1149,8 +1124,7 @@
   "last_active": {
     "today": "今天",
     "days_ago_other": "{{count}} 天前",
-    "none": "30 天内无活动",
-    "days_ago_one": "{{count}} day ago"
+    "none": "30 天内无活动"
   },
   "toolbar": {
     "result_count_title": "当前结果 / 范围内全部",
@@ -1166,13 +1140,11 @@
     "direction_desc": "降序",
     "section_columns": "列",
     "section_owner": "owner",
-    "section_model": "模型",
-    "filter_active_count_one": "{{count}} filter"
+    "section_model": "模型"
   },
   "actions": {
     "selected_other": "已选 {{count}} 项",
-    "clear_selection": "清除选择",
-    "selected_one": "{{count}} selected"
+    "clear_selection": "清除选择"
   },
   "sharing_warning": {
     "title": "高危操作：允许他人通过智能体操作你的电脑",
@@ -1193,9 +1165,7 @@
     "edit": "编辑",
     "add": "添加",
     "manage": "管理",
-    "instructions_empty": "还没有指令。",
-    "runs_count_one": "{{count}} run",
-    "recent_this_week_one": "{{count}} this week"
+    "instructions_empty": "还没有指令。"
   },
   "panel": {
     "status": "状态",

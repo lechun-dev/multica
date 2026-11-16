@@ -1312,10 +1312,10 @@ func TestNotification_ParentBubble_InaccessibleTargetSuppressed(t *testing.T) {
 	registerSubscriberListeners(bus, testPool)
 
 	directSubEmail := "notif-child-authorized-status@multica.ai"
-	directSubID := createTestUser(t, directSubEmail)
+	directSubID := createNotificationMember(t, directSubEmail)
 	t.Cleanup(func() { cleanupTestUser(t, directSubEmail) })
 	parentSubEmail := "notif-parent-unauthorized-status@multica.ai"
-	parentSubID := createTestUser(t, parentSubEmail)
+	parentSubID := createNotificationMember(t, parentSubEmail)
 	t.Cleanup(func() { cleanupTestUser(t, parentSubEmail) })
 
 	parentID := createTestIssue(t, testWorkspaceID, testUserID)

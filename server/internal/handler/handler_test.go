@@ -209,6 +209,13 @@ func newRequest(method, path string, body any) *http.Request {
 
 func withURLParam(req *http.Request, key, value string) *http.Request {
 	rctx := chi.NewRouteContext()
+	// Keep params a previous call already attached: tests chain this helper to
+	// fill several route params on one request.
+	if existing, ok := req.Context().Value(chi.RouteCtxKey).(*chi.Context); ok && existing != nil {
+		for i, k := range existing.URLParams.Keys {
+			rctx.URLParams.Add(k, existing.URLParams.Values[i])
+		}
+	}
 	rctx.URLParams.Add(key, value)
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
 }

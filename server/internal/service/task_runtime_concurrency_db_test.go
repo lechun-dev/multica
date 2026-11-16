@@ -66,8 +66,14 @@ func TestRuntimeConcurrencyCapLimitsAcrossAgents(t *testing.T) {
 	if len(claimed) != 1 {
 		t.Fatalf("claimed %d tasks, want 1 under runtime cap 1", len(claimed))
 	}
-	if got := claimDecisionCount(t, f.metrics, claimPathBatch, claimOutcomeRuntimeNoCapacity, claimReasonRuntimeConcurrencyCap); got != 1 {
-		t.Fatalf("claim_decision_total{batch,runtime_no_capacity,runtime_concurrency_cap} = %v, want 1", got)
+	// This fork's batch claim fills spare capacity in rounds instead of making
+	// one attempt per agent (PRIVATE_FEATURES: batch claims fill available
+	// capacity across rounds). With the runtime cap already reached, two claim
+	// attempts hit it and each records a decision: the second agent in the first
+	// round, then the winning agent's next-round attempt (its per-agent cap still
+	// has room, so the runtime cap is what refuses it).
+	if got := claimDecisionCount(t, f.metrics, claimPathBatch, claimOutcomeRuntimeNoCapacity, claimReasonRuntimeConcurrencyCap); got != 2 {
+		t.Fatalf("claim_decision_total{batch,runtime_no_capacity,runtime_concurrency_cap} = %v, want 2 (one per blocked claim attempt)", got)
 	}
 
 	again, err := f.svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{f.runtimeID}, 8)

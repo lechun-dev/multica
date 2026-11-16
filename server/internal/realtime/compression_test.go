@@ -20,6 +20,9 @@ func TestRealtimeCompressionAuthBroadcastAndReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	hub := NewHub()
+	// The content writer re-checks membership before every batch, so the hub
+	// needs the same authority the handshake uses.
+	hub.SetMembershipChecker(&mockMembershipChecker{})
 	hub.SetCompressionController(controller)
 	go hub.Run()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +85,7 @@ func TestRealtimeCompressedInflatedLimitBeforeAndAfterAuth(t *testing.T) {
 		t.Run(map[bool]string{false: "preauth", true: "authenticated"}[authenticated], func(t *testing.T) {
 			controller, _ := wscompress.New(wscompress.Config{Realtime: wscompress.EndpointPolicy{Negotiate: true, PreAuth: true}})
 			hub := NewHub()
+			hub.SetMembershipChecker(&mockMembershipChecker{})
 			hub.SetCompressionController(controller)
 			go hub.Run()
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

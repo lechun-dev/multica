@@ -82,8 +82,8 @@ describe("PageHeader base chrome", () => {
       </PageHeader>,
     );
 
-    const trigger = header.querySelector("[data-slot='sidebar-trigger']")!;
-    expect(trigger).toHaveClass("xl:hidden");
+    const trigger = header.querySelector("[data-sidebar='trigger']")!;
+    expect(trigger).toHaveClass("lg:hidden");
     expect(trigger.className).not.toMatch(/(^|\s)-?m[rsxe]?-/);
     expect(header).toHaveClass("gap-2", PAGE_GUTTER);
   });

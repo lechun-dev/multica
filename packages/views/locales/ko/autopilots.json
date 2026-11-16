@@ -15,7 +15,14 @@
     },
     "last_run_empty": "--",
     "no_matches": "일치하는 자동화가 없습니다",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "title": "Autopilot",
+    "start_blank": "Start from scratch",
+    "empty": {
+      "title": "No autopilots yet",
+      "hint": "Schedule recurring tasks for your AI agents. Pick a template or start from scratch."
+    },
+    "scope_all": "All"
   },
   "status": {
     "active": "활성",
@@ -117,7 +124,9 @@
       "confirm": "삭제",
       "deleting": "삭제하는 중..."
     },
-    "paused_project_archived": "프로젝트가 보관되어 자동화가 일시 중지되었습니다. 프로젝트를 복원한 후 다시 활성화하세요."
+    "paused_project_archived": "프로젝트가 보관되어 자동화가 일시 중지되었습니다. 프로젝트를 복원한 후 다시 활성화하세요.",
+    "section_properties": "Properties",
+    "section_danger": "Danger Zone"
   },
   "access": {
     "title": "접근 권한 관리",
@@ -451,7 +460,16 @@
     "section_assignee": "담당",
     "section_mode": "모드",
     "section_trigger": "트리거",
-    "section_creator": "생성자"
+    "section_creator": "생성자",
+    "result_count_title": "Matching automations / all automations",
+    "filter_label": "Filter",
+    "filter_active_count_other": "{{count}} filters",
+    "clear_filters": "Clear filters",
+    "display": "Display",
+    "sort_by": "Sort by",
+    "direction_asc": "Ascending",
+    "direction_desc": "Descending",
+    "section_columns": "Columns"
   },
   "actions": {
     "row_menu": "자동화 작업",
@@ -465,7 +483,9 @@
       "cancel": "취소",
       "confirm": "영구 삭제",
       "deleting": "삭제 중…"
-    }
+    },
+    "selected_other": "{{count}} selected",
+    "clear_selection": "Clear selection"
   },
   "wakeups": {
     "title": "작업 깨우기",
@@ -564,7 +584,19 @@
       "load_error": "깨우기 기본값을 불러오지 못했습니다.",
       "edit_instruction": "기본 지시 편집",
       "view_instruction": "기본 지시 보기"
-    }
+    },
+    "scope": "Scope",
+    "next": "Wakeup state",
+    "search": "Search issues or agents",
+    "search_action": "Search",
+    "empty": "No wakeup rules yet",
+    "selected": "{{count}} selected",
+    "clear": "Clear selection",
+    "results": "Page {{page}} · {{count}} results",
+    "previous": "Previous",
+    "next_page": "Next",
+    "wakeup_run": "Runs from wakeup",
+    "clear_filters": "Clear filters"
   },
   "intro": {
     "label": "오토파일럿",

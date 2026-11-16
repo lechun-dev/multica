@@ -1,10 +1,8 @@
 import { cloneElement, type ReactElement, type ReactNode } from "react";
-import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { render as rtlRender, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configStore } from "@multica/core/config";
-import { githubStarsOptions } from "@multica/core/github/stars";
-import { markStarPromptStarred } from "@multica/core/star-prompt";
 import enLayout from "../locales/en/layout.json";
 import { isDesktopShell } from "../platform/local-directory";
 import { HelpLauncher } from "./help-launcher";
@@ -14,10 +12,6 @@ import { HelpLauncher } from "./help-launcher";
 // reachable from the same suite.
 vi.mock("../platform/local-directory", () => ({
   isDesktopShell: vi.fn(() => false),
-}));
-
-vi.mock("@multica/core/star-prompt", () => ({
-  markStarPromptStarred: vi.fn(() => Promise.resolve()),
 }));
 
 // The What's new entry is covered with the real menu in whats-new-menu-panel.test.tsx.
@@ -154,20 +148,6 @@ describe("HelpLauncher", () => {
     );
   });
 
-  it.each([
-    ["en", "https://multica.ai/docs"],
-    ["zh-Hans", "https://multica.ai/docs/zh"],
-    ["zh-Hant", "https://multica.ai/docs/zh-Hant"],
-    ["fr", "https://multica.ai/docs/fr"],
-  ])("links Docs to the %s docs", (language, href) => {
-    i18nState.language = language;
-    render(<HelpLauncher />);
-    expect(screen.getByRole("link", { name: /Docs/ })).toHaveAttribute(
-      "href",
-      href,
-    );
-  });
-
   // AppSidebar is shared: apps/desktop renders the same component tree. Without
   // this gate the desktop app would offer to download the desktop app.
   it("hides the download entry inside the desktop shell", () => {
@@ -182,17 +162,4 @@ describe("HelpLauncher", () => {
     );
   });
 
-  it("links to the GitHub repo and retires the star prompt on click", () => {
-    render(<HelpLauncher />);
-    const link = screen.getByRole("link", { name: /Star on GitHub/ });
-    expect(link).toHaveAttribute("href", "https://github.com/multica-ai/multica");
-    fireEvent.click(link);
-    expect(markStarPromptStarred).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the star count once it is known", () => {
-    qc.setQueryData(githubStarsOptions().queryKey, 37_612);
-    render(<HelpLauncher />);
-    expect(screen.getByRole("link", { name: /Star on GitHub/ })).toHaveTextContent("37.6k");
-  });
 });

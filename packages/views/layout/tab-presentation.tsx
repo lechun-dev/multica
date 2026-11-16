@@ -38,7 +38,7 @@ import { StatusIcon } from "../issues/components";
 import { ProjectIcon } from "../projects/components/project-icon";
 import { ActorAvatar } from "../common/actor-avatar";
 import { getInboxDisplayTitle } from "../inbox/components/inbox-display";
-import { issueDetailOptions } from "@multica/core/issues/queries";
+import { useCanonicalIssue } from "@multica/core/issues/canonical-id";
 import { useT } from "../i18n";
 import { ROUTE_ICON_COMPONENTS } from "./route-icon-components";
 import { useWorkspaceTaskVisibility } from "../issues/surface/visibility-context";
@@ -81,7 +81,7 @@ interface ResolvedTabEntityData extends TabEntityData {
   issue?: NonNullable<TabEntityData["issue"]> & { id: string };
 }
 
-function useTabEntityData(subject: TabSubject, wsId: string, _fetch: boolean): ResolvedTabEntityData {
+function useTabEntityData(subject: TabSubject, wsId: string, fetch: boolean): ResolvedTabEntityData {
   const { t: chatT } = useT("chat");
   const { includeWorkspaceOwned } = useWorkspaceTaskVisibility();
 
@@ -119,20 +119,13 @@ function useTabEntityData(subject: TabSubject, wsId: string, _fetch: boolean): R
       : subject.kind === "inbox"
         ? (inboxItem?.issue_id ?? subject.selectedKey ?? "")
         : "";
-  // An issue tab's URL segment may be a human-readable identifier (`MUL-123`).
-  // The route seeds that entry when it resolves, but only the UUID-keyed entry
-  // receives realtime patches — so hop through it, or a tab opened by
-  // identifier would freeze on the title and status it had when first opened.
-  // Both reads stay cache-only, and a UUID segment resolves to itself.
-  const rawIssue = useQuery({
-    ...issueDetailOptions(wsId, issueId || NONE, includeWorkspaceOwned),
-    enabled: false,
-  }).data;
-  const issue =
-    useQuery({
-      ...issueDetailOptions(wsId, rawIssue?.id || NONE, includeWorkspaceOwned),
-      enabled: false,
-    }).data ?? rawIssue;
+  // An inbox key can name an issue-less notification. Only fetch known
+  // issue-backed rows; unknown selections can still resolve from cache.
+  // The canonical query seeds/subscribes to the UUID entry even when the URL
+  // uses an identifier, so background tabs receive realtime patches too.
+  const { issue } = useCanonicalIssue(wsId, issueId, includeWorkspaceOwned, {
+    enabled: fetch && (subject.kind === "issue" || !!inboxItem?.issue_id),
+  });
 
   const project = useQuery({
     ...projectDetailOptions(wsId, subject.kind === "project" ? subject.id : NONE),

@@ -15,7 +15,14 @@
     },
     "last_run_empty": "--",
     "no_matches": "Ninguna automatización coincide",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "title": "Autopilot",
+    "start_blank": "Start from scratch",
+    "empty": {
+      "title": "No autopilots yet",
+      "hint": "Schedule recurring tasks for your AI agents. Pick a template or start from scratch."
+    },
+    "scope_all": "All"
   },
   "status": {
     "active": "Activo",
@@ -117,7 +124,9 @@
       "run_only": "{{agent}} lo ejecuta sin crear una tarea",
       "with_trigger": "{{trigger}} · {{action}}"
     },
-    "paused_project_archived": "En pausa porque su proyecto se archivó. Restaura el proyecto y reactiva esta automatización."
+    "paused_project_archived": "En pausa porque su proyecto se archivó. Restaura el proyecto y reactiva esta automatización.",
+    "section_properties": "Properties",
+    "section_danger": "Danger Zone"
   },
   "access": {
     "title": "Gestionar acceso",
@@ -451,7 +460,17 @@
     "section_assignee": "Asignado",
     "section_mode": "Modo",
     "section_trigger": "Disparador",
-    "section_creator": "Creado por"
+    "section_creator": "Creado por",
+    "result_count_title": "Matching automations / all automations",
+    "filter_label": "Filter",
+    "filter_active_count_one": "{{count}} filter",
+    "filter_active_count_other": "{{count}} filters",
+    "clear_filters": "Clear filters",
+    "display": "Display",
+    "sort_by": "Sort by",
+    "direction_asc": "Ascending",
+    "direction_desc": "Descending",
+    "section_columns": "Columns"
   },
   "actions": {
     "row_menu": "Acciones de automatización",
@@ -466,7 +485,10 @@
       "cancel": "Cancelar",
       "confirm": "Eliminar permanentemente",
       "deleting": "Eliminando…"
-    }
+    },
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "clear_selection": "Clear selection"
   },
   "wakeups": {
     "title": "Activaciones de tareas",
@@ -567,7 +589,19 @@
       "saving": "Guardando…",
       "edit_instruction": "Editar instrucción predeterminada",
       "view_instruction": "Ver instrucción predeterminada"
-    }
+    },
+    "scope": "Scope",
+    "next": "Wakeup state",
+    "search": "Search issues or agents",
+    "search_action": "Search",
+    "empty": "No wakeup rules yet",
+    "selected": "{{count}} selected",
+    "clear": "Clear selection",
+    "results": "Page {{page}} · {{count}} results",
+    "previous": "Previous",
+    "next_page": "Next",
+    "wakeup_run": "Runs from wakeup",
+    "clear_filters": "Clear filters"
   },
   "intro": {
     "label": "Automatizaciones",

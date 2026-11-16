@@ -45,7 +45,8 @@ func TestAutopilotWebhookTokenIsNotBroadcastToTheWorkspace(t *testing.T) {
 		"created_by_type": "member", "created_by_id": testUserID,
 	})
 
-	// The premise: this member is refused the secret on the read path.
+	// The premise: this member is refused the secret on the read path. The
+	// private Autopilot read gate hides the row from a plain member entirely.
 	req, err := http.NewRequest(http.MethodGet, testServer.URL+"/api/autopilots/"+autopilotID+"?workspace_id="+testWorkspaceID, nil)
 	if err != nil {
 		t.Fatalf("build detail request: %v", err)
@@ -55,20 +56,9 @@ func TestAutopilotWebhookTokenIsNotBroadcastToTheWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read detail: %v", err)
 	}
-	if detailResp.StatusCode != http.StatusOK {
-		detailResp.Body.Close()
-		t.Fatalf("detail status = %d, want 200", detailResp.StatusCode)
-	}
-	var detail struct {
-		Autopilot handler.AutopilotResponse          `json:"autopilot"`
-		Triggers  []handler.AutopilotTriggerResponse `json:"triggers"`
-	}
-	readJSON(t, detailResp, &detail)
-	if detail.Autopilot.CanWrite == nil || *detail.Autopilot.CanWrite {
-		t.Fatalf("fixture is wrong: the reader must be a non-writer, got can_write=%v", detail.Autopilot.CanWrite)
-	}
-	if len(detail.Triggers) != 1 || detail.Triggers[0].WebhookToken != nil {
-		t.Fatal("fixture is wrong: the read path must already redact the token for this member")
+	detailResp.Body.Close()
+	if detailResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("detail status = %d, want 404 for a non-audience member", detailResp.StatusCode)
 	}
 
 	wsURL := "ws" + strings.TrimPrefix(testServer.URL, "http") + "/ws?workspace_id=" + testWorkspaceID
@@ -102,13 +92,15 @@ func TestAutopilotWebhookTokenIsNotBroadcastToTheWorkspace(t *testing.T) {
 		t.Fatal("rotate returned no token to the authorized caller")
 	}
 
-	var event struct {
-		Type    string `json:"type"`
-		Payload struct {
-			AutopilotID string                           `json:"autopilot_id"`
-			Trigger     handler.AutopilotTriggerResponse `json:"trigger"`
-		} `json:"payload"`
+	// The workspace fanout for this event family is an invalidation signal:
+	// the private projection deliberately drops the payload (see
+	// workspaceSafeProjectionEvents), so clients refetch through the
+	// authenticated endpoint. What must never arrive is the secret.
+	var frame struct {
+		Type    string         `json:"type"`
+		Payload map[string]any `json:"payload"`
 	}
+	var rawMessage []byte
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		conn.SetReadDeadline(deadline)
@@ -116,26 +108,22 @@ func TestAutopilotWebhookTokenIsNotBroadcastToTheWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatalf("no autopilot:updated event reached the workspace room: %v", err)
 		}
-		if err := json.Unmarshal(raw, &event); err != nil {
+		if err := json.Unmarshal(raw, &frame); err != nil {
 			t.Fatalf("parse websocket frame: %v", err)
 		}
-		if event.Type == "autopilot:updated" && event.Payload.AutopilotID == autopilotID {
+		if frame.Type == "autopilot:updated" {
+			rawMessage = raw
 			break
 		}
 	}
-
-	if event.Payload.Trigger.WebhookToken != nil || event.Payload.Trigger.WebhookPath != nil || event.Payload.Trigger.WebhookURL != nil {
-		// Presence, not value: a failure message is not a place to print a
-		// live credential.
-		t.Fatalf("a non-writer received the webhook credential over the workspace websocket: token=%t path=%t url=%t",
-			event.Payload.Trigger.WebhookToken != nil,
-			event.Payload.Trigger.WebhookPath != nil,
-			event.Payload.Trigger.WebhookURL != nil)
+	if len(frame.Payload) != 0 {
+		t.Fatalf("autopilot:updated broadcast carried payload %v, want an empty invalidation signal", frame.Payload)
 	}
-	// The event must still arrive and identify the trigger: clients react by
-	// refetching through the authenticated endpoint, which is what makes
-	// carrying no secret cost nothing.
-	if event.Payload.Trigger.ID != triggerID {
-		t.Errorf("broadcast trigger id = %q, want %q — clients cannot tell what to refetch", event.Payload.Trigger.ID, triggerID)
+	// Presence, not value: a failure message is not a place to print a live
+	// credential.
+	for _, secretKey := range []string{"webhook_token", "webhook_url", "webhook_path"} {
+		if strings.Contains(string(rawMessage), secretKey) {
+			t.Fatalf("a non-writer received %s over the workspace websocket", secretKey)
+		}
 	}
 }

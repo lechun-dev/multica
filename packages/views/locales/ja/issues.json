@@ -34,8 +34,7 @@
     "steer_resend": "新しい実行として送信",
     "steer_resend_failed": "新しい実行として送信できませんでした。",
     "steer_step": "{{name}} が追加",
-    "steer_step_read": "既読",
-    "steps_one": "{{count}} step"
+    "steer_step_read": "既読"
   },
   "status_catalog_error": {
     "title": "ステータス一覧を読み込めませんでした",
@@ -101,8 +100,7 @@
     "error_comment_limit": "参照コメントスレッド履歴には少なくとも {{count}} 件のコメントがあります。上限は 256 件です。",
     "error_text_limit": "参照テキストは {{size}} バイトです。上限は 1 MiB です。",
     "error_attachment_count_limit": "参照元には {{count}} 件の添付ファイルがあります。上限は 100 件です。",
-    "error_attachment_size_limit": "参照元の添付ファイルは合計 {{size}} バイトです。上限は 500 MiB です。",
-    "preview_summary_one": "Context from {{identifier}} · issue description + {{count}} comment"
+    "error_attachment_size_limit": "参照元の添付ファイルは合計 {{size}} バイトです。上限は 500 MiB です。"
   },
   "revision": {
     "conflict": "タスクまたはコメントが変更されました。最新版に更新したので、比較してからもう一度保存してください。",
@@ -264,11 +262,7 @@
     "advanced_group_match_trailing": "に一致",
     "advanced_group_hint": "このグループの条件は「{{word}}」でつながります",
     "advanced_add_to_group": "グループに追加",
-    "advanced_turn_into_group": "グループに変換",
-    "issue_count_one": "{{count}} issue",
-    "active_count_one": "{{count}} filter",
-    "unsaved_changes_one": "{{count}} unsaved change",
-    "advanced_conditions_one": "{{count}} condition"
+    "advanced_turn_into_group": "グループに変換"
   },
   "display": {
     "tooltip": "表示設定",
@@ -577,9 +571,7 @@
       "empty": "一致するスレッドはありません",
       "hint_select": "選択",
       "hint_jump": "移動",
-      "hint_close": "閉じる",
-      "button_label_one": "Comment threads ({{count}})",
-      "match_count_one": "{{count}} match"
+      "hint_close": "閉じる"
     },
     "sidebar_tooltip": "右サイドバーの開閉",
     "find": {
@@ -619,8 +611,7 @@
       "empty": "このタスクにはありません",
       "customize": "カスタマイズ",
       "drag_handle": "{{section}}を並べ替え",
-      "hidden_count_other": "{{count}} 個のセクションを非表示",
-      "hidden_count_one": "{{count}} section hidden"
+      "hidden_count_other": "{{count}} 個のセクションを非表示"
     },
     "pull_request_verdict_conflicting": "コンフリクト",
     "pull_request_verdict_ready": "マージ可能",
@@ -637,15 +628,12 @@
     "sub_issues_nav_progress": "{{done}}/{{total}} 完了",
     "thread_nav_reply_label": "{{author}}：{{title}}",
     "thread_nav_show_replies_other": "{{count}} 件の返信を表示",
-    "thread_nav_hide_replies": "返信を折りたたむ",
-    "pull_request_card_files_count_one": "{{count}} file",
-    "thread_nav_show_replies_one": "Show {{count}} reply"
+    "thread_nav_hide_replies": "返信を折りたたむ"
   },
   "timeline": {
     "loading": "読み込み中...",
     "jump_to_latest": "最新に移動",
-    "new_comments_other": "新しいコメント {{count}} 件",
-    "new_comments_one": "{{count}} new comment"
+    "new_comments_other": "新しいコメント {{count}} 件"
   },
   "activity": {
     "created": "このタスクを作成しました",
@@ -704,14 +692,7 @@
     "wakeup_chip_system": "システムルール",
     "environment_stopped": "環境 {{name}} を停止しました",
     "environment_restarted": "環境 {{name}} を再起動しました",
-    "environment_started": "環境 {{name}} を起動しました",
-    "task_completed_one": "completed the task",
-    "task_failed_one": "task failed",
-    "activity_count_one": "{{count}} activity",
-    "show_more_activities_one": "Show {{count}} more activity",
-    "wakeup_child_done_stage_one": "Stage {{stage}}'s sub-issue finished",
-    "wakeup_child_done_all_one": "The sub-issue finished",
-    "wakeup_checkin_coalesced_one": "{{count}} silent check · latest: {{note}}"
+    "environment_started": "環境 {{name}} を起動しました"
   },
   "comment": {
     "add_reaction": "リアクションを追加",
@@ -791,10 +772,7 @@
       "fold_other": "{{authors}} のコメント {{count}} 件",
       "bar_authors_more_other": "{{names}} 他 {{count}} 名",
       "resolve_failed": "スレッドを解決できませんでした",
-      "unresolve_failed": "スレッドの解決を取り消せませんでした",
-      "bar_one": "{{count}} resolved comment from {{authors}}",
-      "fold_one": "{{count}} comment from {{authors}}",
-      "bar_authors_more_one": "{{names}} and {{count}} other"
+      "unresolve_failed": "スレッドの解決を取り消せませんでした"
     },
     "trigger_blocked_task_permission_denied": "エージェントを実行するにはタスクの Member 以上の権限が必要です。",
     "trigger_blocked_task_permission_unavailable": "タスクの権限確認を一時的に利用できません。後でもう一度お試しください。",
@@ -818,11 +796,7 @@
     "restart_failed": "現在の実行を停止できませんでした。メッセージは送信されていません。",
     "reply_action": "返信",
     "actions_label": "コメントの操作",
-    "create_issue_from_selection": "選択内容からサブタスクを作成",
-    "posted_partial_trigger_one": "Comment posted, but {{count}} mention wasn't triggered",
-    "reply_count_one": "{{count}} reply",
-    "trigger_will_start_count_one": "{{count}} agent will start when sent",
-    "recipient_count_one": "{{count}} agent will receive this"
+    "create_issue_from_selection": "選択内容からサブタスクを作成"
   },
   "reply": {
     "placeholder": "返信を残す...",
@@ -848,8 +822,7 @@
       "send_with_annotations": "保存済みの注釈 {{count}} 件もまとめて送信します。",
       "send_with_body": "下書きの本文もまとめて送信します。",
       "confirm_add_short": "追加",
-      "save_short": "保存",
-      "count_one": "{{count}} annotation"
+      "save_short": "保存"
     },
     "recipients_changed": "返信先が変更されました。送信先を確認してから、もう一度送信してください。"
   },
@@ -868,13 +841,7 @@
     "chip_agents_working_unknown": "作業中のエージェント: —",
     "unread_completed": "{{agent}} の実行が完了 · {{time}}",
     "unread_failed": "{{agent}} の実行が失敗 · {{time}}",
-    "unread_manual": "未読にしました",
-    "hover_header_one": "{{count}} agent working",
-    "hover_header_tasks_one": "{{count}} task working",
-    "hover_header_queued_one": "{{count}} agent queued",
-    "tasks_count_one": "{{count}} task",
-    "chip_agents_working_one": "{{count}} agent working",
-    "issues_count_one": "{{count}} issue"
+    "unread_manual": "未読にしました"
   },
   "filtered_empty": {
     "title": "フィルター条件に一致するタスクがありません",
@@ -891,8 +858,7 @@
     "transcript_button": "トランスクリプトを表示",
     "stop_button": "停止",
     "stop_tooltip": "エージェントを停止",
-    "cancel_failed": "作業をキャンセルできませんでした",
-    "tool_count_one": "{{count}} tool"
+    "cancel_failed": "作業をキャンセルできませんでした"
   },
   "execution_log": {
     "section": "実行ログ",
@@ -948,11 +914,7 @@
     "more_runs_other": "残り {{count}} 件を表示",
     "strip_aria": "実行ごとの費用 — 実行タイムラインを開く",
     "strip_no_usage": "使用量の記録なし",
-    "queued_count_other": "{{count}} 件待機中",
-    "included_comments_one": "Includes {{count}} comment",
-    "summary_runs_one": "{{count}} run",
-    "more_runs_one": "Show {{count}} more",
-    "queued_count_one": "{{count}} queued"
+    "queued_count_other": "{{count}} 件待機中"
   },
   "usage_detail": {
     "title": "使用量の内訳",
@@ -978,10 +940,7 @@
     "total": "合計",
     "note_unpriced_other": "{{count}} 回の実行は使用量が記録されておらず、合計に含まれません。",
     "note_unmapped": "{{models}} は価格が未登録です。トークンは集計されますが費用は含まれません。",
-    "note_estimate": "費用は公開モデル料金からの概算です（プロバイダーが独自の費用を返した分を除く）。",
-    "subtitle_one": "{{identifier}} · {{count}} run",
-    "kpi_cost_hint_one": "{{count}} failed run accounts for {{pct}}%",
-    "note_unpriced_one": "{{count}} run has no recorded usage and is not counted in the total."
+    "note_estimate": "費用は公開モデル料金からの概算です（プロバイダーが独自の費用を返した分を除く）。"
   },
   "terminate_dialog": {
     "title": "この作業を停止しますか？",
@@ -1038,19 +997,7 @@
       "assignee_not_allowed": "この担当者には割り当てられません",
       "properties_too_large": "カスタムプロパティがサイズ上限を超えます",
       "write_failed": "保存できませんでした"
-    },
-    "update_success_one": "Updated {{count}} issue",
-    "delete_success_one": "Deleted {{count}} issue",
-    "delete_dialog_title_one": "Delete {{count}} issue?",
-    "delete_dialog_desc_one": "This action cannot be undone. This will permanently delete the selected issue and all associated data.",
-    "update_partial_one": "Updated {{updated}} of {{count}} issue. The rest don't allow this change and were left as they were.",
-    "links_copied_one": "Copied {{count}} link",
-    "delete_count_one": "Delete {{count}} issue",
-    "clear_labels_one": "Remove all labels from {{count}} issue",
-    "set_parent_title_one": "Set parent for {{count}} issue",
-    "set_parent_description_one": "Search for an issue to make it the parent of the selected issue.",
-    "skipped_title_one": "Updated {{updated}}, skipped {{count}} issue",
-    "select_skipped_one": "Select only this issue"
+    }
   },
   "card": {
     "update_failed": "タスクを更新できませんでした",
@@ -1511,9 +1458,7 @@
       "missing_issue": "タスクを選択してください。",
       "checked": "オン",
       "unchecked": "オフ",
-      "assignee_comment_hint": "{{name}} は担当者のため、メンバーのコメントですでに起きます。このルールはその実行に合流し、別の実行は始めません。追加の指示を渡したいときだけ使ってください。",
-      "wait_days_one": "{{count}} day",
-      "max_fires_times_one": "{{count}} time"
+      "assignee_comment_hint": "{{name}} は担当者のため、メンバーのコメントですでに起きます。このルールはその実行に合流し、別の実行は始めません。追加の指示を渡したいときだけ使ってください。"
     },
     "system": {
       "badge": "システム",
@@ -1546,8 +1491,7 @@
       "instruction_placeholder": "空欄のままなら既定の指示を使います",
       "instruction_invalid": "指示は 4,000 バイト以内にしてください。",
       "paused": "一時停止中：{{reason}}",
-      "default_change": "既定値を変更",
-      "remaining_one": "{{count}} to go"
+      "default_change": "既定値を変更"
     },
     "cond": {
       "status": "ステータスが{{status}}になったとき",
@@ -1613,8 +1557,7 @@
       "delete_title": "この起動を削除しますか？",
       "delete_body": "{{agent}} は起こされなくなり、未開始の実行は取り消されます。開始済みの実行は続きます。",
       "deleting": "削除中…",
-      "delete_error": "削除できませんでした",
-      "fires_one": "Triggered {{count}} time"
+      "delete_error": "削除できませんでした"
     },
     "paused_reason": {
       "max_fires": "上限の {{count}} 回に到達",
@@ -1707,13 +1650,7 @@
     "detail_cache": "キャッシュヒット",
     "cache_hit_value": "{{percent}} · {{amount}} 節約",
     "detail_time": "時刻",
-    "detail_branch": "ブランチ",
-    "count_failed_one": "{{count}} failed",
-    "count_cancelled_one": "{{count}} cancelled",
-    "count_active_one": "{{count}} active",
-    "chart_aria_one": "Run activity: {{cost}} across {{count}} run",
-    "day_runs_one": "{{count}} run",
-    "cumulative_aria_one": "Cumulative cost over time: {{cost}} across {{count}} run"
+    "detail_branch": "ブランチ"
   },
   "duplicates": {
     "banner_prefix": "重複元:",
@@ -1748,8 +1685,7 @@
     "not_merged_action": "外す",
     "all_merged_to": "PR はすべてマージ済みです。次に PR がマージされると {{status}} に変更します。",
     "issue_disabled": "このタスクは PR マージでステータスを変えません",
-    "issue_disabled_action": "再開",
-    "waiting_to_one": "Moves to {{status}} when {{prs}} merges"
+    "issue_disabled_action": "再開"
   },
   "deliverables": {
     "section_title": "成果物",
@@ -1783,10 +1719,7 @@
     "overview_summary_with_size_other": "成果物 {{count}} 件 · 合計 {{size}}",
     "overview_close": "閉じる",
     "overview_empty": "この種類の成果物はありません。",
-    "group_comment_by": "{{name}} のコメント",
-    "view_all_one": "View all {{count}} deliverable",
-    "overview_summary_one": "{{count}} deliverable",
-    "overview_summary_with_size_one": "{{count}} deliverable · {{size}}"
+    "group_comment_by": "{{name}} のコメント"
   },
   "workflows": {
     "default_name": "Default",
@@ -1827,11 +1760,7 @@
       "no_matching_projects": "一致するプロジェクトはありません",
       "default_covers_no_project": "プロジェクトのないタスクにも適用されます",
       "new_blank": "空のワークフロー",
-      "from_template": "テンプレートから",
-      "projects_one": "{{count}} project",
-      "statuses_one": "{{count}} status",
-      "handoffs_one": "{{count}} handoff step",
-      "usage_default_one": "{{count}} project + no-project issues"
+      "from_template": "テンプレートから"
     },
     "editor": {
       "create_title": "新規ワークフロー",
@@ -1895,8 +1824,7 @@
       "step_off": "オフ：このワークフローはこのステータスを使いません。左のリストでオンにすると使えます。",
       "status_new_hint": "新しいステータスです。保存時にステータスライブラリに追加されます。",
       "no_other_status": "すべてのステータスがすでにステップです。",
-      "no_handoff_step": "このステップは引き継ぎません。入っても担当者は変わらず、実行も始まりません。",
-      "used_by_note_one": "Used by {{count}} project: {{names}}. Saved changes apply to it right away."
+      "no_handoff_step": "このステップは引き継ぎません。入っても担当者は変わらず、実行も始まりません。"
     },
     "mapping": {
       "title": "タスクを「{{name}}」に移動",
@@ -1917,14 +1845,7 @@
       "edit_description": "このワークフローを使うプロジェクトに、削除したステータスのタスクがあります。移動先を選んでください。ほかのタスクはそのままです。",
       "confirm_save_count_other": "保存して {{count}} 件を更新",
       "switched_other": "「{{project}}」を「{{workflow}}」に切り替え、{{count}} 件を更新しました",
-      "nothing_moves": "すべてのタスクのステータスが両方のワークフローにあるため、何も移動しません。",
-      "issues_one": "{{count}} issue",
-      "switch_description_one": "{{project}} has {{count}} issue. Only issues on statuses “{{workflow}}” doesn’t have need a new status.",
-      "needs_mapping_one": "Needs a new status · {{count}} issue",
-      "unchanged_one": "The other {{count}} issue ({{statuses}}) keeps its status — both workflows have it.",
-      "confirm_count_one": "Switch and update {{count}} issue",
-      "confirm_save_count_one": "Save and update {{count}} issue",
-      "switched_one": "“{{project}}” now uses “{{workflow}}”; {{count}} issue updated"
+      "nothing_moves": "すべてのタスクのステータスが両方のワークフローにあるため、何も移動しません。"
     },
     "project": {
       "label": "ワークフロー",
@@ -1960,9 +1881,7 @@
       "under_minute": "1 分未満",
       "error": "タスクを移動できませんでした",
       "project_title": "{{issue}} を「{{project}}」に移動しますか？",
-      "project_confirm": "{{project}} に移動",
-      "minutes_one": "{{count}} minute",
-      "hours_one": "{{count}} hour"
+      "project_confirm": "{{project}} に移動"
     },
     "board": {
       "drop_hint_run": "ドロップすると {{name}} に引き継いで実行を開始",
@@ -2021,8 +1940,7 @@
       "scope_own": "このワークフローを使用しているのはこのプロジェクトだけです。",
       "no_handoff_here": "引き継ぎなし",
       "scope_shared_other": "{{count}} 件のプロジェクトがこのワークフローを使用しています。引き継ぎはそのすべてに適用されます。",
-      "switch": "ワークフローを切り替え",
-      "scope_shared_one": "{{count}} project uses this workflow. Its handoffs apply to every project using it."
+      "switch": "ワークフローを切り替え"
     },
     "templates": {
       "delivery": {
@@ -2123,8 +2041,7 @@
       "row_actions": "{{name}} の操作",
       "empty_title": "保存したビューはまだありません",
       "empty_description": "タスク一覧でフィルターと表示方法を調整し、ビューとして保存します。"
-    },
-    "filter_count_one": "{{count}} filter"
+    }
   },
   "app_calls": {
     "section_title": "アプリ",
@@ -2143,8 +2060,7 @@
       "approved": "承認済み",
       "rejected": "却下",
       "rate_limited": "レート制限"
-    },
-    "calls_count_one": "{{count}} call"
+    }
   },
   "environments": {
     "section_title": "環境",
@@ -2242,8 +2158,7 @@
       "offline_empty": "このマシンがオンラインに戻るとログを表示できます。",
       "exit_divider": "{{time}} に終了",
       "exit_divider_code": "{{time}} に終了 · 終了コード {{code}}",
-      "stopped_divider": "{{time}} に停止",
-      "footer_one": "Showing the last line · updated {{time}}"
+      "stopped_divider": "{{time}} に停止"
     },
     "app_desktop_hint": "デスクトップアプリです。実行中のマシンの Multica Desktop からウィンドウに切り替えられます。",
     "app_remote_hint": "{{machine}} で実行中です。そのマシンの Multica Desktop からウィンドウに切り替えられます。",
@@ -2253,12 +2168,6 @@
     "focus_unavailable": "ローカルのデーモンが実行されていません",
     "focus_failed": "{{name}} に切り替えられませんでした",
     "retry": "再試行",
-    "dismiss": "閉じる",
-    "running_count_one": "{{count}} running",
-    "expires_in_minutes_one": "Expires in {{count}}m",
-    "expires_in_hours_one": "Expires in {{count}}h",
-    "expires_in_days_one": "Expires in {{count}}d",
-    "ended_count_one": "{{count}} ended",
-    "run_nth_one": "run {{count}}"
+    "dismiss": "閉じる"
   }
 }

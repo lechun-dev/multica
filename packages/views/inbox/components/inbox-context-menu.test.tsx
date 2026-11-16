@@ -173,7 +173,7 @@ describe("inbox row context menu", () => {
       actions: { onUnsubscribeArchive: vi.fn(), canUnsubscribe: () => false },
     });
     fireEvent.contextMenu(row);
-    expect(await screen.findByText("Archive")).toBeInTheDocument();
+    expect(await screen.findByText("Archive notification")).toBeInTheDocument();
     expect(screen.queryByText("Unsubscribe & archive")).toBeNull();
   });
 
@@ -184,7 +184,7 @@ describe("inbox row context menu", () => {
       actions: { onUnsubscribeArchive: vi.fn(), canUnsubscribe: () => true },
     });
     fireEvent.contextMenu(row);
-    expect(await screen.findByText("Unarchive")).toBeInTheDocument();
+    expect(await screen.findByText("Restore to inbox")).toBeInTheDocument();
     expect(screen.queryByText("Unsubscribe & archive")).toBeNull();
   });
 

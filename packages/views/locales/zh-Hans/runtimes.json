@@ -116,9 +116,7 @@
       "workload_hint": "{{running}} 个运行中 · {{queued}} 个排队中",
       "cli": "CLI",
       "cloud_worker": "云端 worker",
-      "local_daemon": "本地守护进程",
-      "runtimes_hint_one": "{{count}} online",
-      "health_issues_one": "{{count}} issue"
+      "local_daemon": "本地守护进程"
     },
     "rename": "重命名机器",
     "rename_dialog": {
@@ -133,8 +131,7 @@
       "toast_cleared": "已清除机器名称",
       "toast_failed": "重命名机器失败"
     },
-    "daemon_title": "守护进程",
-    "busy_count_one": "{{count}} busy"
+    "daemon_title": "守护进程"
   },
   "health": {
     "online": {
@@ -225,10 +222,7 @@
           "workload_queued": "排队中",
           "visibility_workspace": "工作区",
           "visibility_private": "私有"
-        },
-        "title_one": "Unbind {{count}} agent and delete this Runtime?",
-        "checkbox_one": "I understand this {{count}} agent will be unbound and cannot run until I bind it to a runtime, and that any queued or running tasks will be cancelled.",
-        "confirm_one": "Unbind {{count}} agent and delete runtime"
+        }
       }
     },
     "toast_deleted": "已删除运行时",
@@ -262,10 +256,7 @@
       "submitting": "正在撤销访问...",
       "toast_success": "已更新运行时访问权限",
       "toast_failed": "撤销运行时访问失败"
-    },
-    "visibility_members_count_one": "{{count}} member",
-    "running_chip_one": "· {{count}} running",
-    "queued_chip_one": "· {{count}} queued"
+    }
   },
   "detail_page": {
     "not_found_title": "未找到运行时",
@@ -368,8 +359,7 @@
     "heatmap_quietest_weekday": "最不活跃星期",
     "heatmap_average": "平均 {{value}}",
     "heatmap_window_total_other": "{{count}} 天总计",
-    "tooltip_total": "总计",
-    "heatmap_window_total_one": "{{count}}-day total"
+    "tooltip_total": "总计"
   },
   "list": {
     "col_runtime": "运行时",
@@ -537,10 +527,7 @@
     "table_cache_r": "缓存读",
     "table_cache_w": "缓存写",
     "no_data": "还没有使用数据",
-    "cost_by_label": "分组方式",
-    "unmapped_notice_one": "{{count}} model has no maintained price — its tokens are excluded from cost totals.",
-    "cost_by_caption_agent_one": "{{count}} agent on this runtime",
-    "cost_by_caption_model_one": "{{count}} model used"
+    "cost_by_label": "分组方式"
   },
   "qoder": {
     "title": "Qoder Cloud Agents 运行时",
@@ -620,15 +607,13 @@
       "environment_waiting": "令牌验证后自动加载",
       "repo_count_other": "{{count}} 个仓库",
       "optional": "可选",
-      "execution_summary": "最多同时 {{concurrency}} 个 · 单次超时 {{timeout}} 分钟",
-      "repo_count_one": "{{count}} repository"
+      "execution_summary": "最多同时 {{concurrency}} 个 · 单次超时 {{timeout}} 分钟"
     },
     "stop_confirm": {
       "title": "暂停 Qoder Cloud Agents？",
       "description": "恢复之前，新任务不会再发给 Qoder。",
       "cancel": "取消",
-      "description_agents_other": "下面 {{count}} 个智能体会保留指令和历史，但在恢复 Qoder 或更换运行时之前无法接新任务。",
-      "description_agents_one": "This agent keeps its instructions and history but cannot take new tasks until Qoder is resumed or it moves to another runtime."
+      "description_agents_other": "下面 {{count}} 个智能体会保留指令和历史，但在恢复 Qoder 或更换运行时之前无法接新任务。"
     },
     "connect_title": "连接 Qoder Cloud Agents",
     "connect_description": "Multica 会在 Qoder 的沙箱里执行任务。",
@@ -664,8 +649,7 @@
       "edit_limits": "编辑执行设置",
       "run_timeout": "单次超时",
       "manage_title": "管理",
-      "minutes_other": "{{count}} 分钟",
-      "minutes_one": "{{count}} minute"
+      "minutes_other": "{{count}} 分钟"
     },
     "disconnect_confirm": {
       "title": "断开 Qoder Cloud Agents？",
@@ -675,10 +659,8 @@
       "confirm": "断开连接",
       "working": "正在断开…",
       "cancel": "取消",
-      "done": "已断开 Qoder",
-      "description_agents_one": "This agent will be unbound. It keeps its instructions and history and can move to another runtime."
-    },
-    "agent_count_one": "{{count}} agent"
+      "done": "已断开 Qoder"
+    }
   },
   "intro": {
     "title": "给智能体一台干活的电脑",
@@ -703,7 +685,5 @@
       "run_there": "在那台机器上运行",
       "connected": "{{name}} 已连接到 Multica"
     }
-  },
-  "running_one": "{{count}} running",
-  "queued_one": "{{count}} queued"
+  }
 }

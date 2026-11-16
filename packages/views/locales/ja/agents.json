@@ -42,8 +42,7 @@
   },
   "presence_status_aria": "ステータス: {{status}}",
   "avatar_stack": {
-    "overflow_aria_other": "他 {{count}} 件のエージェント",
-    "overflow_aria_one": "{{count}} more agent"
+    "overflow_aria_other": "他 {{count}} 件のエージェント"
   },
   "archived": {
     "active_link": "アクティブなエージェント",
@@ -93,8 +92,7 @@
     "fallback_runtime_cloud": "クラウド",
     "fallback_runtime_local": "ローカル",
     "actions_aria": "行の操作",
-    "task_count_other": "{{count}} 件の作業",
-    "task_count_one": "{{count}} task"
+    "task_count_other": "{{count}} 件の作業"
   },
   "activity_tooltip": {
     "created_today": "今日作成",
@@ -102,9 +100,7 @@
     "last_7_days": "過去7日",
     "no_activity": "アクティビティなし",
     "runs_other": "{{count}} 回実行",
-    "failed_suffix": " · {{count}} 回失敗（{{percent}}%）",
-    "created_days_ago_one": "Created {{count}} day ago",
-    "runs_one": "{{count}} run"
+    "failed_suffix": " · {{count}} 回失敗（{{percent}}%）"
   },
   "row_actions": {
     "cancel_all_tasks": "すべての作業をキャンセル",
@@ -136,11 +132,7 @@
     "archive_dialog_title": "\"{{name}}\" をアーカイブしますか？",
     "archive_dialog_description": "このエージェントは割り当てやメンションができなくなり、アクティブな作業はすべてキャンセルされます。履歴はすべて保持され、後で復元できます。",
     "archive_dialog_cancel": "キャンセル",
-    "archive_dialog_confirm": "アーカイブ",
-    "cancelled_tasks_toast_one": "Cancelled {{count}} task",
-    "cancel_dialog_running_one": "{{count}} running",
-    "cancel_dialog_queued_one": "{{count}} queued",
-    "cancel_dialog_impact_one": "This will cancel {{summary}} task."
+    "archive_dialog_confirm": "アーカイブ"
   },
   "detail": {
     "catalog_read_only": "読み取り専用です。このエージェントは編集できません。",
@@ -220,8 +212,7 @@
     "agent_context": "エージェント",
     "access": "アクセス",
     "attention_title": "対応が必要な task",
-    "attention_queued_other": "ランタイムが利用できないため、{{count}}件の task が待機中です。",
-    "attention_queued_one": "{{count}} task is queued while the runtime is unavailable."
+    "attention_queued_other": "ランタイムが利用できないため、{{count}}件の task が待機中です。"
   },
   "skill_attach": {
     "trigger_aria": "ワークスペースのスキルを追加",
@@ -357,8 +348,7 @@
       "list_loading": "読み込み中...",
       "list_empty_default": "利用可能なスキルがありません。",
       "list_no_match": "一致するスキルがありません。",
-      "search_placeholder": "スキルを検索...",
-      "selected_one": "{{count}} selected — click to edit"
+      "search_placeholder": "スキルを検索..."
     },
     "avatar": {
       "change_aria": "アバターを変更",
@@ -386,8 +376,7 @@
     "done": "完了",
     "untitled": "無題の候補",
     "customize": "カスタマイズ",
-    "defaults_summary_other": "組み込みの候補 {{count}} 件を使用中",
-    "defaults_summary_one": "Using {{count}} built-in suggestion"
+    "defaults_summary_other": "組み込みの候補 {{count}} 件を使用中"
   },
   "tab_body": {
     "common": {
@@ -411,8 +400,7 @@
       "mode_write": "編集",
       "mode_preview": "プレビュー",
       "preview_empty": "プレビューする内容がまだありません。",
-      "char_count_other": "{{count}} 文字",
-      "char_count_one": "{{count}} character"
+      "char_count_other": "{{count}} 文字"
     },
     "env": {
       "intro_readonly": "エージェントプロセスの起動時に注入されます。値の読み取りや編集ができるのはワークスペースのオーナーと admin のみで、すべての表示と編集はワークスペースの監査ログに記録されます。",
@@ -443,8 +431,7 @@
       "revealing": "表示中...",
       "reveal_failed_toast": "環境変数の値を読み込めませんでした",
       "empty_editable": "環境変数は設定されていません。",
-      "bulk_invalid_key_toast": "一括編集では API_KEY のような変数名のみ使えます。\"{{key}}\" は個別編集で変更してください",
-      "not_revealed_title_one": "{{count}} variable configured"
+      "bulk_invalid_key_toast": "一括編集では API_KEY のような変数名のみ使えます。\"{{key}}\" は個別編集で変更してください"
     },
     "custom_args": {
       "intro": "エージェントの起動時に渡す CLI 引数を追加します。",
@@ -641,8 +628,7 @@
       "add_dialog_confirm_default": "追加",
       "add_dialog_confirm_other": "スキル {{count}} 件を追加",
       "add_dialog_cancel": "キャンセル",
-      "add_failed_toast": "スキルを追加できませんでした",
-      "add_dialog_confirm_one": "Add {{count}} skill"
+      "add_failed_toast": "スキルを追加できませんでした"
     },
     "integrations": {
       "members_note": "エージェントのページでメッセージチャネルを確認・管理できます。"
@@ -699,9 +685,7 @@
       "cancel_failed_toast": "作業をキャンセルできませんでした",
       "started_prefix": "{{when}} に開始",
       "dispatched_prefix": "{{when}} にディスパッチ",
-      "queued_prefix": "{{when}} に待機開始",
-      "subtitle_active_one": "{{count}} active task",
-      "runs_one": "run"
+      "queued_prefix": "{{when}} に待機開始"
     },
     "connected_apps": {
       "loading": "アプリを読み込み中…",
@@ -921,12 +905,7 @@
     "context_load_verified": "検証済み",
     "context_load_verified_other_version": "{{version}} でのみ検証済み",
     "context_load_unverified": "未検証",
-    "context_load_not_delivered": "未送信",
-    "outcome_files_one": "{{count}} file",
-    "outcome_commands_one": "{{count}} command",
-    "group_calls_one": "{{count}} call",
-    "steps_count_one": "{{count}} step",
-    "context_receipt_summary_one": "{{count}} source · {{size}}"
+    "context_load_not_delivered": "未送信"
   },
   "task_failure": {
     "cancelled_by_system": "システムによってキャンセルされました",
@@ -977,14 +956,12 @@
     "section_remote": "リモート",
     "section_cloud": "クラウド",
     "agent_count_other": "エージェント {{count}} 件",
-    "empty": "まだマシンがありません",
-    "agent_count_one": "{{count}} agent"
+    "empty": "まだマシンがありません"
   },
   "last_active": {
     "today": "今日",
     "days_ago_other": "{{count}} 日前",
-    "none": "30 日間アクティビティなし",
-    "days_ago_one": "{{count}} day ago"
+    "none": "30 日間アクティビティなし"
   },
   "toolbar": {
     "result_count_title": "該当エージェント / スコープ内全体",
@@ -1000,8 +977,7 @@
     "direction_desc": "降順",
     "section_columns": "列",
     "section_owner": "オーナー",
-    "section_model": "モデル",
-    "filter_active_count_one": "{{count}} filter"
+    "section_model": "モデル"
   },
   "creation_studio": {
     "title": "エージェントを作成",
@@ -1163,16 +1139,12 @@
       "member_fix": "管理者に対応を依頼してください",
       "footer_selected": "選択中：",
       "cancel": "キャンセル",
-      "next": "次へ",
-      "harness_count_one": "{{count}} harness",
-      "more_harnesses_one": "{{count}} more: {{names}}",
-      "hidden_remote_one": "{{count}} more machine is only usable by its owner"
+      "next": "次へ"
     }
   },
   "actions": {
     "selected_other": "{{count}} 件選択中",
-    "clear_selection": "選択を解除",
-    "selected_one": "{{count}} selected"
+    "clear_selection": "選択を解除"
   },
   "sharing_warning": {
     "title": "高リスク操作：他の人にコンピューターの操作を許可",
@@ -1193,9 +1165,7 @@
     "edit": "編集",
     "add": "追加",
     "manage": "管理",
-    "instructions_empty": "まだ指示はありません。",
-    "runs_count_one": "{{count}} run",
-    "recent_this_week_one": "{{count}} this week"
+    "instructions_empty": "まだ指示はありません。"
   },
   "panel": {
     "status": "ステータス",

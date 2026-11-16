@@ -2007,10 +2007,11 @@ func TestPrepareOpenclawConfigPinsAgentsEntriesWorkspaces(t *testing.T) {
 	}
 }
 
-// TestPrepareOpenclawConfigPinsAgentsEntriesWorkspacesWithManagedMcp — a
-// managed mcp_config does not change which CLI calls preparation makes, and it
-// must not change the entries write-back either: the wrapper still pins the
-// task workspace and still carries the managed `mcp.servers` beside it.
+// TestPrepareOpenclawConfigPinsAgentsEntriesWorkspacesWithManagedMcp — the
+// snapshot flow used by this fork reads the resolved user config for a managed
+// mcp_config, and that must not change the entries write-back: the wrapper
+// still pins the task workspace and still carries the managed `mcp.servers`
+// beside it.
 func TestPrepareOpenclawConfigPinsAgentsEntriesWorkspacesWithManagedMcp(t *testing.T) {
 	envRoot := t.TempDir()
 	workDir := filepath.Join(envRoot, "workdir")
@@ -2030,6 +2031,11 @@ func TestPrepareOpenclawConfigPinsAgentsEntriesWorkspacesWithManagedMcp(t *testi
 		},
 		"config get agents.entries --json": {
 			stdout: `{"main":{"workspace":"/Users/cob/.openclaw/workspace"}}`,
+		},
+		// The private snapshot flow reads the resolved user config and strips
+		// its mcp.servers; it is an extra CLI call by design here.
+		"config get --json": {
+			stdout: `{"gateway":{"port":18789},"mcp":{"servers":{"global_one":{"command":"/bin/echo"}}}}`,
 		},
 	})
 

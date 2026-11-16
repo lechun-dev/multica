@@ -28,8 +28,7 @@
     "no_archived": "アーカイブ済みのプロジェクトはありません",
     "search": "プロジェクトを検索",
     "group_none": "グループ化なし",
-    "board_column_empty": "プロジェクトなし",
-    "selected_one": "{{count}} selected"
+    "board_column_empty": "プロジェクトなし"
   },
   "table": {
     "name": "名前",
@@ -404,8 +403,7 @@
     "direction_desc": "降順",
     "section_columns": "列",
     "view": "ビュー",
-    "show_workspace_owned_items": "ワークスペース所有のプロジェクトを表示",
-    "filter_active_count_one": "{{count}} filter"
+    "show_workspace_owned_items": "ワークスペース所有のプロジェクトを表示"
   },
   "intro": {
     "title": "大きな仕事はプロジェクトに分けて進める",
@@ -478,11 +476,6 @@
     "toast_restored": "「{{name}}」を復元しました",
     "toast_completed": "「{{name}}」を完了にしました",
     "notice": "このプロジェクトはアーカイブ済みです。一覧や選択肢に表示されず、新しいタスクは作成できません。既存のタスクは閲覧・編集できます。",
-    "prop_label": "アーカイブ",
-    "dialog_title_count_one": "Archive {{count}} project?",
-    "dialog_open_issues_one": "{{count}} open issue stays as it is, still readable and editable.",
-    "dialog_autopilots_one": "{{count}} active autopilot that files issues into it will be paused.",
-    "toast_archived_count_one": "Archived {{count}} project",
-    "toast_paused_one": "Paused {{count}} autopilot that files issues into it"
+    "prop_label": "アーカイブ"
   }
 }

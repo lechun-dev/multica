@@ -287,7 +287,7 @@ function IssueHoverCardDetails({ issue }: { issue: Issue }) {
                 className="shrink-0"
               />
               <span className="min-w-0 truncate">
-                {getActorName(issue.assignee_type!, issue.assignee_id!)}
+                {issue.assignee_name || getActorName(issue.assignee_type!, issue.assignee_id!)}
               </span>
               {(isWorking || isQueued) && (
                 <ShimmerText active={isWorking} className="shrink-0 text-caption text-muted-foreground">

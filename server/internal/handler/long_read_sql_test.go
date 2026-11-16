@@ -16,7 +16,10 @@ import (
 // duplicating text ranking, comment aggregation, hydration or bind positions.
 func inlineSearchReference(query, userRef string, owned bool) string {
 	at := strings.Index(query, "issue_matches AS (")
-	return strings.Replace("WITH "+query[at:], "i.id IN (SELECT id FROM issue_auth_visible)", issueProjectVisibilityPredicateWithWorkspaceScope("i", "$4", userRef, owned), 1)
+	// Both the issue_matches WHERE clause and the comment_matches EXISTS use
+	// the same candidate-scoped visibility predicate, so replace every
+	// reference to the materialized CTE whose definition is dropped here.
+	return strings.ReplaceAll("WITH "+query[at:], "i.id IN (SELECT id FROM issue_auth_visible)", issueProjectVisibilityPredicateWithWorkspaceScope("i", "$4", userRef, owned))
 }
 
 func inlineUnreadReference(window, owned bool) string {

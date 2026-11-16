@@ -167,6 +167,7 @@
   },
   "not_found": {
     "title": "Page not found",
-    "description": "The page you are looking for doesn’t exist or has been moved."
+    "description": "The page you are looking for doesn’t exist or has been moved.",
+    "back_to_multica": "Back to Multica"
   }
 }

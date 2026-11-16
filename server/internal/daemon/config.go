@@ -71,7 +71,8 @@ const (
 	DefaultMaxConcurrentTasks             = 20
 	DefaultGCInterval                     = 2 * time.Hour
 	DefaultGCTTL                          = 24 * time.Hour      // 1 day — AI-coding issues rarely stay open long
-	DefaultGCCompletedTaskTTL             = 14 * 24 * time.Hour // 14 days — bound completed issue-task env retention on every server; see the MULTICA_GC_COMPLETED_TASK_TTL comment in LoadConfig
+	DefaultGCCompletedTaskTTL             = 14 * 24 * time.Hour // 14 days — Multica Cloud bounds completed issue-task env retention by default; see defaultGCCompletedTaskTTL
+	DefaultGCCompletedTaskTTLSelfHost     = 0                   // disabled — self-host keeps every completed env until its issue goes terminal, unless an operator opts in
 	DefaultGCOrphanTTL                    = 72 * time.Hour      // 3 days — orphans with no meta (crashes, pre-GC leftovers)
 	DefaultGCArtifactTTL                  = 12 * time.Hour      // 12h — drop regenerable artifacts once a task has been completed this long
 	DefaultGCCodexSessionTTL              = 14 * 24 * time.Hour // 14 days — reclaim per-issue Codex session stores untouched this long
@@ -571,16 +572,15 @@ func LoadConfig(overrides Overrides) (Config, error) {
 	}
 	// Full removal of a completed task environment is irreversible: it takes
 	// the checkout, .git (including work an agent left uncommitted), output/
-	// and logs/ with it. The default is bounded on every server, self-host
-	// included, because unbounded retention fills the disk of any long-lived
-	// daemon whose issues sit open (in review, awaiting response, backlog) and
-	// nobody is watching it. 14d is deliberately generous: past that much idle
-	// time main has usually moved far enough that a fresh checkout beats a
-	// stale worktree. Operators who want the old keep-until-terminal behavior
-	// set MULTICA_GC_COMPLETED_TASK_TTL=0.
-	// Local-directory tasks keep their daemon logs and output; this TTL removes
-	// only their Codex home, and only when session history is stored elsewhere.
-	gcCompletedTaskTTL, err := durationFromEnv("MULTICA_GC_COMPLETED_TASK_TTL", DefaultGCCompletedTaskTTL)
+	// and logs/ with it. Cloud defaults to 14d because we operate the nodes and
+	// nobody watches unbounded retention there; self-host keeps
+	// keep-until-terminal retention unless the operator opts in, so a daemon
+	// upgrade cannot silently delete data they never agreed to give up. Either
+	// side overrides in either direction; cloud disables it again with an
+	// explicit 0. Local-directory tasks keep their daemon logs and output; this
+	// TTL removes only their Codex home, and only when session history is
+	// stored elsewhere.
+	gcCompletedTaskTTL, err := durationFromEnv("MULTICA_GC_COMPLETED_TASK_TTL", defaultGCCompletedTaskTTL(serverBaseURL))
 	if err != nil {
 		return Config{}, err
 	}
@@ -703,6 +703,21 @@ func LoadConfig(overrides Overrides) (Config, error) {
 // preview, and any future *.multica.ai subdomains are deliberately excluded
 // so they inherit the safer self-host default until explicitly opted in.
 const officialCloudHost = "api.multica.ai"
+
+// defaultGCCompletedTaskTTL picks the completed-task retention default from the
+// deployment kind, the same way the auto-update default is picked. On Multica
+// Cloud a full disk is our incident rather than a user's; on self-host the same
+// default would turn a routine daemon upgrade into a silent deletion of data
+// the operator never agreed to give up, so it stays disabled until they set
+// MULTICA_GC_COMPLETED_TASK_TTL themselves. Non-production cloud origins
+// (staging, previews) fall to the self-host value along with everything else
+// officialCloudHost excludes.
+func defaultGCCompletedTaskTTL(serverBaseURL string) time.Duration {
+	if isOfficialCloudServer(serverBaseURL) {
+		return DefaultGCCompletedTaskTTL
+	}
+	return DefaultGCCompletedTaskTTLSelfHost
+}
 
 // isOfficialCloudServer reports whether the resolved server base URL points
 // at Multica's hosted cloud. Used to pick defaults that are safe on

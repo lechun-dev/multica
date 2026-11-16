@@ -690,6 +690,11 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
 		var issue db.Issue
 		err := h.runWithIssueStatusGuard(ctx, workspaceID, statusKey, func(q *db.Queries) error {
+			if params.DuplicateOfIssueID.Valid {
+				if err := lockAndCheckDuplicateMark(ctx, q, workspaceID, params.ID, params.DuplicateOfIssueID); err != nil {
+					return err
+				}
+			}
 			var updateErr error
 			issue, updateErr = q.UpdateIssue(ctx, params)
 			return updateErr
@@ -712,6 +717,11 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 	previous, err := qtx.GetIssueInWorkspace(ctx, db.GetIssueInWorkspaceParams{ID: params.ID, WorkspaceID: workspaceID})
 	if err != nil {
 		return db.Issue{}, err
+	}
+	if params.DuplicateOfIssueID.Valid {
+		if err := lockAndCheckDuplicateMark(ctx, qtx, workspaceID, params.ID, params.DuplicateOfIssueID); err != nil {
+			return db.Issue{}, err
+		}
 	}
 	issue, err := qtx.UpdateIssue(ctx, params)
 	if err != nil {

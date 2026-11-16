@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/multica-ai/multica/server/internal/handler"
 	"github.com/multica-ai/multica/server/internal/testutil"
 )
 
@@ -89,31 +88,23 @@ func TestAutopilotWritesIgnoreForgedAgentIdentity(t *testing.T) {
 	}
 
 	t.Run("forged agent identity is judged as the member", func(t *testing.T) {
+		// The private Autopilot read gate shows a row only to its creator, its
+		// effective executor and workspace owners, so a plain member gets the
+		// same not-found as for an absent Autopilot. The borrowed pair must not
+		// promote them into that audience (PRIVATE_FEATURES.md).
 		resp := do(t, "GET", "/api/autopilots/"+autopilotID+"?workspace_id="+testWorkspaceID, nil, forged)
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			t.Fatalf("detail status = %d, want 200", resp.StatusCode)
-		}
-		var detail struct {
-			Autopilot handler.AutopilotResponse          `json:"autopilot"`
-			Triggers  []handler.AutopilotTriggerResponse `json:"triggers"`
-		}
-		readJSON(t, resp, &detail)
-		if detail.Autopilot.CanWrite == nil || *detail.Autopilot.CanWrite {
-			t.Errorf("can_write = %t, want false: the forged pair must not lend this member the originator's grant",
-				detail.Autopilot.CanWrite != nil && *detail.Autopilot.CanWrite)
-		}
-		for _, tr := range detail.Triggers {
-			if tr.WebhookToken != nil || tr.WebhookPath != nil || tr.WebhookURL != nil {
-				t.Error("the forged pair yielded the webhook credential, which is a trigger this member cannot otherwise fire")
-			}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("detail status = %d, want 404 for a non-audience member", resp.StatusCode)
 		}
 
+		// The same read gate fronts every write loader, so an out-of-audience
+		// member is refused as not-found before the write predicate runs.
 		writeResp := do(t, "PATCH", "/api/autopilots/"+autopilotID+"?workspace_id="+testWorkspaceID,
 			map[string]any{"status": "paused"}, forged)
 		defer writeResp.Body.Close()
-		if writeResp.StatusCode != http.StatusForbidden {
-			t.Fatalf("update status = %d, want 403 — a member must not write through a borrowed agent identity", writeResp.StatusCode)
+		if writeResp.StatusCode != http.StatusNotFound {
+			t.Fatalf("update status = %d, want 404 — a borrowed agent identity must not reach the write gate", writeResp.StatusCode)
 		}
 	})
 

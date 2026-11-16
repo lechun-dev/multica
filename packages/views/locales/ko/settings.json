@@ -603,7 +603,9 @@
       "zoom_in": "확대",
       "zoom_out": "축소",
       "reset_zoom": "확대/축소 재설정",
-      "close_dialog": "대화상자 또는 메뉴 닫기"
+      "close_dialog": "대화상자 또는 메뉴 닫기",
+      "select_tab_1_to_8": "Select tab 1–8",
+      "select_last_tab": "Select last tab"
     }
   },
   "chat": {

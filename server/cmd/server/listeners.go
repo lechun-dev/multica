@@ -141,7 +141,7 @@ func safeIssueProjection(payload map[string]any, updated bool) map[string]any {
 
 func safeTaskOrChatProjection(eventType string, payload map[string]any) map[string]any {
 	projected := make(map[string]any)
-	for _, key := range []string{"task_id", "issue_id", "chat_session_id", "seq", "type", "status", "outcome", "step", "total", "failure_reason", "retry_pending", "message_id", "role", "created_at", "message_kind", "quick_actions_pending", "initiator_user_id"} {
+	for _, key := range []string{"task_id", "issue_id", "chat_session_id", "agent_id", "runtime_id", "seq", "type", "status", "outcome", "step", "total", "failure_reason", "retry_pending", "message_id", "role", "created_at", "message_kind", "quick_actions_pending", "initiator_user_id"} {
 		if value, present := payload[key]; present {
 			projected[key] = value
 		}
@@ -549,7 +549,11 @@ func registerListeners(bus *events.Bus, b realtime.Broadcaster, audience ...priv
 					"event_type", e.Type, "chat_session_id", e.ChatSessionID, "task_id", e.TaskID)
 				return
 			}
-			data, err := json.Marshal(map[string]any{"type": e.Type, "payload": projectOutbound(e.Type, e.Payload), "actor_id": e.ActorID, "actor_type": e.ActorType})
+			// The owner-scoped route is the permission boundary here, so the
+			// payload keeps the chat turn and agent transcript the client
+			// needs for the live timeline. Projecting content away would force
+			// a refetch for every frame and lose the send echo.
+			data, err := json.Marshal(map[string]any{"type": e.Type, "payload": e.Payload, "actor_id": e.ActorID, "actor_type": e.ActorType})
 			if err != nil {
 				slog.Error("failed to marshal event", "event_type", e.Type, "error", err)
 				return

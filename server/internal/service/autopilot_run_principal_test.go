@@ -7,23 +7,29 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/dispatch"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
-// MUL-6951 (Elon review). One automatic dispatch must resolve exactly ONE human
-// and use it for everything: admitting the first agent, stamping the task, and
-// every run delegated from it.
+// Automation dispatch principals. Upstream MUL-6951 (Elon review) made one
+// automatic dispatch resolve ONE human for everything: admission (the trigger's
+// created_by), the stamped originator, and every delegated run. This fork does
+// not adopt that model. Its protected contract (PRIVATE_FEATURES "Task
+// authorization") is:
 //
-// The bug these tests exist for: admission used to ask "may the AUTOPILOT CREATOR
-// invoke this agent?" while the task took its identity from the trigger. With A
-// owning both the autopilot and a private agent, and B owning the trigger, the
-// dispatch was admitted as A and then executed as B — a combination neither of
-// them can produce by hand. The previous suite missed it because it called
-// dispatchRunOnly directly, which skips admission entirely; these drive
-// DispatchAutopilot so the gate actually runs.
+//   - a MANUAL "run now" admits on the clicker's invocation permission;
+//   - automation admits on the AUTOPILOT creator's invocation permission
+//     (MUL-4525 §3), so a trigger creator's ownership of a private agent does
+//     not silently widen who may fire the autopilot;
+//   - a scheduled run carries NO authorizing human: the task's originator stays
+//     NULL and the trigger's publisher is recorded as the audit-accountable
+//     human, which execution-time authorization falls back to.
+//
+// These tests drive DispatchAutopilot so the admission gate actually runs (the
+// older suite called dispatchRunOnly directly, which skips admission).
 
 // principalSeq keeps generated names and emails unique across parallel subtests.
 var principalSeq atomic.Int64
@@ -110,16 +116,28 @@ func (f principalFixture) autopilotWithTrigger(t *testing.T, agentID, apCreatorI
 
 // trigger inserts a schedule trigger. createdByType / createdByID are passed
 // through untouched so a test can build the legacy (NULL) shape.
+//
+// published_by mirrors what CreateAutopilotTrigger writes: the member creating
+// the trigger is also its first publisher (the create-site default). This fork's
+// trigger_owner attribution resolves the audit-accountable human from
+// published_by, so a fixture that published as an unrelated member would test a
+// shape no creation path can produce.
 func (f principalFixture) trigger(t *testing.T, autopilotID string, createdByType, createdByID any) string {
 	t.Helper()
 	n := principalSeq.Add(1)
+	publishedByID := f.UserID
+	if createdByType == "member" {
+		if id, ok := createdByID.(string); ok {
+			publishedByID = id
+		}
+	}
 	return f.Insert(t, "autopilot_trigger", testutil.Cols{
 		"autopilot_id":      autopilotID,
 		"kind":              "schedule",
 		"enabled":           true,
 		"cron_expression":   fmt.Sprintf("%d * * * *", n%60),
 		"published_by_type": "member",
-		"published_by_id":   f.UserID,
+		"published_by_id":   publishedByID,
 		"created_by_type":   createdByType,
 		"created_by_id":     createdByID,
 	})
@@ -141,41 +159,29 @@ func (f principalFixture) dispatch(t *testing.T, autopilotID, triggerID string) 
 	return run
 }
 
-func TestAutopilotDispatch_AdmitsAsTheTriggerCreatorNotTheAutopilotCreator(t *testing.T) {
+// Private fork contract (MUL-4525 §3, PRIVATE_FEATURES "Task authorization"):
+// automation admission consults the AUTOPILOT creator's invocation permission,
+// and a scheduled run carries no authorizing human — its originator stays NULL
+// while the trigger's publisher is recorded as the audit-accountable human.
+// Upstream MUL-6951 instead admits as the trigger's created_by and makes that
+// human the originator; this fork deliberately does not adopt it (execution-time
+// authorization falls back to the accountable human instead).
+func TestAutopilotDispatch_AdmitsAsTheAutopilotCreatorNotTheTriggerCreator(t *testing.T) {
 	fx, creatorA := newPrincipalFixture(t)
 	triggerOwnerB := fx.member(t, "principal-b")
 
-	// THE FORK: the private agent and the autopilot both belong to A; the trigger
-	// belongs to B. Admission used to consult A and pass, while the run took B's
-	// identity. It must now consult B — who cannot invoke A's private agent.
+	// A owns both the private agent and the autopilot; B created and published
+	// the trigger, but that does not move admission: A's invoke permission is
+	// what the dispatch gate reads.
 	agentID := fx.privateAgentOwnedBy(t, creatorA, "fork-a")
 	autopilotID, triggerID := fx.autopilotWithTrigger(t, agentID, creatorA, triggerOwnerB)
 
 	run := fx.dispatch(t, autopilotID, triggerID)
-	if run.Status != "skipped" {
-		t.Fatalf("dispatch status = %q, want skipped: the trigger's creator cannot invoke the autopilot creator's private agent", run.Status)
-	}
-	if !run.FailureReason.Valid {
-		t.Error("a refused dispatch must record why")
-	}
-	if n := fx.Count(t, `SELECT count(*) FROM agent_task_queue WHERE autopilot_run_id = $1`, run.ID); n != 0 {
-		t.Fatalf("refused dispatch still enqueued %d tasks", n)
-	}
-}
-
-func TestAutopilotDispatch_TriggerCreatorOwningTheAgentIsAdmittedAndStamped(t *testing.T) {
-	fx, creatorA := newPrincipalFixture(t)
-	triggerOwnerB := fx.member(t, "principal-owner-b")
-
-	// The mirror image: B owns both the trigger and the private agent, while the
-	// autopilot belongs to A. Admission must consult B and pass, and the task must
-	// be stamped with B — proving both halves read the same human.
-	agentID := fx.privateAgentOwnedBy(t, triggerOwnerB, "mirror-b")
-	autopilotID, triggerID := fx.autopilotWithTrigger(t, agentID, creatorA, triggerOwnerB)
-
-	run := fx.dispatch(t, autopilotID, triggerID)
 	if run.Status == "skipped" {
-		t.Fatalf("dispatch was refused (%q), want admitted: the trigger creator owns the agent", run.FailureReason.String)
+		t.Fatalf("dispatch was refused (%q), want admitted: the autopilot creator owns the private agent", run.FailureReason.String)
+	}
+	if n := fx.Count(t, `SELECT count(*) FROM agent_task_queue WHERE autopilot_run_id = $1`, run.ID); n != 1 {
+		t.Fatalf("admitted dispatch enqueued %d tasks, want 1", n)
 	}
 
 	var originator, accountable pgtype.UUID
@@ -187,12 +193,37 @@ func TestAutopilotDispatch_TriggerCreatorOwningTheAgentIsAdmittedAndStamped(t *t
 	if source.String != "trigger_owner" {
 		t.Errorf("originator_source = %q, want trigger_owner", source.String)
 	}
-	// The whole point: the human admission consulted is the human the task carries.
-	if util.UUIDToString(originator) != triggerOwnerB {
-		t.Errorf("originator = %q, want the admitted trigger creator %q", util.UUIDToString(originator), triggerOwnerB)
+	if originator.Valid {
+		t.Errorf("originator = %q, want NULL: a scheduled run authorizes as its accountable human, not as the trigger creator", util.UUIDToString(originator))
 	}
-	if accountable != originator {
-		t.Errorf("accountable %q must equal originator %q", util.UUIDToString(accountable), util.UUIDToString(originator))
+	if got := util.UUIDToString(accountable); got != triggerOwnerB {
+		t.Errorf("accountable = %q, want the trigger publisher %q", got, triggerOwnerB)
+	}
+}
+
+// The mirror of the admission contract: B owns the trigger AND the private
+// agent, but A created the autopilot, so A's invocation permission is what the
+// gate reads — B's ownership of the agent does not stand in for it. The
+// dispatch must be refused rather than run with rights neither human holds.
+func TestAutopilotDispatch_TriggerCreatorOwningTheAgentDoesNotBypassTheAutopilotCreator(t *testing.T) {
+	fx, creatorA := newPrincipalFixture(t)
+	triggerOwnerB := fx.member(t, "principal-owner-b")
+
+	agentID := fx.privateAgentOwnedBy(t, triggerOwnerB, "mirror-b")
+	autopilotID, triggerID := fx.autopilotWithTrigger(t, agentID, creatorA, triggerOwnerB)
+
+	run := fx.dispatch(t, autopilotID, triggerID)
+	if run.Status != "skipped" {
+		t.Fatalf("dispatch status = %q, want skipped: admission consults the autopilot creator, who cannot invoke B's private agent", run.Status)
+	}
+	if !run.FailureReason.Valid {
+		t.Error("a refused dispatch must record why")
+	}
+	if got := run.ReasonCode.String; got != string(dispatch.ReasonInvocationNotAllowed) {
+		t.Errorf("reason_code = %q, want %q", got, dispatch.ReasonInvocationNotAllowed)
+	}
+	if n := fx.Count(t, `SELECT count(*) FROM agent_task_queue WHERE autopilot_run_id = $1`, run.ID); n != 0 {
+		t.Fatalf("refused dispatch still enqueued %d tasks", n)
 	}
 }
 

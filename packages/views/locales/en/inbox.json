@@ -34,7 +34,8 @@
     "received_today": "Today",
     "received_last_7_days": "Last 7 days",
     "received_last_30_days": "Last 30 days",
-    "agent_idle": "Idle"
+    "agent_idle": "Idle",
+    "unread_only": "읽지 않음만"
   },
   "context_menu": {
     "mark_read": "Mark as read",

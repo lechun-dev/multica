@@ -68,7 +68,10 @@
       "all": "すべてのランタイム",
       "online": "オンライン",
       "offline": "オフライン"
-    }
+    },
+    "tagline": "에이전트의 CLI 세션을 실행하는 기기와 클라우드 워커입니다.",
+    "learn_more": "자세히 보기 →",
+    "search_placeholder": "런타임 검색..."
   },
   "mika_setup": {
     "title": "ランタイムの準備ができました。Mika と始めましょう。",
@@ -127,7 +130,8 @@
       "toast_saved": "マシンの名前を変更しました",
       "toast_cleared": "マシン名をクリアしました",
       "toast_failed": "マシンの名前変更に失敗しました"
-    }
+    },
+    "runtime_count_other": "런타임 {{count}}개"
   },
   "health": {
     "online": {
@@ -248,7 +252,11 @@
     "toast_deleted": "ランタイムを削除しました",
     "toast_delete_failed": "ランタイムを削除できませんでした",
     "running_chip_other": "· 実行中 {{count}} 件",
-    "queued_chip_other": "· キュー待ち {{count}} 件"
+    "queued_chip_other": "· キュー待ち {{count}} 件",
+    "technical_details": "기술 세부 정보",
+    "serving_title": "제공 중",
+    "serving_count_other": "에이전트 {{count}}개",
+    "diagnostics_title": "진단"
   },
   "detail_page": {
     "not_found_title": "ランタイムが見つかりません",
@@ -516,7 +524,10 @@
     "table_output": "出力",
     "table_cache_r": "キャッシュ R",
     "table_cache_w": "キャッシュ W",
-    "no_data": "まだ使用量データがありません"
+    "no_data": "まだ使用量データがありません",
+    "dimension_label": "단위",
+    "when_tab_daily": "일별",
+    "when_tab_weekly": "주별"
   },
   "qoder": {
     "title": "Qoder Cloud Agents runtime",

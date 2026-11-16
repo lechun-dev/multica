@@ -32,7 +32,8 @@
     "received_today": "今日",
     "received_last_7_days": "過去 7 日間",
     "received_last_30_days": "過去 30 日間",
-    "agent_idle": "待機中"
+    "agent_idle": "待機中",
+    "unread_only": "읽지 않음만"
   },
   "context_menu": {
     "mark_read": "既読にする",

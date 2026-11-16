@@ -11,7 +11,7 @@ import { useInboxSelectionStore } from "@multica/core/inbox/selection-store";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import type { Agent, AgentTask, InboxItem, SnoozedInboxIssue } from "@multica/core/types";
 import { agentListOptions } from "@multica/core/workspace/queries";
-import { snoozedInboxOptions } from "@multica/core/inbox/queries";
+import { inboxListOptions, snoozedInboxOptions } from "@multica/core/inbox/queries";
 import { renderWithI18n } from "../../test/i18n";
 import { NavigationProvider, type NavigationAdapter } from "../../navigation";
 import { InboxSection, useInboxSectionRows } from "./inbox-section";
@@ -121,7 +121,7 @@ function renderSection(
   agents: Pick<Agent, "id" | "owner_id">[] = [],
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(["inbox", "ws-1", "list"], items);
+  client.setQueryData(inboxListOptions("ws-1").queryKey, items);
   client.setQueryData(snoozedInboxOptions("ws-1").queryKey, snoozed);
   client.setQueryData(agentListOptions("ws-1").queryKey, agents as Agent[]);
   client.setQueryData(agentTaskSnapshotOptions("ws-1").queryKey, tasks as AgentTask[]);
@@ -336,7 +336,7 @@ describe("InboxSection", () => {
     expect(actions.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/acme/issues/issue-a");
     fireEvent.click(actions.getByRole("button", { name: "Mark as read" }));
     expect(state.markRead).toHaveBeenCalledWith("n1");
-    fireEvent.click(actions.getByRole("button", { name: "Archive" }));
+    fireEvent.click(actions.getByRole("button", { name: "Archive notification" }));
     expect(state.archive).toHaveBeenCalledWith("n1");
   });
 
@@ -392,7 +392,7 @@ describe("InboxSection", () => {
 
   it("archives a row from its hover button", () => {
     renderSection([item({ id: "n1", issue_id: "issue-a", title: "Commented" })]);
-    fireEvent.click(within(rows()[0]!).getByRole("button", { name: "Archive" }));
+    fireEvent.click(within(rows()[0]!).getByRole("button", { name: "Archive notification" }));
     expect(state.archive).toHaveBeenCalledWith("n1");
   });
 
@@ -484,11 +484,11 @@ describe("InboxSection", () => {
 
     fireEvent.click(within(await open()).getByRole("menuitem", { name: "Mark all as read" }));
     expect(state.markAllRead).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await open()).getByRole("menuitem", { name: "Archive all read" }));
+    fireEvent.click(within(await open()).getByRole("menuitem", { name: "Archive all read notifications" }));
     expect(state.archiveAllRead).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await open()).getByRole("menuitem", { name: "Archive completed" }));
+    fireEvent.click(within(await open()).getByRole("menuitem", { name: "Archive notifications for completed tasks" }));
     expect(state.archiveCompleted).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await open()).getByRole("menuitem", { name: "Archive all" }));
+    fireEvent.click(within(await open()).getByRole("menuitem", { name: "Archive all notifications" }));
     expect(state.archiveAll).toHaveBeenCalledTimes(1);
   });
 

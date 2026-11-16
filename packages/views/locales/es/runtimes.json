@@ -68,7 +68,10 @@
       "all": "Todos los runtimes",
       "online": "En línea",
       "offline": "Desconectado"
-    }
+    },
+    "tagline": "에이전트의 CLI 세션을 실행하는 기기와 클라우드 워커입니다.",
+    "learn_more": "자세히 보기 →",
+    "search_placeholder": "런타임 검색..."
   },
   "mika_setup": {
     "title": "Tu runtime está listo. Empieza con Mika.",
@@ -130,7 +133,8 @@
       "toast_cleared": "Nombre de máquina eliminado",
       "toast_failed": "No se ha podido renombrar la máquina"
     },
-    "daemon_title": "Daemon"
+    "daemon_title": "Daemon",
+    "runtime_count_other": "런타임 {{count}}개"
   },
   "health": {
     "online": {
@@ -257,7 +261,11 @@
     "concurrency_title": "Concurrencia",
     "concurrency_none": "Sin límite",
     "concurrency_hint": "Máximo de ejecuciones simultáneas entre todos los agentes de este runtime ({{min}}–{{max}}). Déjalo vacío para no limitarlo.",
-    "toast_concurrency_failed": "No se ha podido actualizar el límite de concurrencia"
+    "toast_concurrency_failed": "No se ha podido actualizar el límite de concurrencia",
+    "technical_details": "기술 세부 정보",
+    "serving_title": "제공 중",
+    "serving_count_other": "에이전트 {{count}}개",
+    "diagnostics_title": "진단"
   },
   "detail_page": {
     "not_found_title": "Runtime no encontrado",
@@ -531,7 +539,10 @@
     "table_output": "Salida",
     "table_cache_r": "Caché L",
     "table_cache_w": "Caché E",
-    "no_data": "Todavía no hay datos de uso"
+    "no_data": "Todavía no hay datos de uso",
+    "dimension_label": "단위",
+    "when_tab_daily": "일별",
+    "when_tab_weekly": "주별"
   },
   "qoder": {
     "title": "Runtime de Qoder Cloud Agents",

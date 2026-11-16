@@ -404,7 +404,8 @@ function InboxRow({
   const agents = useIssueAgentState(item.workspace_id, item.issue_id ?? "");
   const running = !!agents?.running;
   const unread = item.read !== true;
-  const archiveLabel = t(($) => $.list.archive_tooltip);
+  const archiveLabel = t(($) => $.context_menu.archive);
+  const archiveHint = t(($) => $.list.archive_tooltip);
   const snoozeLabel = t(($) => $.snooze.action);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   // Back from a snooze, until it is read: the row says so in place of the actor line.
@@ -585,7 +586,7 @@ function InboxRow({
           }
         />
       )}
-      <TooltipHint label={archiveLabel}>
+      <TooltipHint label={archiveHint}>
         <button
           type="button"
           aria-label={archiveLabel}

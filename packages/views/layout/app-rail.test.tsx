@@ -8,6 +8,7 @@ import {
   useSidebarTreeStore,
 } from "@multica/core/issues/stores/sidebar-tree-store";
 import { SidebarProvider, useSidebar } from "@multica/ui/components/ui/sidebar";
+import { inboxListOptions } from "@multica/core/inbox/queries";
 import { renderWithI18n } from "../test/i18n";
 import { AppRail } from "./app-rail";
 import { AppShellProvider, useAppShell } from "./app-shell-context";
@@ -99,7 +100,7 @@ function renderRail(children?: ReactNode, rail: ReactNode = <AppRail />) {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(["chat", "ws-1", "sessions"], state.chatSessions);
-  if (state.inboxItems) client.setQueryData(["inbox", "ws-1", "list"], state.inboxItems);
+  if (state.inboxItems) client.setQueryData(inboxListOptions("ws-1").queryKey, state.inboxItems);
   const tree = () => (
     <QueryClientProvider client={client}>
       <SidebarProvider>
@@ -268,7 +269,7 @@ describe("AppRail inbox return", () => {
     visit("/acme/inbox", "issue=issue-x");
     visit("/acme/agents");
     act(() => {
-      client.setQueryData(["inbox", "ws-1", "list"], [inboxItem("issue-x", true), inboxItem("issue-y")]);
+      client.setQueryData(inboxListOptions("ws-1").queryKey, [inboxItem("issue-x", true), inboxItem("issue-y")]);
     });
     await waitFor(() => expect(workHref()).toBe("/acme/inbox"));
   });

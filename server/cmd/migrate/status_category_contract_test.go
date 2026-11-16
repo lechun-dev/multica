@@ -2,17 +2,27 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/multica-ai/multica/server/internal/issuestatus"
 )
 
 var categoryContractVersions = []string{
 	"491_issue_status_category_backfill", "492_issue_status_category_contract",
 	"493_issue_status_category_validate", "494_issue_status_category_read_contract",
+}
+
+// isLockNotAvailable reports the lock_timeout outcome by SQLSTATE. The
+// Postgres server translates its message (lc_messages is not always English),
+// so matching the rendered text would make the contract locale-dependent.
+func isLockNotAvailable(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
 }
 
 // Exercise historical data through the real runner, rather than inserting old
@@ -83,7 +93,7 @@ func TestStatusCategoryContractUpgradePaths(t *testing.T) {
 				}
 				// A reader allows the UPDATE to commit, but blocks constraint replacement.
 				err = runMigrations(ctx, pool, opts)
-				if err == nil || !strings.Contains(err.Error(), "lock timeout") {
+				if err == nil || !isLockNotAvailable(err) {
 					t.Fatalf("expected bounded DDL failure: %v", err)
 				}
 				assertMigrationVersionRecorded(t, ctx, pool, f.schema, categoryContractVersions[0], true)

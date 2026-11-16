@@ -61,6 +61,13 @@ func (f *fakeTaskTokenDB) QueryRow(_ context.Context, sql string, args ...interf
 			*dest[4].(*pgtype.UUID) = util.MustParseUUID(ttWorkspaceA)
 			*dest[5].(*pgtype.UUID) = util.MustParseUUID(ttUserID)
 		}}
+	// The private account gate reads the originator's suspension state on every
+	// credential branch; a surviving account reports "not disabled".
+	case strings.Contains(sql, "name: GetUserAccountAccess"):
+		return fakeRow{scan: func(dest ...any) {
+			*dest[0].(*pgtype.Timestamptz) = pgtype.Timestamptz{}
+			*dest[1].(*int64) = 0
+		}}
 	case strings.Contains(sql, "name: GetWorkspaceBySlug"):
 		var id string
 		switch args[0] {

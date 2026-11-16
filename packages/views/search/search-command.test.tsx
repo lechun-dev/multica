@@ -48,11 +48,6 @@ const {
   mockCommentExpandAll,
   mockResolvedCollapseAll,
   mockResolvedExpandAll,
-  mockAllIssues,
-  mockMembers,
-  mockAgents,
-  mockSquads,
-  mockTimeline,
 } = vi.hoisted(() => {
   const apiFns = new Map<string, ReturnType<typeof vi.fn>>();
   const toast = Object.assign(vi.fn(), {
@@ -64,11 +59,6 @@ const {
   });
   return {
     queryData: new Map<string, unknown>(),
-    mockAllIssues: { current: [] as Array<Record<string, unknown>> },
-    mockMembers: { current: [] as Array<Record<string, unknown>> },
-    mockAgents: { current: [] as Array<Record<string, unknown>> },
-    mockSquads: { current: [] as Array<Record<string, unknown>> },
-    mockTimeline: { current: [] as Array<Record<string, unknown>> },
     apiFns,
     // Any API method resolves to an empty object unless a test sets it.
     mockApi: new Proxy(
@@ -230,103 +220,15 @@ vi.mock("@multica/core/issues/stores", async (importOriginal) => {
   };
 });
 
-vi.mock("@multica/core", () => ({
-  useWorkspaceId: () => "ws-test",
-}));
-
-vi.mock("@multica/core/paths", async (importOriginal) => ({
-  // Spread the real module so pure helpers (resolveRouteIconName, used to
-  // derive each nav page's icon from its href) stay intact.
-  ...(await importOriginal<typeof import("@multica/core/paths")>()),
-  useWorkspaceSlug: () => "ws-test",
-  useWorkspacePaths: () => ({
-    inbox: () => "/ws-test/inbox",
-    chat: () => "/ws-test/chat",
-    myIssues: () => "/ws-test/my-issues",
-    issues: () => "/ws-test/issues",
-    projects: () => "/ws-test/projects",
-    autopilots: () => "/ws-test/autopilots",
-    agents: () => "/ws-test/agents",
-    squads: () => "/ws-test/squads",
-    usage: () => "/ws-test/usage",
-    runtimes: () => "/ws-test/runtimes",
-    skills: () => "/ws-test/skills",
-    settings: () => "/ws-test/settings",
-    issueDetail: (id: string) => `/ws-test/issues/${id}`,
-    memberDetail: (id: string) => `/ws-test/members/${id}`,
-    agentDetail: (id: string) => `/ws-test/agents/${id}`,
-    squadDetail: (id: string) => `/ws-test/squads/${id}`,
-    projectDetail: (id: string) => `/ws-test/projects/${id}`,
-  }),
-}));
-
-vi.mock("@multica/core/issues/queries", () => ({
-  issueDetailOptions: (_wsId: string, id: string) => ({
-    queryKey: ["issues", "ws-test", "detail", id],
-  }),
-  issueTimelineOptions: (id: string) => ({
-    queryKey: ["issues", "timeline", id],
-  }),
-}));
-
-vi.mock("@multica/core/workspace/queries", () => ({
-  memberListOptions: () => ({ queryKey: ["workspaces", "ws-test", "members"] }),
-  agentListOptions: () => ({ queryKey: ["workspaces", "ws-test", "agents"] }),
-  squadListOptions: () => ({ queryKey: ["workspaces", "ws-test", "squads"] }),
-}));
-
 vi.mock("@multica/core/modals", async (importOriginal) => {
   const state = { open: mockOpenModal };
   return {
     ...(await importOriginal<typeof import("@multica/core/modals")>()),
-    useModalStore: Object.assign(
-      (selector?: (s: typeof state) => unknown) =>
-        selector ? selector(state) : state,
-      { getState: () => state },
-    ),
+    useModalStore: Object.assign((selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state), {
+      getState: () => state,
+    }),
   };
 });
-
-function resolveIssue(key: readonly unknown[]) {
-  // issueDetailOptions key shape: ["issues", wsId, "detail", id]
-  if (key[0] === "issues" && key[2] === "detail") {
-    const id = key[3];
-    return mockAllIssues.current.find((i) => i.id === id);
-  }
-  return undefined;
-}
-
-vi.mock("@tanstack/react-query", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQuery: (opts: { queryKey: readonly unknown[]; enabled?: boolean }) => {
-    const key = opts.queryKey;
-    if (key[0] === "visibility-workspaces") {
-      return { data: [{ id: "ws-test", slug: "ws-test" }], isSuccess: true };
-    }
-    if (key[0] === "visibility-members") {
-      return { data: mockMembers.current, isSuccess: true };
-    }
-    if (key[0] === "workspaces" && key[2] === "members") {
-      return { data: mockMembers.current };
-    }
-    if (key[0] === "workspaces" && key[2] === "agents") {
-      return { data: mockAgents.current };
-    }
-    if (key[0] === "workspaces" && key[2] === "squads") {
-      return { data: mockSquads.current };
-    }
-    if (opts.enabled === false) return { data: undefined };
-    return { data: resolveIssue(key) };
-  },
-  useQueries: (opts: { queries: Array<{ queryKey: readonly unknown[] }> }) =>
-    opts.queries.map((q) => ({ data: resolveIssue(q.queryKey) })),
-  useQueryClient: () => ({
-    ensureQueryData: (opts: { queryKey: readonly unknown[] }) =>
-      opts.queryKey[1] === "timeline"
-        ? Promise.resolve(mockTimeline.current)
-        : Promise.reject(new Error(`unexpected key ${String(opts.queryKey)}`)),
-  }),
-}));
 
 // Mock the context module, not the barrel: resolveClickIntent and
 // useIntentNavigate stay the REAL implementations and read this adapter

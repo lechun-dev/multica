@@ -91,7 +91,8 @@
       "context_overflow": "This conversation got too long for the model. Start a new session, or break your request into smaller steps.",
       "runtime_missing_executable": "The agent's CLI couldn't be run on this machine. Check that it's installed correctly and on PATH, then retry.",
       "runtime_version_unsupported": "The agent's CLI is too old for this runtime. Upgrade it, then retry.",
-      "fallback": "Something went wrong and the agent couldn't finish replying. Please try again."
+      "fallback": "Something went wrong and the agent couldn't finish replying. Please try again.",
+      "environment_prepare_failed": "The machine running the agent couldn't set this run up, so it never started. The error below says what failed there — often disk space, a permission, a folder still in use, or a local config that couldn't be read. It isn't the agent or the model provider."
     },
     "tools_one": "{{count}} tool",
     "tools_other": "{{count}} tools",

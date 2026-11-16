@@ -53,6 +53,7 @@ export function IssuePropertyPills({
       <AssigneePicker
         assigneeType={issue.assignee_type}
         assigneeId={issue.assignee_id}
+        assigneeName={issue.assignee_name}
         onUpdate={onUpdate}
         triggerRender={<PillButton />}
         align="start"

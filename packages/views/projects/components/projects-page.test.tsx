@@ -616,14 +616,25 @@ describe("ProjectsPage header", () => {
   it("matches the search against project names, and Reset clears search and filters", async () => {
     const user = userEvent.setup();
     mocks.projects = [PROJECT, CLOSED];
-    mocks.projectViewState.search = "  ROADMAP ";
     renderProjects();
 
+    // Search is page-local (it is never persisted), so it is exercised
+    // through the field rather than a store spy.
+    const header = within(screen.getByRole("banner"));
+    await user.click(header.getByRole("button", { name: "Search projects" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Search projects" }),
+      "  ROADMAP ",
+    );
     expect(screen.queryByText(PROJECT.title)).not.toBeInTheDocument();
     expect(screen.getByText("Old Roadmap")).toBeInTheDocument();
-    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Reset" }));
+    await user.click(header.getByRole("button", { name: "Reset" }));
     expect(mocks.projectViewState.clearFilters).toHaveBeenCalled();
-    expect(mocks.projectViewState.setSearch).toHaveBeenCalledWith("");
+    // Clearing the query collapses the field back to its icon.
+    expect(
+      header.getByRole("button", { name: "Search projects" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(PROJECT.title)).toBeInTheDocument();
   });
 
   it("names the active filter count on the filter control, and Reset clears the filters", async () => {

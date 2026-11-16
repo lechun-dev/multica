@@ -426,7 +426,7 @@ function buildAssigneeLanes(
       rawId,
       isPinned: false,
       isOrphan: false,
-      title: getActorName(assigneeType, assigneeId),
+      title: issue.assignee_name || getActorName(assigneeType, assigneeId),
       identifier: "",
       parentIssue: null,
       project: null,

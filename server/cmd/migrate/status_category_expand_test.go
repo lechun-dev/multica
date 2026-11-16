@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +66,7 @@ func TestStatusCategoryExpandUpgradePaths(t *testing.T) {
 				}
 				start := time.Now()
 				err = runMigrations(ctx, pool, opts)
-				if err == nil || !strings.Contains(err.Error(), "lock timeout") {
+				if err == nil || !isLockNotAvailable(err) {
 					t.Fatalf("expected bounded lock timeout, got %v", err)
 				}
 				t.Logf("reader contention stopped expand after %s", time.Since(start))

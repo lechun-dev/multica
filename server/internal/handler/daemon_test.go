@@ -205,7 +205,16 @@ func createClaimReclaimRuntime(t *testing.T, ctx context.Context, name string) s
 func createClaimReclaimAgentAndIssue(t *testing.T, ctx context.Context, runtimeID, name string) (string, string) {
 	t.Helper()
 
-	agentID := dbfx.Agent(t, name, runtimeID)
+	// Claim-time delivery re-checks agent invocation for the task principal.
+	// These fixtures create tasks without their own attribution, which private
+	// task authorization only admits for workspace-shared agents.
+	agentID := dbfx.Agent(t, name, runtimeID, testutil.Cols{
+		"visibility":      "workspace",
+		"permission_mode": "public_to",
+	})
+	dbfx.InsertNoID(t, "agent_invocation_target", testutil.Cols{
+		"agent_id": agentID, "target_type": "workspace", "target_id": testWorkspaceID,
+	}, "agent_id = $1", agentID)
 
 	var issueID string
 	dbfx.QueryRow(t, `
@@ -2884,15 +2893,23 @@ func createRuntimeGuardAgent(t *testing.T, ctx context.Context) (agentID, runtim
 	t.Cleanup(func() { testPool.Exec(ctx, `DELETE FROM agent_runtime WHERE id = $1`, runtimeID) })
 	dbfx.Exec(t, `UPDATE agent_runtime SET owner_id = $1 WHERE id = $2`, testUserID, runtimeID)
 
+	// A workspace-visible agent also has to be invocable by workspace members:
+	// visibility is a derived legacy field and permission_mode is the
+	// authorization source, so the fixture seeds the matching invocation target.
 	dbfx.QueryRow(t, `
 		INSERT INTO agent (
 			workspace_id, name, runtime_mode, runtime_config,
-			runtime_id, visibility, max_concurrent_tasks, owner_id
+			runtime_id, visibility, permission_mode, max_concurrent_tasks, owner_id
 		)
-		VALUES ($1, $2, 'local', '{}'::jsonb, $3, 'workspace', 3, $4)
+		VALUES ($1, $2, 'local', '{}'::jsonb, $3, 'workspace', 'public_to', 3, $4)
 		RETURNING id
 	`, testWorkspaceID, "Runtime Guard Agent "+t.Name(), runtimeID, testUserID).Scan(&agentID)
 	t.Cleanup(func() { testPool.Exec(ctx, `DELETE FROM agent WHERE id = $1`, agentID) })
+	if _, err := testPool.Exec(ctx, `
+		INSERT INTO agent_invocation_target (agent_id, target_type, target_id)
+		VALUES ($1, 'workspace', $2)`, agentID, testWorkspaceID); err != nil {
+		t.Fatalf("seed runtime guard invocation target: %v", err)
+	}
 
 	return agentID, runtimeID, daemonID
 }
@@ -4620,7 +4637,16 @@ func TestClaimTaskByRuntime_CommentWithoutOriginatorOmitsOnBehalfOf(t *testing.T
 	ctx := context.Background()
 	runtimeID := createClaimReclaimRuntime(t, ctx, "Unattributed comment runtime")
 	agentID, issueID := createClaimReclaimAgentAndIssue(t, ctx, runtimeID, "Unattributed comment agent")
-	taskID, _ := createCommentTriggeredClaimTask(t, ctx, agentID, runtimeID, issueID, nil)
+	// The shared comment-trigger fixture attributes the run (private task
+	// authorization requires a principal). This test needs a run with no
+	// principal at all: comment-triggered work with no originator, allowed here
+	// because the fixture agent is workspace-shared.
+	commentID := dbfx.Comment(t, issueID, "trigger comment", testutil.Cols{})
+	taskID := dbfx.Task(t, agentID, testutil.Cols{
+		"runtime_id":         runtimeID,
+		"issue_id":           issueID,
+		"trigger_comment_id": commentID,
+	})
 
 	req := newOwnerDaemonRequest("POST", "/api/daemon/runtimes/"+runtimeID+"/tasks/claim", nil)
 	req = withURLParam(req, "runtimeId", runtimeID)

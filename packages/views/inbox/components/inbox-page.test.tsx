@@ -277,6 +277,15 @@ function item(overrides: Partial<InboxItem> = {}): InboxItem {
   };
 }
 
+/** The compact detail's way back to the list the page owns. */
+function backAction() {
+  const back = issueDetailProps.at(-1)?.leadingAction as
+    | { props: { onClick: () => void } }
+    | undefined;
+  if (!back) throw new Error("the open detail has no back action: " + JSON.stringify(Object.keys(issueDetailProps.at(-1) ?? {})));
+  return back.props;
+}
+
 function reset() {
   useInboxSelectionStore.setState({ lastResolvedKeyByWorkspace: {} });
   listData.active = [];
@@ -346,7 +355,7 @@ describe("InboxPage", () => {
       listData.active = listData.active.map((current) => ({ ...current, read: true }));
     });
     const { rerender } = render(<InboxPage />);
-    expect(markReadMutate).toHaveBeenCalledWith("n3", expect.anything());
+    expect(markReadMutate).toHaveBeenCalledWith("n3");
     expect(issueDetailProps.at(-1)?.highlightCommentId).toBe("c1");
     rerender(<InboxPage />);
     expect(issueDetailProps.at(-1)?.highlightCommentId).toBe("c1");
@@ -807,17 +816,20 @@ describe("InboxPage", () => {
   // 2026-09-20 coder(lq): 任务权限申请通知打开即落到对应申请，重复点击靠 token 重放。
   it("selects both applicants on the same task independently", () => {
     reset();
-    layout.width = DESKTOP;
+    // The page owns the live list on a phone; on desktop that list is the Work
+    // panel's, so going back between the two rows is what a reader does.
+    layout.width = PHONE;
     listData.active = [
       item({ id: "notice-a", issue_id: "shared-task", type: "task_access_request", details: { access_request_id: "request-a" } }),
       item({ id: "notice-b", issue_id: "shared-task", type: "task_access_request", details: { access_request_id: "request-b" } }),
     ];
     render(<InboxPage />);
-    const rows = screen.getAllByTestId("row");
-    fireEvent.click(rows[0]!);
+    fireEvent.click(screen.getByTestId("row"));
     expect(issueDetailProps.at(-1)?.accessRequestId).toBe("request-a");
     expect(replace).toHaveBeenLastCalledWith("/acme/inbox?issue=notice-a");
-    fireEvent.click(rows[1]!);
+
+    act(() => backAction().props.onClick());
+    fireEvent.click(screen.getAllByTestId("row")[1]!);
     expect(issueDetailProps.at(-1)?.accessRequestId).toBe("request-b");
     expect(issueDetailProps.at(-1)?.issueId).toBe("shared-task");
     expect(replace).toHaveBeenLastCalledWith("/acme/inbox?issue=notice-b");
@@ -825,7 +837,7 @@ describe("InboxPage", () => {
 
   it("arms the task access dialog when the opened notification is an access request", () => {
     reset();
-    layout.width = DESKTOP;
+    layout.width = PHONE;
     listData.active = [
       item({
         id: "inbox-request",
@@ -839,15 +851,16 @@ describe("InboxPage", () => {
     fireEvent.click(screen.getByTestId("row"));
     expect(issueDetailProps.at(-1)?.accessRequestId).toBe("req-1");
 
-    // Re-clicking the same row replays the landing instead of remounting it.
+    // Opening the same row again replays the landing instead of remounting it.
     const firstToken = issueDetailProps.at(-1)?.accessRequestToken as number;
+    act(() => backAction().props.onClick());
     fireEvent.click(screen.getByTestId("row"));
     expect(issueDetailProps.at(-1)?.accessRequestToken).toBe(firstToken + 1);
   });
 
   it("leaves the task access dialog alone for notifications that are not requests", () => {
     reset();
-    layout.width = DESKTOP;
+    layout.width = PHONE;
     listData.active = [
       item({
         id: "inbox-comment",
@@ -1008,7 +1021,7 @@ describe("InboxPage", () => {
 
   it("does not retry or toast when automatic read tracking is rejected", () => {
     reset();
-    layout.width = DESKTOP;
+    layout.width = PHONE;
     listData.active = [
       item({ id: "inbox-a", issue_id: "issue-a", read: false }),
     ];
@@ -1043,7 +1056,7 @@ describe("InboxPage", () => {
     const { rerender } = render(<InboxPage />);
     rerender(<InboxPage />);
 
-    expect(markReadMutate).toHaveBeenCalledWith("inbox-a", expect.anything());
+    expect(markReadMutate).toHaveBeenCalledWith("inbox-a");
     expect(screen.getByTestId("issue-detail")).toHaveTextContent("issue-a");
     expect(replace).not.toHaveBeenCalledWith("/acme/inbox");
   });

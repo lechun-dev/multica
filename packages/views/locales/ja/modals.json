@@ -266,6 +266,19 @@
       "error_daemon_version": "このエージェントのデーモン CLI（{{current}}）が必要なバージョン {{min}} を下回っています。エージェントで作成を使用するには、デーモンをアップグレードしてください。",
       "error_unknown": "送信できませんでした。再試行してください。",
       "sub_issue_of": "{{identifier}} のサブタスク"
+    },
+    "autopilot_quota_limit": {
+      "title": "This workspace has reached its autopilot run limit",
+      "checking_description": "Checking the billing actions available for this workspace…",
+      "upgrade_description": "Upgrade to Pro to restore autopilot runs.",
+      "portal_description": "Open Billing Portal to manage this workspace's subscription and restore autopilot runs.",
+      "contact_description": "Ask a workspace owner or admin to upgrade to Pro.",
+      "billing_description": "Open Billing to see the upgrade options available for this workspace.",
+      "billing_unavailable_description": "Billing actions could not be loaded. Open Billing to try again.",
+      "billing_disabled_description": "Wait for the current allowance to reset, or contact your workspace administrator.",
+      "upgrade_action": "Upgrade to Pro",
+      "portal_action": "Open Billing Portal",
+      "billing_action": "View Billing"
     }
   },
   "mark_duplicate": {

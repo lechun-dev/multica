@@ -603,7 +603,9 @@
       "zoom_in": "放大",
       "zoom_out": "缩小",
       "reset_zoom": "重置缩放",
-      "close_dialog": "关闭对话框或菜单"
+      "close_dialog": "关闭对话框或菜单",
+      "select_tab_1_to_8": "Select tab 1–8",
+      "select_last_tab": "Select last tab"
     }
   },
   "chat": {

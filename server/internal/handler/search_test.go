@@ -642,12 +642,14 @@ func TestBuildSearchQuery_ProjectFilter(t *testing.T) {
 				t.Fatalf("missing comment_matches CTE:\n%s", filteredQuery)
 			}
 			issueMatchesSection := filteredQuery[:commentCTEStart]
-			wantIssueWhere := fmt.Sprintf("WHERE i.workspace_id = $4 AND i.project_id = $%d", tc.wantProjectIdx)
+			// The private archive rule is part of the candidate scope: an
+			// archived issue never matches a search or ranks in pagination.
+			wantIssueWhere := fmt.Sprintf("WHERE i.workspace_id = $4 AND i.archived_at IS NULL AND i.project_id = $%d", tc.wantProjectIdx)
 			if !strings.Contains(issueMatchesSection, wantIssueWhere) {
 				t.Fatalf("issue_matches CTE missing %q:\n%s", wantIssueWhere, issueMatchesSection)
 			}
 
-			wantCommentWhere := fmt.Sprintf("i.workspace_id = $4 AND i.project_id = $%d", tc.wantProjectIdx)
+			wantCommentWhere := fmt.Sprintf("i.workspace_id = $4 AND i.archived_at IS NULL AND i.project_id = $%d", tc.wantProjectIdx)
 			if !tc.includeClosed && len(tc.terminalKeys) > 0 {
 				wantCommentWhere += fmt.Sprintf(" AND NOT (i.status = ANY($%d::text[]))", tc.wantProjectIdx-1)
 			}

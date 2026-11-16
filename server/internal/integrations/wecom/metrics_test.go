@@ -87,7 +87,10 @@ var _ Metrics = (*countingMetrics)(nil)
 // after the event that caused it.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// The shared test database and the relay dispatchers also run alongside
+	// the rest of the suite; three seconds was tight enough that a loaded host
+	// failed a retry chain that was still making progress.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return

@@ -88,7 +88,10 @@
     "toast_failed": "Échec de l'action",
     "create_will_start": "{{name}} commencera à travailler juste après la création.",
     "create_will_start_squad": "Le chef de {{name}} l'examinera et commencera à répartir le travail juste après la création.",
-    "create_parked": "Assigné — ne démarrera pas tant que la tâche est dans À planifier."
+    "create_parked": "Assigné — ne démarrera pas tant que la tâche est dans À planifier.",
+    "note_label": "Handoff note (optional)",
+    "note_placeholder": "Tell them what matters — scope, focus, or what to avoid…",
+    "note_unsupported": "Their runtime is too old to receive this handoff note; it may not be read."
   },
   "create_squad": {
     "title": "Créer un squad",
@@ -166,7 +169,10 @@
     "local_invalid_dir": "Ce dossier ne peut pas être utilisé. Choisissez-en un autre.",
     "local_hint": "Les agents d'autres ordinateurs n'ont pas accès à ce dossier et ne démarreront pas. Utilisez des dépôts pour le travail partagé.",
     "repos_ref_default": "Branche par défaut",
-    "repos_remove_aria": "Retirer {{repo}}"
+    "repos_remove_aria": "Retirer {{repo}}",
+    "toast_permission_migration_required": "Project permissions are not initialized. Run the project-permission database migrations, then try again.",
+    "toast_permission_unavailable": "Project permissions are temporarily unavailable. Check the database and backend logs, then try again.",
+    "toast_permission_init_failed": "Project permissions could not be initialized. Check that the project-permission migrations have been applied and review the backend logs."
   },
   "create_issue": {
     "sr_manual": "Nouvelle tâche",
@@ -274,7 +280,8 @@
       "error_daemon_version": "Le CLI du daemon de cet agent ({{current}}) est inférieur au minimum requis {{min}}. Mettez le daemon à jour pour utiliser la création avec un agent.",
       "error_unknown": "Échec de l'envoi. Réessayez.",
       "sub_issue_of": "Sous-tâche de {{identifier}}"
-    }
+    },
+    "no_project_collaboration_hint": "Tasks without a project cannot be collaborated on."
   },
   "mark_duplicate": {
     "title": "Marquer comme doublon",

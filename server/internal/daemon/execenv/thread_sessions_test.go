@@ -84,7 +84,9 @@ func TestHermesIssueThreadSessionMountsAreIsolated(t *testing.T) {
 		if err != nil || !mount.Mounted {
 			t.Fatalf("prepare thread %s: mount=%+v err=%v", task.TriggerThreadID, mount, err)
 		}
-		return home
+		// The conversation store IS HERMES_HOME: the retired symlink mount no
+		// longer makes the task home the directory Hermes writes to.
+		return mount.Home
 	}
 	homeA := prepare(a)
 	mustWrite(t, filepath.Join(homeA, "state.db"), "thread A transcript")
