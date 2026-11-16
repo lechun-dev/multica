@@ -22,6 +22,11 @@ vi.mock("@/platform/user-locale-sync", () => ({ useUserLocaleSyncEnabled: () => 
 vi.mock("@/components/i18n/locale-bundle", () => ({
   LocaleBundle: ({ children }: LocaleBundleProps) => children({}),
 }));
+// The private DWS authorization dialog reads the auth store, which this SSR
+// provider suite never registers.
+vi.mock("@multica/views/dingtalk", () => ({
+  DingTalkDWSAuthorizationDialog: () => null,
+}));
 
 import { WebProviders } from "./web-providers";
 

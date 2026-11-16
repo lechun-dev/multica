@@ -53,7 +53,7 @@ export function useAgentSharingConfirmation() {
 
   const sharingConfirmation = (
     <AlertDialog open={request !== null} onOpenChange={(open) => { if (!open) finish(false); }}>
-      <AlertDialogContent initialFocus={cancelRef} className="max-h-[90dvh] overflow-y-auto data-[size=default]:sm:max-w-lg">
+      <AlertDialogContent initialFocus={cancelRef} className="max-h-[90%] overflow-y-auto data-[size=default]:sm:max-w-lg">
         <AlertDialogHeader>
           <TriangleAlert className="size-6 text-destructive" aria-hidden="true" />
           <AlertDialogTitle>{t(($) => $.sharing_warning.title)}</AlertDialogTitle>

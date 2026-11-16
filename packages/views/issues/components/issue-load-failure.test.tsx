@@ -55,8 +55,13 @@ beforeEach(() => {
   // Only the HTTP boundary is synthetic. Queries, schemas, resolver and detail components are real.
   vi.stubGlobal("fetch", vi.fn((url: string) => {
     const pathname = new URL(url).pathname;
+    if (process.env.DBG_FETCH) console.log("FETCH", pathname);
     if (["SYN-1", uuid, "OTHER-2"].some((id) => pathname === `/api/issues/${id}`)) {
       return primary(url);
+    }
+    // A denied read must stay opaque: the access-request target is unknown.
+    if (pathname.startsWith("/api/issues/access-request-target/")) {
+      return Promise.resolve(response(404));
     }
     if (pathname === "/api/workspaces") {
       return Promise.resolve(response(200, [{

@@ -171,6 +171,11 @@ func TestRuntimeSharingClaimAndReclaim(t *testing.T) {
 			runtimeID := createClaimReclaimRuntime(t, ctx, "Shared claim runtime")
 			agentID, issueID := createClaimReclaimAgentAndIssue(t, ctx, runtimeID, "Shared claim agent")
 			dbfx.Exec(t, `UPDATE agent SET owner_id = $1 WHERE id = $2`, memberID, agentID)
+			// Runtime sharing does not grant agent invocation; make the agent
+			// workspace-shared so the requester may run it once the runtime is
+			// shared with them.
+			dbfx.Exec(t, `UPDATE agent SET permission_mode = 'public_to' WHERE id = $1`, agentID)
+			dbfx.Exec(t, `INSERT INTO agent_invocation_target (agent_id, target_type, target_id) VALUES ($1, 'workspace', $2)`, agentID, testWorkspaceID)
 			runtimeSharingPatch(t, runtimeID, testUserID, map[string]any{"shared_with": []string{memberID}}).Want(http.StatusOK)
 			taskID := seedQueuedIssueTask(t, ctx, agentID, runtimeID, issueID)
 			if reclaim {

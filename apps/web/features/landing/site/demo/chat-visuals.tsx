@@ -53,7 +53,7 @@ function Mention({ children }: { children: ReactNode }) {
 }
 
 function Slash({ children }: { children: ReactNode }) {
-  return <span className="font-mono text-[12px]">{children}</span>;
+  return <span className="font-mono text-caption">{children}</span>;
 }
 
 function ChatWindow({

@@ -205,16 +205,7 @@ func createClaimReclaimRuntime(t *testing.T, ctx context.Context, name string) s
 func createClaimReclaimAgentAndIssue(t *testing.T, ctx context.Context, runtimeID, name string) (string, string) {
 	t.Helper()
 
-	// Claim-time delivery re-checks agent invocation for the task principal.
-	// These fixtures create tasks without their own attribution, which private
-	// task authorization only admits for workspace-shared agents.
-	agentID := dbfx.Agent(t, name, runtimeID, testutil.Cols{
-		"visibility":      "workspace",
-		"permission_mode": "public_to",
-	})
-	dbfx.InsertNoID(t, "agent_invocation_target", testutil.Cols{
-		"agent_id": agentID, "target_type": "workspace", "target_id": testWorkspaceID,
-	}, "agent_id = $1", agentID)
+	agentID := dbfx.Agent(t, name, runtimeID)
 
 	var issueID string
 	dbfx.QueryRow(t, `
@@ -4639,8 +4630,10 @@ func TestClaimTaskByRuntime_CommentWithoutOriginatorOmitsOnBehalfOf(t *testing.T
 	agentID, issueID := createClaimReclaimAgentAndIssue(t, ctx, runtimeID, "Unattributed comment agent")
 	// The shared comment-trigger fixture attributes the run (private task
 	// authorization requires a principal). This test needs a run with no
-	// principal at all: comment-triggered work with no originator, allowed here
-	// because the fixture agent is workspace-shared.
+	// principal at all: comment-triggered work with no originator, which private
+	// task authorization only admits for a workspace-shared agent.
+	dbfx.Exec(t, `UPDATE agent SET permission_mode = 'public_to' WHERE id = $1`, agentID)
+	dbfx.Exec(t, `INSERT INTO agent_invocation_target (agent_id, target_type, target_id) VALUES ($1, 'workspace', $2)`, agentID, testWorkspaceID)
 	commentID := dbfx.Comment(t, issueID, "trigger comment", testutil.Cols{})
 	taskID := dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id":         runtimeID,

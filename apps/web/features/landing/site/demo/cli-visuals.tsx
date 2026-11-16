@@ -33,7 +33,7 @@ export function TerminalWindow({ title, className, children }: { title: string; 
         ))}
         <span className="mx-auto pr-10 text-caption text-muted-foreground">{title}</span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden px-4 py-3.5 font-mono text-[12px] leading-[1.6] text-muted-foreground *:shrink-0 *:whitespace-pre">
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden px-4 py-3.5 font-mono text-caption leading-[1.6] text-muted-foreground *:shrink-0 *:whitespace-pre">
         {children}
       </div>
     </div>

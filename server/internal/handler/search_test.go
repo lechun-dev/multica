@@ -642,17 +642,23 @@ func TestBuildSearchQuery_ProjectFilter(t *testing.T) {
 				t.Fatalf("missing comment_matches CTE:\n%s", filteredQuery)
 			}
 			issueMatchesSection := filteredQuery[:commentCTEStart]
-			// The private archive rule is part of the candidate scope: an
-			// archived issue never matches a search or ranks in pagination.
-			wantIssueWhere := fmt.Sprintf("WHERE i.workspace_id = $4 AND i.archived_at IS NULL AND i.project_id = $%d", tc.wantProjectIdx)
-			if !strings.Contains(issueMatchesSection, wantIssueWhere) {
-				t.Fatalf("issue_matches CTE missing %q:\n%s", wantIssueWhere, issueMatchesSection)
+			// The private archive rule is part of the candidate scope together
+			// with the project filter; the terminal-status predicate in between
+			// depends on the case, so assert the two fixed fragments.
+			for _, wantFragment := range []string{"WHERE i.workspace_id = $4 AND i.archived_at IS NULL", fmt.Sprintf("i.project_id = $%d", tc.wantProjectIdx)} {
+				if !strings.Contains(issueMatchesSection, wantFragment) {
+					t.Fatalf("issue_matches CTE missing %q:\n%s", wantFragment, issueMatchesSection)
+				}
 			}
 
-			wantCommentWhere := fmt.Sprintf("i.workspace_id = $4 AND i.archived_at IS NULL AND i.project_id = $%d", tc.wantProjectIdx)
+			// Same predicate order as the issue CTE: workspace, archive rule,
+			// terminal statuses (when closed issues are excluded), project.
+			commentFragments := []string{"i.workspace_id = $4", "i.archived_at IS NULL"}
 			if !tc.includeClosed && len(tc.terminalKeys) > 0 {
-				wantCommentWhere += fmt.Sprintf(" AND NOT (i.status = ANY($%d::text[]))", tc.wantProjectIdx-1)
+				commentFragments = append(commentFragments, fmt.Sprintf("NOT (i.status = ANY($%d::text[]))", tc.wantProjectIdx-1))
 			}
+			commentFragments = append(commentFragments, fmt.Sprintf("i.project_id = $%d", tc.wantProjectIdx))
+			wantCommentWhere := strings.Join(commentFragments, " AND ")
 			wantCommentExists := "AND EXISTS (SELECT 1 FROM issue i WHERE i.id = c.issue_id AND " + wantCommentWhere + ")"
 			if !strings.Contains(filteredQuery[commentCTEStart:], wantCommentExists) {
 				t.Fatalf("comment_matches CTE missing %q:\n%s", wantCommentExists, filteredQuery[commentCTEStart:])

@@ -27,7 +27,15 @@ func TestChatThreadSourceResponse(t *testing.T) {
 func newChatSourceSession(t *testing.T) (agentID, sessionID, runtimeID string) {
 	t.Helper()
 	runtimeID = dbfx.Runtime(t, "Chat source runtime")
-	agentID = dbfx.Agent(t, "Chat source agent", runtimeID)
+	// The claim fixtures queue unattributed chat runs; private task
+	// authorization admits those only for a workspace-shared agent.
+	agentID = dbfx.Agent(t, "Chat source agent", runtimeID, testutil.Cols{
+		"visibility":      "workspace",
+		"permission_mode": "public_to",
+	})
+	dbfx.InsertNoID(t, "agent_invocation_target", testutil.Cols{
+		"agent_id": agentID, "target_type": "workspace", "target_id": testWorkspaceID,
+	}, "agent_id = $1", agentID)
 	sessionID = dbfx.ChatSession(t, agentID, testutil.Cols{"explicitly_created_at": testutil.Raw("now()")})
 	return agentID, sessionID, runtimeID
 }

@@ -224,6 +224,8 @@ func TestClaimRerun_DoesNotReviveRetiredSession(t *testing.T) {
 		"issue_id":            issueID,
 		"rerun_of_task_id":    sourceID,
 		"force_fresh_session": true,
+		"originator_user_id":  testUserID,
+		"accountable_user_id": testUserID,
 	})
 	var response struct {
 		Task *AgentTaskResponse `json:"task"`
@@ -267,6 +269,8 @@ func TestClaimRerun_ResumesHealthySourceSession(t *testing.T) {
 		"issue_id":            issueID,
 		"rerun_of_task_id":    sourceID,
 		"force_fresh_session": true,
+		"originator_user_id":  testUserID,
+		"accountable_user_id": testUserID,
 	})
 	var response struct {
 		Task *AgentTaskResponse `json:"task"`

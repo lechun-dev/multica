@@ -57,6 +57,16 @@ const marketingPaths = ["apps/web/app/(landing)", "apps/web/features/landing"];
 const isMarketing = (rel: string) => marketingPaths.some((p) => rel.startsWith(p));
 
 /**
+ * The landing "site/demo" device frames draw miniature product UI (10–26px
+ * text inside a phone or desktop chrome). Those sizes are part of the
+ * illustration, like a screenshot: snapping them to the product ramp would
+ * distort the mock, and they still may not appear in real UI.
+ */
+const demoIllustrationPaths = ["apps/web/features/landing/site/demo"];
+const isDemoIllustration = (rel: string) =>
+  demoIllustrationPaths.some((p) => rel.startsWith(p));
+
+/**
  * Tailwind's default steps that the role scale replaces one-for-one. `text-4xl`
  * and larger are not listed: their only call sites are decorative emoji and the
  * serif onboarding hero, which are not UI text and do not sit on this ramp.
@@ -66,21 +76,21 @@ const replacedDefaults = ["xs", "sm", "base", "lg", "xl", "2xl", "3xl"];
 const bannedPatterns = [
   {
     label: "arbitrary pixel size",
-    regex: /\btext-\[\d+(?:\.\d+)?px\]/g,
+    regex: /(?<![-\w])text-\[\d+(?:\.\d+)?px\]/g,
     hint: "use a scale step (text-micro … text-display)",
-    appliesTo: () => true,
+    appliesTo: (rel: string) => !isDemoIllustration(rel),
   },
   {
     label: "arbitrary relative size",
-    regex: /\btext-\[\d*\.?\d+(?:rem|em)\]/g,
+    regex: /(?<![-\w])text-\[\d*\.?\d+(?:rem|em)\]/g,
     hint: "use a scale step (text-micro … text-display)",
-    appliesTo: (rel: string) => !isMarketing(rel),
+    appliesTo: (rel: string) => !isMarketing(rel) && !isDemoIllustration(rel),
   },
   {
     label: "Tailwind default size",
-    regex: new RegExp(String.raw`\btext-(?:${replacedDefaults.join("|")})\b`, "g"),
+    regex: new RegExp(String.raw`(?<![-\w])text-(?:${replacedDefaults.join("|")})\b`, "g"),
     hint: "use the role-named equivalent: sm -> body, base -> title-sm, 2xl -> display-sm",
-    appliesTo: () => true,
+    appliesTo: (rel: string) => !isDemoIllustration(rel),
   },
   /**
    * Hand-written CSS is the blind spot a class-only guard leaves open, and it
@@ -150,8 +160,12 @@ describe("type scale", () => {
   const tokens = readFileSync(resolve(repoRoot, "packages/ui/styles/tokens.css"), "utf8");
 
   it.each(SCALE)("defines --text-%s with a paired line-height", (name, size, lineHeight) => {
-    expect(tokens).toContain(`--text-${name}: ${size}px;`);
-    expect(tokens).toContain(`--text-${name}--line-height: ${lineHeight}px;`);
+    // The private fork scales the whole ramp with --font-scale/--content-size,
+    // so a token may be wrapped in calc(); the px step is what must match.
+    const value = (token: string) =>
+      tokens.match(new RegExp(`--${token}:\\s*([^;]+);`))?.[1] ?? "";
+    expect(value(`text-${name}`)).toContain(`${size}px`);
+    expect(value(`text-${name}--line-height`)).toContain(`${lineHeight}px`);
   });
 
   it("steps ascend in size and never tighten line-height going up", () => {
