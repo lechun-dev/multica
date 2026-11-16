@@ -1,19 +1,7 @@
-import { Instrument_Serif } from "next/font/google";
 import { LocaleProvider } from "@/features/landing/i18n";
+import { LocaleSuggestion } from "@/features/landing/site/locale-suggestion";
 import { getRequestLocale } from "@/lib/request-locale";
 import { PRODUCT_NAME } from "@/config/product-brand";
-
-// Instrument Serif is the landing display face and is Latin-only. The full
-// `--font-serif` stack (Instrument Serif + the per-locale CJK serif tail) is
-// composed in static CSS in app/custom.css, not here — same reasoning as
-// `--font-sans` in app/globals.css: the CJK tail must be overridable per
-// `<html lang>`, and a hashed next/font family can only be referenced from CSS
-// through its variable.
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-instrument-serif",
-});
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -30,7 +18,7 @@ const jsonLd = {
       applicationCategory: "ProjectManagement",
       operatingSystem: "Web",
       description:
-        "Open-source project management platform that turns coding agents into real teammates.",
+        "Source-available project management platform that turns coding agents into real teammates.",
       offers: {
         "@type": "Offer",
         price: "0",
@@ -53,8 +41,11 @@ export default async function LandingLayout({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <div className={`${instrumentSerif.variable} landing-light h-full overflow-x-hidden overflow-y-auto bg-white`}>
-        <LocaleProvider initialLocale={initialLocale}>{children}</LocaleProvider>
+      <div className="landing-light h-full overflow-x-hidden overflow-y-auto bg-white">
+        <LocaleProvider initialLocale={initialLocale}>
+          <LocaleSuggestion />
+          {children}
+        </LocaleProvider>
       </div>
     </>
   );

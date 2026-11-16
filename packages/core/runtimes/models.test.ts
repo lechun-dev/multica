@@ -14,9 +14,16 @@ const getListModelsResult = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
-    initiateListModels: (runtimeId: string, options?: { force?: boolean }) => initiateListModels(runtimeId, options),
-    getListModelsResult: (runtimeId: string, requestId: string, options?: { force?: boolean }) =>
-      getListModelsResult(runtimeId, requestId, options),
+    initiateListModels: (
+      runtimeId: string,
+      options?: { force?: boolean },
+      workspaceSlug?: string,
+    ) => initiateListModels(runtimeId, options, workspaceSlug),
+    getListModelsResult: (
+      runtimeId: string,
+      requestId: string,
+      options?: { force?: boolean; workspaceSlug?: string },
+    ) => getListModelsResult(runtimeId, requestId, options),
   },
 }));
 
@@ -325,5 +332,41 @@ describe("runtimeModelsOptions", () => {
     // data, not after a gap.
     expect(emissions[0]?.ids).toEqual(catalog.map((m) => m.id));
     expect(initiateListModels).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe("onboarding workspace context", () => {
+  it("passes the target through initial query, polling, and forced refresh", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    try {
+      initiateListModels.mockResolvedValue(request({ status: "pending" }));
+      getListModelsResult.mockResolvedValue(request({ status: "completed", models: catalog }));
+      const initial = client.fetchQuery(
+        runtimeModelsOptions("rt-1", { workspaceSlug: "new-workspace" }),
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      await initial;
+      expect(initiateListModels).toHaveBeenLastCalledWith("rt-1", undefined, "new-workspace");
+      expect(getListModelsResult).toHaveBeenLastCalledWith("rt-1", "req-1", {
+        workspaceSlug: "new-workspace",
+      });
+      const refresh = client.fetchQuery({
+        ...runtimeModelsOptions("rt-1", { force: true, workspaceSlug: "new-workspace" }),
+        staleTime: 0,
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      await refresh;
+      expect(initiateListModels).toHaveBeenLastCalledWith("rt-1", { force: true }, "new-workspace");
+      expect(getListModelsResult).toHaveBeenLastCalledWith("rt-1", "req-1", {
+        force: true,
+        workspaceSlug: "new-workspace",
+      });
+      expect(client.getQueryData(runtimeModelsKeys.forRuntime("rt-1"))).toMatchObject({ models: catalog });
+    } finally {
+      client.clear();
+      vi.useRealTimers();
+    }
   });
 });

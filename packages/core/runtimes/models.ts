@@ -67,9 +67,13 @@ export const MODELS_GC_TIME_MS = 30 * 60_000;
 // window past what the server itself promises.
 export async function resolveRuntimeModels(
   runtimeId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; workspaceSlug?: string } = {},
 ): Promise<RuntimeModelsResult> {
-  const initial = await api.initiateListModels(runtimeId, options);
+  const initial = await api.initiateListModels(
+    runtimeId,
+    options.force === true ? { force: true } : undefined,
+    options.workspaceSlug,
+  );
   const start = Date.now();
   let current = initial;
   while (current.status === "pending" || current.status === "running") {
@@ -119,7 +123,10 @@ export function staleTimeFor(data: RuntimeModelsResult | undefined): number {
   return data.cached ? 0 : LIVE_MODELS_STALE_TIME_MS;
 }
 
-export function runtimeModelsOptions(runtimeId: string | null | undefined, options: { force?: boolean } = {}) {
+export function runtimeModelsOptions(
+  runtimeId: string | null | undefined,
+  options: { force?: boolean; workspaceSlug?: string } = {},
+) {
   const key = runtimeId ? runtimeModelsKeys.forRuntime(runtimeId) : runtimeModelsKeys.all();
   return queryOptions({
     queryKey: options.force === true ? [...key, "discovery"] : key,
@@ -130,3 +137,4 @@ export function runtimeModelsOptions(runtimeId: string | null | undefined, optio
     retry: false,
   });
 }
+

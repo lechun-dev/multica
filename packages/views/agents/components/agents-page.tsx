@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   AlertCircle,
   Bot,
   Lock,
-  Plus,
-} from "lucide-react";
+} from "@multica/ui/icons";
 import { useQuery } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import type {
   Agent,
   AgentRuntime,
@@ -20,6 +18,7 @@ import {
   agentRunCounts30dOptions,
   effectiveAccessScope,
   isAgentRuntimeBound,
+  isAccessChangeReady,
   useWorkspaceActivityMap,
   useWorkspacePresenceMap,
   VISIBILITY_TOOLTIP,
@@ -28,7 +27,6 @@ import {
 import {
   type AgentListFilters,
   useAgentsViewStore,
-  AGENT_DEFAULT_HIDDEN_COLUMNS,
   AGENT_SCOPES,
   type AgentColumnKey,
   type AgentsScope,
@@ -45,102 +43,43 @@ import {
 } from "@multica/core/workspace/queries";
 import { runtimeDisplayLabel, runtimeListOptions } from "@multica/core/runtimes";
 import { Button } from "@multica/ui/components/ui/button";
-import { Checkbox } from "@multica/ui/components/ui/checkbox";
-import {
-  LIST_GRID_BOTTOM_CLEARANCE,
-  ListGrid,
-  ListGridBody,
-  ListGridCell,
-  ListGridHeader,
-  ListGridHeaderCell,
-  ListGridRow,
-  type ListGridSortDirection,
-} from "@multica/ui/components/ui/list-grid";
-import { Skeleton } from "@multica/ui/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@multica/ui/components/ui/tooltip";
-import { useNavigation, useRowLink } from "../../navigation";
+import { TruncatedTooltip } from "@multica/ui/components/common/truncated-tooltip";
+import { useNavigation } from "../../navigation";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { agentListModel, deriveOwnerAgentDisplay } from "./owner-agent-display";
 import { ProviderLogo } from "../../runtimes/components/provider-logo";
 import {
+  CollectionCreateButton,
+  CollectionNoMatches,
   CollectionPageHeader,
-  CollectionPageHeaderAction,
   CollectionPageState,
+  CollectionResetButton,
+  CollectionScopeItems,
+  CollectionSearch,
 } from "../../layout/collection-page";
+import {
+  CollectionDisplayMenu,
+  CollectionEmptyValue,
+  CollectionList,
+  CollectionNameCell,
+  CollectionTag,
+  type CollectionColumn,
+  type CollectionSort,
+} from "../../layout/collection-list";
 import { availabilityConfig } from "../presence";
 import { AgentRowActions } from "./agent-row-actions";
+import { AgentSetupChecklist } from "./agent-setup-checklist";
 import {
-  AgentListToolbar,
+  AgentListFilterMenu,
   countActiveFilterDimensions,
 } from "./agent-list-toolbar";
 import { useLocale, useT } from "../../i18n";
 import { matchesPinyin } from "../../editor/extensions/pinyin-match";
-
-// Column template — single source of truth for header, rows, and skeletons.
-// Same conventions as the skills/autopilots lists (see list-grid.tsx):
-// deterministic var-width tracks, two-zone responsiveness (≥@2xl WYSIWYG
-// with min-width + horizontal-scroll escape valve; <@2xl static core set of
-// name + status, toggles don't apply).
-//
-// Agents are identity-type entities (few, avatar + persona), so rows are
-// the TWO-LINE form: avatar left, name + description right, 64px tall —
-// the documented exception to the single-line management-list rule.
-const GRID_COLS =
-  "grid-cols-[0.75rem_minmax(120px,1fr)_var(--agc-status-mobile)_1.75rem_0.75rem] " +
-  "@2xl:grid-cols-[0.75rem_1rem_minmax(200px,1fr)_var(--agc-status-desktop)_var(--agc-owner)_var(--agc-access)_var(--agc-runtime)_var(--agc-lastactive)_var(--agc-runs)_var(--agc-model)_var(--agc-created)_1.75rem_0.75rem]";
-
-// Two-line rows; the virtualizer's fixed-size contract.
-const ROW_HEIGHT = 64;
-
-// Single source for hideable column widths: track vars and the grid's
-// min-width derive from the same numbers.
-const COLUMN_WIDTHS: Record<AgentColumnKey, number> = {
-  // Sized for the worst case "Online · 2 tasks" (~140px incl. padding);
-  // idle rows show only the dot + label and leave some in-track slack.
-  status: 144,
-  owner: 144,
-  // Fits the longest label "Specific people" (~120px incl. padding).
-  access: 132,
-  runtime: 144,
-  lastActive: 120,
-  runs: 88,
-  model: 120,
-  created: 104,
-};
-
-// Fixed tracks (edges 12+12, checkbox 16, name min 200, kebab 28) plus the
-// 11 gap-x-3 gaps between the wide template's 12 tracks (zero-width tracks
-// still carry gaps).
-const FIXED_TRACKS_WIDTH = 268 + 11 * 12;
-
-function columnTrackVars(
-  isVisible: (key: AgentColumnKey) => boolean,
-): React.CSSProperties {
-  const width = (key: AgentColumnKey) =>
-    isVisible(key) ? `${COLUMN_WIDTHS[key]}px` : "0px";
-  const minWidth =
-    FIXED_TRACKS_WIDTH +
-    (Object.keys(COLUMN_WIDTHS) as AgentColumnKey[]).reduce(
-      (sum, key) => sum + (isVisible(key) ? COLUMN_WIDTHS[key] : 0),
-      0,
-    );
-  return {
-    "--agc-status-mobile": isVisible("status") ? "96px" : "0px",
-    "--agc-status-desktop": width("status"),
-    "--agc-owner": width("owner"),
-    "--agc-access": width("access"),
-    "--agc-runtime": width("runtime"),
-    "--agc-lastactive": width("lastActive"),
-    "--agc-runs": width("runs"),
-    "--agc-model": width("model"),
-    "--agc-created": width("created"),
-    "--agc-minw": `${minWidth}px`,
-  } as React.CSSProperties;
-}
 
 export interface AgentListRow {
   agent: Agent | OwnerAgentCatalogEntry;
@@ -155,6 +94,7 @@ export interface AgentListRow {
   canManage: boolean;
 }
 
+/** A row backed by a real agent the viewer may act on; catalog rows are read-only. */
 export type ActionableAgentListRow = AgentListRow & { agent: Agent };
 
 function isActionableRow(row: AgentListRow): row is ActionableAgentListRow {
@@ -179,10 +119,17 @@ function lastActiveDaysAgo(activity: AgentActivity | null): number | null {
   return null;
 }
 
-function matchesAgentSearch(row: AgentListRow, query: string): boolean {
+/**
+ * List search: the query, trimmed and case-folded, matches the name or the
+ * description, directly or by pinyin. An empty query matches every row.
+ */
+export function matchesAgentSearch(row: AgentListRow, search: string): boolean {
+  const query = search.trim().toLowerCase();
   if (!query) return true;
   const { agent } = row;
-  const description = "access_scope" in agent ? agent.display?.description : agent.description;
+  // Read-only catalog entries carry their profile under `display`.
+  const description =
+    "access_scope" in agent ? agent.display?.description : agent.description;
   return (
     agent.name.toLowerCase().includes(query) ||
     matchesPinyin(agent.name, query) ||
@@ -201,11 +148,10 @@ function matchesAgentSearch(row: AgentListRow, query: string): boolean {
 export function rowMatchesFilters(
   row: AgentListRow,
   filters: AgentListFilters,
-  query: string,
 ): boolean {
   const { agent } = row;
-  const runtimeId = "access_scope" in agent ? agent.display?.runtime_id : agent.runtime_id;
-  if (!matchesAgentSearch(row, query.trim().toLowerCase())) return false;
+  const runtimeId =
+    "access_scope" in agent ? agent.display?.runtime_id : agent.runtime_id;
   if (
     filters.availability.length > 0 &&
     (!row.presence || !filters.availability.includes(row.presence.availability))
@@ -245,8 +191,8 @@ export function rowMatchesFilters(
  * consumes it; the picker also gates its internal Save button on the same
  * predicate (its own Save button is hidden via `hideFooter` in the bulk flow).
  */
-import { isAccessChangeReady } from "@multica/core/agents";
 import { AgentBatchToolbar } from "./agent-batch-toolbar";
+import { AgentsIntro } from "./agents-intro";
 export { isAccessChangeReady };
 
 export interface AgentsPageProps {
@@ -258,178 +204,82 @@ export interface AgentsPageProps {
   hasLocalMachine?: boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Page header
-// ---------------------------------------------------------------------------
-
-function PageHeaderBar({
-  totalCount,
-  onCreate,
-}: {
-  totalCount: number;
-  onCreate: () => void;
-}) {
-  const { t } = useT("agents");
-  return (
-    <CollectionPageHeader
-      icon={Bot}
-      title={t(($) => $.page.title)}
-      count={totalCount}
-      description={t(($) => $.page.tagline)}
-      learnMore={{
-        href: "https://multica.ai/docs/agents",
-        label: t(($) => $.page.learn_more),
-      }}
-      actions={
-        <CollectionPageHeaderAction
-          icon={Plus}
-          label={t(($) => $.page.new_agent)}
-          onClick={onCreate}
-        />
-      }
-    />
-  );
-}
 
 function ListError({
-  onCreate,
   listError,
   onRetry,
 }: {
-  onCreate: () => void;
   listError: unknown;
   onRetry: () => void;
 }) {
   const { t } = useT("agents");
   return (
-    <div className="flex flex-1 min-h-0 flex-col">
-      <PageHeaderBar totalCount={0} onCreate={onCreate} />
-      <CollectionPageState
-        role="alert"
-        tone="destructive"
-        icon={AlertCircle}
-        title={t(($) => $.page.list_load_failed)}
-        description={
-          listError instanceof Error
-            ? listError.message
-            : t(($) => $.page.list_load_failed_default)
-        }
-        actions={
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-            {t(($) => $.page.try_again)}
-          </Button>
-        }
-      />
-    </div>
-  );
-}
-
-function EmptyState({ onCreate }: { onCreate: () => void }) {
-  const { t } = useT("agents");
-  return (
     <CollectionPageState
-      icon={Bot}
-      title={t(($) => $.empty.title)}
-      description={t(($) => $.empty.description)}
+      role="alert"
+      tone="destructive"
+      icon={AlertCircle}
+      title={t(($) => $.page.list_load_failed)}
+      description={
+        listError instanceof Error
+          ? listError.message
+          : t(($) => $.page.list_load_failed_default)
+      }
       actions={
-        <Button type="button" onClick={onCreate} size="sm">
-          <Plus aria-hidden="true" className="size-3" />
-          {t(($) => $.page.new_agent)}
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          {t(($) => $.page.try_again)}
         </Button>
       }
     />
   );
 }
 
-// ---------------------------------------------------------------------------
 // Cells
-// ---------------------------------------------------------------------------
 
-function CheckboxCell({
-  checked,
-  onToggle,
-}: {
-  checked: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <ListGridCell className="hidden justify-center px-0 @2xl:flex">
-      <button
-        type="button"
-        aria-pressed={checked}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggle();
-        }}
-        className={`-m-1.5 flex items-center p-1.5 ${
-          checked ? "" : "opacity-0 transition-opacity group-hover/row:opacity-100"
-        }`}
-      >
-        <Checkbox
-          checked={checked}
-          tabIndex={-1}
-          className="pointer-events-none"
-        />
-      </button>
-    </ListGridCell>
-  );
-}
-
-// Two-line identity cell: avatar left, name + description right. The
-// documented exception to the single-line rule — agents are few and
-// identity-rich, so this is the "team roster" form (GitHub org members,
-// Slack member list).
 function NameCell({ row }: { row: AgentListRow }) {
   const { t } = useT("agents");
   const { agent, isOwnedByMe } = row;
   const isArchived = !!agent.archived_at;
   const isCatalogEntry = "access_scope" in agent;
-  const isPrivate = isCatalogEntry ? agent.access_scope === "owner-only" : agent.visibility === "private";
-  const description = isCatalogEntry ? agent.display?.description : agent.description;
+  const isPrivate = isCatalogEntry
+    ? agent.access_scope === "owner-only"
+    : agent.visibility === "private";
+  const description = isCatalogEntry
+    ? agent.display?.description
+    : agent.description;
   return (
-    <ListGridCell className="gap-3">
-      <ActorAvatar
-        actorType="agent"
-        actorId={agent.id}
-        name={isCatalogEntry ? agent.name : undefined}
-        avatarUrl={isCatalogEntry ? agent.display?.avatar_url ?? null : undefined}
-        size="lg"
-        className={`shrink-0 ${isArchived ? "opacity-50 grayscale" : ""}`}
-        showStatusDot
-        statusAvailability={isCatalogEntry ? row.presence?.availability ?? null : undefined}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={`min-w-0 truncate text-body font-medium ${
-              isArchived ? "text-muted-foreground" : ""
-            }`}
-          >
-            {agent.name}
-          </span>
+    <CollectionNameCell
+      icon={
+        <ActorAvatar
+          actorType="agent"
+          actorId={agent.id}
+          name={isCatalogEntry ? agent.name : undefined}
+          avatarUrl={isCatalogEntry ? agent.display?.avatar_url ?? null : undefined}
+          size="sm"
+          className={`shrink-0 ${isArchived ? "opacity-50 grayscale" : ""}`}
+          showStatusDot
+          statusAvailability={
+            isCatalogEntry ? row.presence?.availability ?? null : undefined
+          }
+        />
+      }
+      title={agent.name}
+      muted={isArchived}
+      badges={
+        <>
           {isPrivate && !isArchived && (
             <Tooltip>
               <TooltipTrigger
-                render={
-                  <Lock className="h-3 w-3 shrink-0 text-faint-foreground" />
-                }
+                render={<Lock className="h-3 w-3 shrink-0 text-faint-foreground" />}
               />
               <TooltipContent>{VISIBILITY_TOOLTIP.private}</TooltipContent>
             </Tooltip>
           )}
-          {isOwnedByMe && (
-            <span className="shrink-0 rounded-xs bg-muted px-1 text-micro font-medium text-muted-foreground">
-              {t(($) => $.row.you)}
-            </span>
-          )}
-        </div>
-        {description ? (
-          <div className="mt-0.5 truncate text-caption text-muted-foreground">
-            {description}
-          </div>
-        ) : null}
-      </div>
-    </ListGridCell>
+          {isOwnedByMe && <CollectionTag>{t(($) => $.row.you)}</CollectionTag>}
+        </>
+      }
+      description={description || undefined}
+    />
   );
 }
 
@@ -438,38 +288,24 @@ function NameCell({ row }: { row: AgentListRow }) {
 function StatusCell({ row }: { row: AgentListRow }) {
   const { t } = useT("agents");
   const { agent, presence } = row;
-  if (agent.archived_at) {
-    return (
-      <ListGridCell>
-        <span className="text-caption text-muted-foreground">
-          {t(($) => $.row.archived)}
-        </span>
-      </ListGridCell>
-    );
-  }
+  if (agent.archived_at) return <span>{t(($) => $.row.archived)}</span>;
   if (agentListRuntimeBound(agent) === false) {
     return (
-      <ListGridCell className="gap-1.5">
+      <>
         <AlertCircle className="size-3.5 shrink-0 text-amber-500" />
-        <span className="truncate text-caption text-amber-600 dark:text-amber-400">
+        <span className="truncate text-amber-600 dark:text-amber-400">
           {t(($) => $.row.needs_runtime)}
         </span>
-      </ListGridCell>
+      </>
     );
   }
-  if (!presence) {
-    return (
-      <ListGridCell>
-        <span className="text-caption text-faint-foreground">—</span>
-      </ListGridCell>
-    );
-  }
+  if (!presence) return <CollectionEmptyValue />;
   const visual = availabilityConfig[presence.availability];
   const active = presence.runningCount + presence.queuedCount;
   return (
-    <ListGridCell className="gap-1.5">
+    <>
       <span className={`size-1.5 shrink-0 rounded-full ${visual.dotClass}`} />
-      <span className={`truncate text-caption ${visual.textClass}`}>
+      <span className={`truncate ${visual.textClass}`}>
         {t(($) => $.availability[presence.availability])}
         {active > 0 && (
           <span className="text-muted-foreground">
@@ -478,7 +314,7 @@ function StatusCell({ row }: { row: AgentListRow }) {
           </span>
         )}
       </span>
-    </ListGridCell>
+    </>
   );
 }
 
@@ -487,26 +323,20 @@ function StatusCell({ row }: { row: AgentListRow }) {
 // the column is "Owner", not "Created by".
 function OwnerCell({ row }: { row: AgentListRow }) {
   const { agent, owner } = row;
-  if (!agent.owner_id) {
-    return (
-      <ListGridCell className="hidden @2xl:flex">
-        <span className="text-caption text-faint-foreground">—</span>
-      </ListGridCell>
-    );
-  }
+  if (!agent.owner_id) return <CollectionEmptyValue />;
   return (
-    <ListGridCell className="hidden gap-1.5 @2xl:flex">
+    <>
       <ActorAvatar actorType="member" actorId={agent.owner_id} size="sm" />
-      <span className="min-w-0 truncate text-caption text-muted-foreground">
+      <span className="min-w-0 truncate">
         {owner?.name ?? agent.owner_id.slice(0, 8)}
       </span>
-    </ListGridCell>
+    </>
   );
 }
 
 // Effective access scope derived from permission_mode + invocation_targets
 // (not the lossy derived `visibility`). Text label, not icon-only, so screen
-// readers announce the scope.
+// readers announce the scope. Read-only catalog rows report their own scope.
 function agentListAccessScope(agent: AgentListRow["agent"]) {
   return "access_scope" in agent
     ? agent.access_scope
@@ -523,266 +353,55 @@ export function AccessCell({ row }: { row: AgentListRow }) {
         ? $.access.scope_labels.specific_people
         : $.access.scope_labels.owner_only,
   );
-  return (
-    <ListGridCell className="hidden @2xl:flex">
-      <span className="min-w-0 truncate text-caption text-muted-foreground">
-        {label}
-      </span>
-    </ListGridCell>
-  );
+  return <span className="min-w-0 truncate">{label}</span>;
 }
 
 function RuntimeCell({ row }: { row: AgentListRow }) {
   const { t } = useT("agents");
   if (agentListRuntimeBound(row.agent) === false) {
     return (
-      <ListGridCell className="hidden @2xl:flex">
-        <span className="truncate text-caption text-amber-600 dark:text-amber-400">
-          {t(($) => $.row.needs_runtime)}
-        </span>
-      </ListGridCell>
+      <span className="truncate text-amber-600 dark:text-amber-400">
+        {t(($) => $.row.needs_runtime)}
+      </span>
     );
   }
   const runtime = row.runtime;
+  if (!runtime) return <CollectionEmptyValue />;
+  // Provider mark before the label: scanning this column for "which of these
+  // run on Codex" is a shape match, not a read.
   return (
-    <ListGridCell className="hidden @2xl:flex">
-      {runtime ? (
-        // Provider mark before the label: scanning this column for "which of
-        // these run on Codex" is a shape match, not a read.
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <ProviderLogo
-            provider={runtime.provider}
-            className="h-3.5 w-3.5 shrink-0"
-          />
-          <span className="min-w-0 truncate text-caption text-muted-foreground">
-            {runtimeDisplayLabel(runtime)}
-          </span>
-        </span>
-      ) : (
-        <span className="text-caption text-faint-foreground">—</span>
-      )}
-    </ListGridCell>
+    <>
+      <ProviderLogo provider={runtime.provider} className="h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{runtimeDisplayLabel(runtime)}</span>
+    </>
   );
 }
 
 function LastActiveCell({ row }: { row: AgentListRow }) {
   const { t } = useT("agents");
   const days = row.lastActiveDays;
+  if (days === null) {
+    // A read-only catalog entry without activity has no history to report,
+    // unlike a local agent that simply has not run in the window.
+    const noHistory =
+      !!row.agent.archived_at ||
+      ("access_scope" in row.agent && !row.activity);
+    return (
+      <span className="truncate">
+        {noHistory ? "—" : t(($) => $.last_active.none)}
+      </span>
+    );
+  }
   return (
-    <ListGridCell className="hidden @2xl:flex">
-      {days === null ? (
-        <span className="truncate text-caption text-muted-foreground">
-          {row.agent.archived_at || ("access_scope" in row.agent && !row.activity) ? "—" : t(($) => $.last_active.none)}
-        </span>
-      ) : (
-        <span className="whitespace-nowrap text-caption tabular-nums text-muted-foreground">
-          {days === 0
-            ? t(($) => $.last_active.today)
-            : t(($) => $.last_active.days_ago, { count: days })}
-        </span>
-      )}
-    </ListGridCell>
+    <span className="tabular-nums">
+      {days === 0
+        ? t(($) => $.last_active.today)
+        : t(($) => $.last_active.days_ago, { count: days })}
+    </span>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Header row + skeleton
-// ---------------------------------------------------------------------------
-
-function AgentListHeader({
-  sortField,
-  sortDirection,
-  onSort,
-  allSelected,
-  someSelected,
-  onToggleAll,
-  isColVisible,
-}: {
-  sortField: AgentSortField;
-  sortDirection: ListGridSortDirection;
-  onSort: (field: AgentSortField) => void;
-  allSelected: boolean;
-  someSelected: boolean;
-  onToggleAll?: () => void;
-  isColVisible: (key: AgentColumnKey) => boolean;
-}) {
-  const { t } = useT("agents");
-  const sorted = (field: AgentSortField) =>
-    sortField === field ? sortDirection : false;
-  const anySelected = allSelected || someSelected;
-  return (
-    <ListGridHeader>
-      <div className="hidden items-center justify-center @2xl:flex">
-        {onToggleAll && <button
-          type="button"
-          aria-pressed={allSelected}
-          onClick={onToggleAll}
-          className={`-m-1.5 flex items-center p-1.5 ${
-            anySelected
-              ? ""
-              : "opacity-0 transition-opacity group-hover/header:opacity-100"
-          }`}
-        >
-          <Checkbox
-            checked={allSelected}
-            indeterminate={someSelected && !allSelected}
-            tabIndex={-1}
-            className="pointer-events-none"
-          />
-        </button>}
-      </div>
-      <ListGridHeaderCell sorted={sorted("name")} onSort={() => onSort("name")}>
-        {t(($) => $.columns.agent)}
-      </ListGridHeaderCell>
-      {isColVisible("status") ? (
-        <ListGridHeaderCell>{t(($) => $.columns.status)}</ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="px-0" />
-      )}
-      {isColVisible("owner") ? (
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          {t(($) => $.columns.owner)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      {isColVisible("access") ? (
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          {t(($) => $.columns.access)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      {isColVisible("runtime") ? (
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          {t(($) => $.columns.runtime)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      {isColVisible("lastActive") ? (
-        <ListGridHeaderCell
-          className="hidden @2xl:flex"
-          sorted={sorted("lastActive")}
-          onSort={() => onSort("lastActive")}
-        >
-          {t(($) => $.columns.last_active)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      {isColVisible("runs") ? (
-        <ListGridHeaderCell
-          className="hidden @2xl:flex"
-          align="right"
-          sorted={sorted("runs")}
-          onSort={() => onSort("runs")}
-        >
-          {t(($) => $.columns.runs)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      {isColVisible("model") ? (
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          {t(($) => $.columns.model)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      {isColVisible("created") ? (
-        <ListGridHeaderCell
-          className="hidden @2xl:flex"
-          sorted={sorted("created")}
-          onSort={() => onSort("created")}
-        >
-          {t(($) => $.columns.created)}
-        </ListGridHeaderCell>
-      ) : (
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-      )}
-      <span aria-hidden="true" />
-    </ListGridHeader>
-  );
-}
-
-function LoadingSkeleton() {
-  return (
-    <ListGrid
-      className={GRID_COLS}
-      style={columnTrackVars(
-        (key) => !AGENT_DEFAULT_HIDDEN_COLUMNS.includes(key),
-      )}
-    >
-      <ListGridHeader>
-        <span aria-hidden="true" className="hidden @2xl:inline" />
-        <ListGridHeaderCell>
-          <Skeleton className="h-3 w-12" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell>
-          <Skeleton className="h-3 w-12" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          <Skeleton className="h-3 w-14" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          <Skeleton className="h-3 w-14" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          <Skeleton className="h-3 w-14" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          <Skeleton className="h-3 w-14" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell className="hidden @2xl:flex">
-          <Skeleton className="h-3 w-10" />
-        </ListGridHeaderCell>
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-        <ListGridHeaderCell className="hidden px-0 @2xl:flex" />
-        <span aria-hidden="true" />
-      </ListGridHeader>
-      {Array.from({ length: 5 }).map((_, i) => (
-        <ListGridRow key={i} className="h-16 hover:bg-transparent">
-          <span aria-hidden="true" className="hidden @2xl:inline" />
-          <ListGridCell className="gap-3">
-            <Skeleton className="size-8 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className="h-3.5 w-32 max-w-full" />
-              <Skeleton className="h-3 w-48 max-w-full" />
-            </div>
-          </ListGridCell>
-          <ListGridCell>
-            <Skeleton className="h-3 w-16" />
-          </ListGridCell>
-          <ListGridCell className="hidden gap-1.5 @2xl:flex">
-            <Skeleton className="size-5 rounded-full" />
-            <Skeleton className="h-3 w-12" />
-          </ListGridCell>
-          <ListGridCell className="hidden @2xl:flex">
-            <Skeleton className="h-3 w-14" />
-          </ListGridCell>
-          <ListGridCell className="hidden @2xl:flex">
-            <Skeleton className="h-3 w-16" />
-          </ListGridCell>
-          <ListGridCell className="hidden @2xl:flex">
-            <Skeleton className="h-3 w-12" />
-          </ListGridCell>
-          <ListGridCell className="hidden justify-end @2xl:flex">
-            <Skeleton className="h-3 w-8" />
-          </ListGridCell>
-          <ListGridCell className="hidden px-0 @2xl:flex" />
-          <ListGridCell className="hidden px-0 @2xl:flex" />
-          <span aria-hidden="true" />
-        </ListGridRow>
-      ))}
-    </ListGrid>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Batch toolbar — archive (with confirm; archiving cancels active tasks) and
 // Page
-// ---------------------------------------------------------------------------
 
 export function AgentsPage(_props: AgentsPageProps = {}) {
   const { t } = useT("agents");
@@ -790,7 +409,6 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
   const wsId = useWorkspaceId();
   const paths = useWorkspacePaths();
   const navigation = useNavigation();
-  const rowLink = useRowLink();
   const currentUser = useAuthStore((s) => s.user);
 
   const {
@@ -799,14 +417,23 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
     error: listError,
     refetch: refetchList,
   } = useQuery(agentListOptions(wsId));
-  const { data: runtimes = [] } = useQuery(
+  const { data: runtimes = [], isSuccess: runtimesLoaded } = useQuery(
     runtimeListOptions(wsId),
   );
-  const { data: members = [], error: membersError } = useQuery(memberListOptions(wsId));
-  const workspaceRole = membersError ? null : members.find((member) => member.user_id === currentUser?.id)?.role ?? null;
+  const { data: members = [], error: membersError } = useQuery(
+    memberListOptions(wsId),
+  );
+  // The owner-only read-only catalog is requested for the exact workspace
+  // Owner; anyone else never asks for it and never sees other members' agents.
+  const workspaceRole = membersError
+    ? null
+    : members.find((member) => member.user_id === currentUser?.id)?.role ?? null;
   const isWorkspaceOwner = workspaceRole === "owner";
-  const catalogQuery = useQuery(ownerAgentCatalogOptions(wsId, isWorkspaceOwner ? currentUser?.id : undefined));
-  const catalog = isWorkspaceOwner && !catalogQuery.error ? catalogQuery.data : undefined;
+  const catalogQuery = useQuery(
+    ownerAgentCatalogOptions(wsId, isWorkspaceOwner ? currentUser?.id : undefined),
+  );
+  const catalog =
+    isWorkspaceOwner && !catalogQuery.error ? catalogQuery.data : undefined;
   const { data: runCountsRaw = [], isPending: runCountsPending } = useQuery(
     agentRunCounts30dOptions(wsId),
   );
@@ -818,8 +445,6 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const [search, setSearch] = useState("");
-
   const rawScope = useAgentsViewStore((s) => s.scope);
   const scope = AGENT_SCOPES.includes(rawScope) ? rawScope : "mine";
   const setScope = useAgentsViewStore((s) => s.setScope);
@@ -833,17 +458,9 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
   const toggleColumn = useAgentsViewStore((s) => s.toggleColumn);
   const toggleFilter = useAgentsViewStore((s) => s.toggleFilter);
   const clearFilters = useAgentsViewStore((s) => s.clearFilters);
-
-  const isColVisible = (key: AgentColumnKey) => !hiddenColumns.includes(key);
-
-  const toggleSelected = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  // Session-only, so the query survives opening an agent and coming back.
+  const search = useAgentsViewStore((s) => s.search);
+  const setSearch = useAgentsViewStore((s) => s.setSearch);
 
   const runtimesById = useMemo(() => {
     const m = new Map<string, AgentRuntime>();
@@ -863,10 +480,12 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
     return m;
   }, [members]);
 
+  // The read-only catalog adds entries the plain list cannot return. Drop the
+  // list's cached copy of the same id first: the catalog is the fresher view
+  // and a revoked entry must not survive in the merged list.
   const displayedAgents = useMemo(() => {
     if (!catalog?.length) return agents;
     const catalogIds = new Set(catalog.map((entry) => entry.id));
-    // The latest catalog can revoke a previously cached full response.
     return [...agents.filter((agent) => !catalogIds.has(agent.id)), ...catalog];
   }, [agents, catalog]);
 
@@ -888,8 +507,8 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
   }, [displayedAgents, currentUser]);
 
   // Rows within the current scope, unfiltered, fully assembled — the
-  // toolbar's option lists and the "n / total" denominator derive from
-  // this; cells never pull their own queries.
+  // filter menu's option lists derive from this; cells never pull their
+  // own queries.
   const scopeRows = useMemo<AgentListRow[]>(() => {
     const inScope = displayedAgents.filter((a) => {
       if (scope === "archived") return !!a.archived_at;
@@ -927,7 +546,10 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
         lastActiveDays: lastActiveDaysAgo(activity),
         owner: agent.owner_id ? membersById.get(agent.owner_id) ?? null : null,
         isOwnedByMe: isOwner,
-        canManage: canEditAgent(agent, { userId: currentUser?.id ?? null, role: workspaceRole }).allowed,
+        canManage: canEditAgent(agent, {
+          userId: currentUser?.id ?? null,
+          role: workspaceRole,
+        }).allowed,
       };
     });
   }, [
@@ -942,9 +564,12 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
     workspaceRole,
   ]);
 
-  // Visible rows: local search + filters, then sort.
+  // Visible rows: search and filters, then sort.
   const rows = useMemo<AgentListRow[]>(() => {
-    const filtered = scopeRows.filter((row) => rowMatchesFilters(row, filters, search));
+    const filtered = scopeRows.filter(
+      (row) =>
+        matchesAgentSearch(row, search) && rowMatchesFilters(row, filters),
+    );
 
     const dir = sortDirection === "asc" ? 1 : -1;
     filtered.sort((a, b) => {
@@ -952,6 +577,7 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
         return a.agent.name.localeCompare(b.agent.name) * dir;
       }
       if (sortField === "runs") {
+        // Rows without a run count (read-only catalog entries) sort last.
         if (a.runCount !== b.runCount) {
           if (a.runCount === null) return 1;
           if (b.runCount === null) return -1;
@@ -994,24 +620,8 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
     if (countActiveFilterDimensions(filters) > 0) {
       return t(($) => $.no_matches.no_filter_match);
     }
-    return t(($) => $.no_matches.title);
+    return null;
   }, [filters, scope, search, t]);
-
-  // Row virtualization — headless math, offsets as padding on the rows
-  // wrapper, fixed-height rows. The scroll element is the SINGLE outer
-  // scroller (both axes): splitting horizontal scrolling (wrapper) from
-  // vertical scrolling (an inner element) connected by an h-full
-  // percentage bridge caused a non-converging layout loop (flickering
-  // double scrollbars) and clipped the last row under the horizontal
-  // scrollbar. The sticky header pins inside this scroller; the vertical
-  // scrollbar spans the full pane height (Linear's structure).
-  const listScrollRef = useRef<HTMLDivElement | null>(null);
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => listScrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 10,
-  });
 
   // Straight to the manual form: a duplicate already has every field decided,
   // so the method chooser would be a step with nothing to choose.
@@ -1021,39 +631,117 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
     [paths],
   );
 
-  const selectableRows = rows.filter(isActionableRow);
-  const selectedRows = selectableRows.filter((row) => selectedIds.has(row.agent.id));
-  const allSelected = selectableRows.length > 0 && selectedRows.length === selectableRows.length;
-  const someSelected = selectedRows.length > 0 && !allSelected;
-  const handleToggleAll = () => {
-    setSelectedIds(
-      allSelected ? new Set() : new Set(selectableRows.map((r) => r.agent.id)),
-    );
+  const selectedRows = rows
+    .filter(isActionableRow)
+    .filter((row) => selectedIds.has(row.agent.id));
+
+  const columns = useMemo<CollectionColumn<AgentListRow>[]>(
+    () => [
+      {
+        key: "name",
+        header: t(($) => $.columns.agent),
+        sortKey: "name",
+        cell: (row) => <NameCell row={row} />,
+      },
+      {
+        key: "status",
+        // Sized for the worst case "Online · 2 tasks".
+        header: t(($) => $.columns.status),
+        width: 132,
+        core: true,
+        hideable: true,
+        cell: (row) => <StatusCell row={row} />,
+      },
+      {
+        key: "owner",
+        header: t(($) => $.columns.owner),
+        width: 132,
+        hideable: true,
+        cell: (row) => <OwnerCell row={row} />,
+      },
+      {
+        key: "access",
+        header: t(($) => $.columns.access),
+        width: 120,
+        hideable: true,
+        cell: (row) => <AccessCell row={row} />,
+      },
+      {
+        key: "runtime",
+        header: t(($) => $.columns.runtime),
+        width: 152,
+        hideable: true,
+        cell: (row) => <RuntimeCell row={row} />,
+      },
+      {
+        key: "model",
+        header: t(($) => $.columns.model),
+        width: 140,
+        hideable: true,
+        cell: (row) => {
+          const model = agentListModel(row.agent);
+          return (
+            <TruncatedTooltip content={model || undefined}>
+              <span className="min-w-0 truncate">{model || "—"}</span>
+            </TruncatedTooltip>
+          );
+        },
+      },
+      {
+        key: "lastActive",
+        header: t(($) => $.columns.last_active),
+        width: 104,
+        sortKey: "lastActive",
+        hideable: true,
+        cell: (row) => <LastActiveCell row={row} />,
+      },
+      {
+        key: "runs",
+        header: t(($) => $.columns.runs),
+        width: 48,
+        align: "end",
+        sortKey: "runs",
+        hideable: true,
+        className: "font-mono tabular-nums",
+        cell: (row) => row.runCount?.toLocaleString(locale) ?? "—",
+      },
+      {
+        key: "created",
+        header: t(($) => $.columns.created),
+        width: 104,
+        sortKey: "created",
+        hideable: true,
+        cell: (row) => (
+          <span className="tabular-nums">
+            {new Date(row.agent.created_at).toLocaleDateString(locale)}
+          </span>
+        ),
+      },
+    ],
+    [t, locale],
+  );
+
+  const sort: CollectionSort = {
+    field: sortField,
+    direction: sortDirection,
+    onToggle: (field) => handleSort(field as AgentSortField),
+    onFieldChange: (field) => handleSortFieldSelect(field as AgentSortField),
+    onDirectionChange: setSortDirection,
   };
 
-  const virtualItems = rowVirtualizer.getVirtualItems();
-  const firstVirtual = virtualItems[0];
-  const lastVirtual = virtualItems[virtualItems.length - 1];
-  const virtualPadding = {
-    top: firstVirtual ? firstVirtual.start : 0,
-    bottom: lastVirtual
-      ? rowVirtualizer.getTotalSize() - lastVirtual.end
-      : 0,
+  const showEmpty = !listError && !isLoading && displayedAgents.length === 0;
+  const hasNarrowing =
+    countActiveFilterDimensions(filters) > 0 || search.trim() !== "";
+  const resetNarrowing = () => {
+    clearFilters();
+    setSearch("");
   };
-
-  if (listError) {
-    return (
-      <ListError
-        onCreate={() => navigation.push(paths.newAgent())}
-        listError={listError}
-        onRetry={() => refetchList()}
-      />
-    );
-  }
-
-  const totalCount = scopeCounts.all;
-  const waitingForCatalog = isWorkspaceOwner && catalogQuery.isLoading && scope !== "mine";
-  const showEmpty = !isLoading && displayedAgents.length === 0;
+  const scopeTitles: Record<AgentsScope, string> = {
+    mine: t(($) => $.page.scope_title.mine),
+    all: t(($) => $.page.scope_title.all),
+    archived: t(($) => $.page.scope_title.archived),
+  };
+  const openCreate = () => navigation.push(paths.newAgent());
 
   // The active sort field / availability filter reads columns that arrive in
   // separate queries from the main agent list (activity → lastActiveDays,
@@ -1075,163 +763,113 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
     (!needsActivity || !activityLoading) &&
     (!needsRunCounts || !runCountsPending) &&
     (!needsPresence || !presenceLoading);
+  // The owner catalog arrives separately from the list; hold the first paint
+  // when the merged "All" scope could still gain entries.
+  const waitingForCatalog =
+    isWorkspaceOwner && catalogQuery.isLoading && scope !== "mine";
 
   return (
     // relative: positioning anchor for the batch toolbar (page-centered,
     // not viewport-centered).
     <div className="relative flex flex-1 min-h-0 flex-col">
-      <PageHeaderBar
-        totalCount={totalCount}
-        onCreate={() => navigation.push(paths.newAgent())}
+      <CollectionPageHeader
+        icon={Bot}
+        title={scopeTitles[scope]}
+        menu={
+          <CollectionScopeItems
+            value={scope}
+            onChange={setScope}
+            options={AGENT_SCOPES.map((value) => ({
+              value,
+              label: scopeTitles[value],
+              count: scopeCounts[value],
+            }))}
+          />
+        }
+        tools={
+          <>
+            <AgentListFilterMenu
+              filters={filters}
+              onToggleFilter={toggleFilter}
+              allRows={scopeRows}
+              members={members}
+            />
+            <CollectionSearch
+              value={search}
+              onChange={setSearch}
+              label={t(($) => $.page.search)}
+            />
+            {hasNarrowing ? <CollectionResetButton onClick={resetNarrowing} /> : null}
+          </>
+        }
+        actions={
+          <>
+            <CollectionDisplayMenu
+              columns={columns}
+              hiddenColumns={hiddenColumns}
+              onToggleColumn={(key) => toggleColumn(key as AgentColumnKey)}
+              sort={sort}
+            />
+            <CollectionCreateButton
+              label={t(($) => $.page.new_agent)}
+              onClick={openCreate}
+            />
+          </>
+        }
       />
 
-      {isLoading || waitingForCatalog || (!showEmpty && !listReady) ? (
-        <div className="flex-1 overflow-y-auto @container">
-          <LoadingSkeleton />
-        </div>
+      {listError ? (
+        <ListError listError={listError} onRetry={() => refetchList()} />
       ) : showEmpty ? (
-        <div className="flex flex-1 items-center justify-center">
-          <EmptyState onCreate={() => navigation.push(paths.newAgent())} />
-        </div>
-      ) : (
-        <>
-          <AgentListToolbar
-            scope={scope}
-            onScopeChange={setScope}
-            scopeCounts={scopeCounts}
-            search={search}
-            onSearchChange={setSearch}
-            filters={filters}
-            onToggleFilter={toggleFilter}
-            onClearFilters={clearFilters}
-            sortField={sortField}
-            sortDirection={sortDirection}
-            onSortFieldChange={handleSortFieldSelect}
-            onSortDirectionChange={setSortDirection}
-            hiddenColumns={hiddenColumns}
-            onToggleColumn={toggleColumn}
-            allRows={scopeRows}
-            members={members}
-            visibleCount={rows.length}
-          />
-          <div
-            ref={listScrollRef}
-            className="min-h-0 flex-1 overflow-auto @container"
-          >
-            <ListGrid
-              className={`${GRID_COLS} @2xl:min-w-[var(--agc-minw)]`}
-              style={columnTrackVars(isColVisible)}
-            >
-              <AgentListHeader
-                sortField={sortField}
-                sortDirection={sortDirection}
-                onSort={handleSort}
-                allSelected={allSelected}
-                someSelected={someSelected}
-                onToggleAll={selectableRows.length ? handleToggleAll : undefined}
-                isColVisible={isColVisible}
+        <AgentsIntro
+          onCreate={openCreate}
+          checklist={
+            runtimesLoaded ? (
+              <AgentSetupChecklist
+                hasRuntime={runtimes.length > 0}
+                runtimesHref={paths.runtimes()}
               />
-              <ListGridBody
-                style={{
-                  paddingTop: virtualPadding.top,
-                  paddingBottom:
-                    virtualPadding.bottom + LIST_GRID_BOTTOM_CLEARANCE,
-                }}
-              >
-                {rows.length === 0 && (
-                  <div className="col-span-full py-16 text-center text-body text-muted-foreground">
-                    {noMatchText}
-                  </div>
-                )}
-                {virtualItems.map((vi) => {
-                  const row = rows[vi.index];
-                  if (!row) return null;
-                  const actionable = isActionableRow(row);
-                  return (
-                    <ListGridRow
-                      key={row.agent.id}
-                      className={`h-16 cursor-pointer ${
-                        actionable && selectedIds.has(row.agent.id) ? "bg-accent/30" : ""
-                      }`}
-                      {...rowLink(paths.agentDetail(row.agent.id), row.agent.name)}
-                    >
-                      {actionable ? (
-                        <CheckboxCell
-                          checked={selectedIds.has(row.agent.id)}
-                          onToggle={() => toggleSelected(row.agent.id)}
-                        />
-                      ) : <ListGridCell className="hidden px-0 @2xl:flex" />}
-                      <NameCell row={row} />
-                      {isColVisible("status") ? (
-                        <StatusCell row={row} />
-                      ) : (
-                        <ListGridCell className="px-0" />
-                      )}
-                      {isColVisible("owner") ? (
-                        <OwnerCell row={row} />
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      {isColVisible("access") ? (
-                        <AccessCell row={row} />
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      {isColVisible("runtime") ? (
-                        <RuntimeCell row={row} />
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      {isColVisible("lastActive") ? (
-                        <LastActiveCell row={row} />
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      {isColVisible("runs") ? (
-                        <ListGridCell className="hidden justify-end font-mono text-caption tabular-nums text-muted-foreground @2xl:flex">
-                          {row.runCount?.toLocaleString(locale) ?? "—"}
-                        </ListGridCell>
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      {isColVisible("model") ? (
-                        <ListGridCell className="hidden @2xl:flex">
-                          <span className="min-w-0 truncate text-caption text-muted-foreground">
-                            {agentListModel(row.agent) || "—"}
-                          </span>
-                        </ListGridCell>
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      {isColVisible("created") ? (
-                        <ListGridCell className="hidden whitespace-nowrap text-caption tabular-nums text-muted-foreground @2xl:flex">
-                          {new Date(
-                            row.agent.created_at,
-                          ).toLocaleDateString(locale)}
-                        </ListGridCell>
-                      ) : (
-                        <ListGridCell className="hidden px-0 @2xl:flex" />
-                      )}
-                      <ListGridCell className="justify-end px-0">
-                        {actionable && <span
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex items-center"
-                        >
-                          <AgentRowActions
-                            agent={row.agent}
-                            presence={row.presence}
-                            canManage={row.canManage}
-                            duplicateHref={duplicateHref(row.agent)}
-                          />
-                        </span>}
-                      </ListGridCell>
-                    </ListGridRow>
-                  );
-                })}
-              </ListGridBody>
-            </ListGrid>
-          </div>
-        </>
+            ) : null
+          }
+        />
+      ) : (
+        <CollectionList
+          label={scopeTitles[scope]}
+          columns={columns}
+          hiddenColumns={hiddenColumns}
+          rows={rows}
+          loading={isLoading || waitingForCatalog || (!showEmpty && !listReady)}
+          getRowId={(row) => row.agent.id}
+          getRowHref={(row) => paths.agentDetail(row.agent.id)}
+          getRowTitle={(row) => row.agent.name}
+          rowMenu={(row) =>
+            isActionableRow(row) ? (
+              <AgentRowActions
+                agent={row.agent}
+                presence={row.presence}
+                canManage={row.canManage}
+                duplicateHref={duplicateHref(row.agent)}
+              />
+            ) : null
+          }
+          sort={sort}
+          selection={{
+            selectedIds,
+            onChange: setSelectedIds,
+            // Read-only catalog rows cannot be acted on, so they never take
+            // part in batch selection.
+            isSelectable: isActionableRow,
+          }}
+          empty={
+            <CollectionNoMatches
+              title={t(($) => $.no_matches.title)}
+              description={noMatchText}
+              onReset={resetNarrowing}
+              hasFilters={countActiveFilterDimensions(filters) > 0}
+              hasSearch={search.trim() !== ""}
+            />
+          }
+        />
       )}
 
       <AgentBatchToolbar

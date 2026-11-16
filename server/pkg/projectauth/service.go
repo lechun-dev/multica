@@ -134,7 +134,7 @@ func (s *Service) checkWithWorkspaceScope(ctx context.Context, subject Subject, 
 	}
 	// 2026-09-01 coder(lq): Once the feature flag is enabled, the unified
 	// grant repository is mandatory. Refusing legacy-only adapters prevents a
-	// stale project_members row from becoming an authorization bypass.
+	// stale project_access_members row from becoming an authorization bypass.
 	grants, ok := s.repo.(GrantRepository)
 	if !ok {
 		return ErrMigrationRequired
@@ -1128,7 +1128,7 @@ func (s *Service) ListAccessGrants(ctx context.Context, subject Subject, project
 	return repo.ListAccessGrants(ctx, subject.WorkspaceID, projectID, issueID)
 }
 
-// 2026-08-24 coder(lq): Scope project lists to native admins or project_members.
+// 2026-08-24 coder(lq): Scope project lists to native admins or project_access_members.
 func (s *Service) Scope(ctx context.Context, subject Subject) ([]string, error) {
 	return s.ScopeWithWorkspaceOwned(ctx, subject, true)
 }

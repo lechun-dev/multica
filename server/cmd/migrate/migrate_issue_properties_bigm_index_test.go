@@ -19,8 +19,8 @@ import (
 // before it will consider it. Applying 487 alone leaves the index built, valid
 // and ignored.
 var issuePropertiesBigramMigrations = []string{
-	"487_issue_properties_bigm_index",
-	"488_issue_properties_bigm_index_statistics",
+	"446_issue_properties_bigm_index",
+	"447_issue_properties_bigm_index_statistics",
 }
 
 // TestIssuePropertiesBigramIndexBuildsOnlyWherePGBigmExists runs migrations 487
@@ -163,7 +163,7 @@ func TestIssuePropertiesBigramIndexNeedsAnalyzeForItsExpression(t *testing.T) {
 		}
 	}
 
-	applyMigration(t, "487_issue_properties_bigm_index")
+	applyMigration(t, "446_issue_properties_bigm_index")
 	assertIndexValidity(t, pool, schema, "idx_issue_properties_bigm", true)
 	withoutStatistics := estimatedRows(t, ctx, pool, prefilterQuery)
 	if withoutStatistics < actual*10 {
@@ -172,7 +172,7 @@ func TestIssuePropertiesBigramIndexNeedsAnalyzeForItsExpression(t *testing.T) {
 			withoutStatistics, actual)
 	}
 
-	applyMigration(t, "488_issue_properties_bigm_index_statistics")
+	applyMigration(t, "447_issue_properties_bigm_index_statistics")
 	if got := statisticsRowCount(t, ctx, pool, schema, "idx_issue_properties_bigm"); got == 0 {
 		t.Fatal("488 generated no statistics for the LOWER(properties::text) expression")
 	}

@@ -1,12 +1,14 @@
 "use client";
 
 import { cloneElement, useState } from "react";
-import { FolderKanban } from "lucide-react";
+import { FolderKanban } from "@multica/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { projectListOptions } from "@multica/core/projects/queries";
+import { isProjectArchived, selectableProjects } from "@multica/core/projects";
 import { useWorkspaceId } from "@multica/core/hooks";
 import type { IssueProjectSummary, UpdateIssueRequest } from "@multica/core/types";
 import { ProjectIcon } from "./project-icon";
+import { ArchivedProjectTag } from "./project-archive";
 import {
   PropertyPicker,
   PickerItem,
@@ -19,7 +21,9 @@ import { useT } from "../../i18n";
 export function ProjectPicker({
   projectId,
   onUpdate,
+  trigger: customTrigger,
   triggerRender,
+  tooltip,
   align = "start",
   defaultOpen = false,
   open: controlledOpen,
@@ -27,11 +31,16 @@ export function ProjectPicker({
   disabled = false,
   projectSummary,
 }: {
-  projectId: string | null;
+  /** `undefined` for a selection whose issues sit in different projects: no row is checked. */
+  projectId: string | null | undefined;
   onUpdate: (updates: Partial<UpdateIssueRequest>) => void;
   // 2026-09-06 coder(lq): Keep custom trigger props open so disabled state can
   // be forwarded when a task is visible through a task-only project grant.
   triggerRender?: React.ReactElement<Record<string, unknown>>;
+  /** Trigger content in place of the current project. */
+  trigger?: React.ReactNode;
+  /** Hover tooltip naming the property; hidden while the picker is open. */
+  tooltip?: React.ReactNode;
   align?: "start" | "center" | "end";
   /** Open the dropdown on first mount. Used by progressive-disclosure
    *  sidebars so a newly-added field immediately enters edit state. */
@@ -78,7 +87,7 @@ export function ProjectPicker({
   // Client-side filter: substring match plus pinyin so Chinese project names
   // are reachable by latin input (e.g. "sjtmh" → "数据透明化").
   const query = filter.trim().toLowerCase();
-  const filtered = projects.filter(
+  const filtered = selectableProjects(projects, projectId).filter(
     (p) => p.title.toLowerCase().includes(query) || matchesPinyin(p.title, query),
   );
 
@@ -105,8 +114,9 @@ export function ProjectPicker({
         searchPlaceholder={t(($) => $.picker.search_placeholder)}
         onSearchChange={setFilter}
         triggerRender={resolvedTriggerRender}
+        tooltip={tooltip}
         trigger={
-          current ? (
+          customTrigger ?? (current ? (
             <>
               <ProjectIcon project={current} size="sm" />
               <span className="truncate">{current.title}</span>
@@ -126,7 +136,7 @@ export function ProjectPicker({
               <FolderKanban className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{t(($) => $.picker.no_project)}</span>
             </>
-          )
+          ))
         }
       >
         {/* "No project" — always the first row, search active or not, and the
@@ -149,6 +159,7 @@ export function ProjectPicker({
           <PickerItem
             key={p.id}
             selected={p.id === projectId}
+            truncationTooltip={p.title}
             onClick={() => {
               onUpdate({ project_id: p.id });
               setOpen(false);
@@ -156,6 +167,7 @@ export function ProjectPicker({
           >
             <ProjectIcon project={p} size="sm" />
             <span className="truncate">{p.title}</span>
+            {isProjectArchived(p) && <ArchivedProjectTag />}
           </PickerItem>
         ))}
 

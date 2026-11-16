@@ -79,7 +79,7 @@ func TestHandoverTaskScopeDoesNotOpenWholeProject(t *testing.T) {
 		t.Fatal("assignee-only responsibility did not grant task management")
 	}
 	if fx.Count(t, `SELECT count(*) FROM projectauth_access_grants WHERE workspace_id=$1 AND project_id=$2 AND issue_id IS NULL AND subject_id=$3`, ws, project, recipient) != 0 ||
-		fx.Count(t, `SELECT count(*) FROM project_members WHERE project_id=$1 AND user_id=$2`, project, recipient) != 0 {
+		fx.Count(t, `SELECT count(*) FROM project_access_members WHERE project_id=$1 AND user_id=$2`, project, recipient) != 0 {
 		t.Fatal("task-only responsibility opened the entire project")
 	}
 }

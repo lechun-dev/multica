@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { CoreProvider } from "@multica/core/platform";
+import { installUserTimingCap } from "@multica/core/diagnostics";
 import { createBrowserCookieLocaleAdapter } from "@multica/core/i18n/browser";
+import { brandLocaleResources } from "@multica/core/i18n/branding";
 import type { LocaleResources, SupportedLocale } from "@multica/core/i18n";
-import { useWelcomeStore } from "@multica/core/onboarding";
 import packageJson from "../package.json";
+import { LocaleBundle } from "@/components/i18n/locale-bundle";
 import { WebNavigationProvider } from "@/platform/navigation";
 import { WebScrollRestorationProvider } from "@/platform/scroll-restoration";
 import {
@@ -14,6 +17,14 @@ import {
 } from "@/features/auth/auth-cookie";
 import { detectWebOS } from "@/platform/client-os";
 import { DingTalkDWSAuthorizationDialog } from "@multica/views/dingtalk";
+import { PRODUCT_NAME } from "@/config/product-brand";
+
+// Client-only: every reading is a live client measurement the server cannot
+// render, so server HTML would only ever mismatch on hydration.
+const WebDevToolbar = dynamic(
+  () => import("./web-dev-toolbar").then((m) => m.WebDevToolbar),
+  { ssr: false },
+);
 
 // Legacy token in localStorage → keep this session in token mode so users who
 // logged in before the cookie-auth migration stay authed. They migrate to
@@ -39,6 +50,27 @@ function deriveWsUrl(): string | undefined {
   return `${proto}//${window.location.host}/ws`;
 }
 
+const brandedBundles = new WeakMap<
+  Record<string, LocaleResources>,
+  Record<string, LocaleResources>
+>();
+
+/**
+ * Apply the private product name to a locale bundle by reference, so a
+ * re-render hands the provider the same resources object.
+ *
+ * 2026-08-30 coder(lq): Branding stays additive — upstream locale bundles are
+ * loaded per language and renamed on the way in, so an upstream sync never
+ * overwrites the private display name.
+ */
+function brandBundle(resources: Record<string, LocaleResources>) {
+  const cached = brandedBundles.get(resources);
+  if (cached) return cached;
+  const branded = brandLocaleResources(resources, PRODUCT_NAME);
+  brandedBundles.set(resources, branded);
+  return branded;
+}
+
 // Build-time version preferred (CI sets NEXT_PUBLIC_APP_VERSION to a git tag
 // or sha so different deploys are distinguishable in server logs); fall back
 // to the package.json version so local dev still reports something useful.
@@ -48,15 +80,16 @@ const WEB_VERSION =
 export function WebProviders({
   children,
   locale,
-  resources,
   apiBaseUrl,
   wsUrl,
+  devToolbarApiUrl,
 }: {
   children: React.ReactNode;
   locale: SupportedLocale;
-  resources: Record<string, LocaleResources>;
   apiBaseUrl?: string;
   wsUrl?: string;
+  /** Set only when the dev toolbar is enabled; the backend it reports. */
+  devToolbarApiUrl?: string;
 }) {
   const cookieAuth = !hasLegacyToken();
   // Stable identity reference so downstream effects keyed on it don't see a
@@ -66,36 +99,39 @@ export function WebProviders({
     [],
   );
   const localeAdapter = useMemo(() => createBrowserCookieLocaleAdapter(), []);
+  // React's development build never clears its render measures; see
+  // installUserTimingCap.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "development") installUserTimingCap();
+  }, []);
   return (
-    <CoreProvider
-      apiBaseUrl={apiBaseUrl}
-      wsUrl={wsUrl || deriveWsUrl()}
-      cookieAuth={cookieAuth}
-      onLogin={setLoggedInCookie}
-      onLogout={() => {
-        // welcome-store holds the transient post-onboarding signal. Must
-        // clear on logout so user B logging into the same browser doesn't
-        // inherit user A's signal and have <WelcomeAfterOnboarding /> fire
-        // listAgents / createIssue against a workspace user B doesn't even
-        // belong to. The store's own docstring promises this reset; this
-        // is where it gets wired.
-        useWelcomeStore.getState().reset();
-        clearLoggedInCookie();
-      }}
-      identity={identity}
-      locale={locale}
-      resources={resources}
-      localeAdapter={localeAdapter}
-    >
-      <WebNavigationProvider>
-        <WebScrollRestorationProvider>{children}</WebScrollRestorationProvider>
-        <DingTalkDWSAuthorizationDialog
-          client="web"
-          openAuthorization={(url) => {
-            window.location.assign(url);
-          }}
-        />
-      </WebNavigationProvider>
-    </CoreProvider>
+    <LocaleBundle locale={locale}>
+      {(resources) => (
+        <CoreProvider
+          apiBaseUrl={apiBaseUrl}
+          wsUrl={wsUrl || deriveWsUrl()}
+          cookieAuth={cookieAuth}
+          onLogin={setLoggedInCookie}
+          onLogout={clearLoggedInCookie}
+          identity={identity}
+          locale={locale}
+          resources={brandBundle(resources)}
+          localeAdapter={localeAdapter}
+        >
+          <WebNavigationProvider>
+            <WebScrollRestorationProvider>{children}</WebScrollRestorationProvider>
+            {process.env.NODE_ENV === "development" && devToolbarApiUrl && (
+              <WebDevToolbar apiUrl={devToolbarApiUrl} />
+            )}
+            <DingTalkDWSAuthorizationDialog
+              client="web"
+              openAuthorization={(url) => {
+                window.location.assign(url);
+              }}
+            />
+          </WebNavigationProvider>
+        </CoreProvider>
+      )}
+    </LocaleBundle>
   );
 }

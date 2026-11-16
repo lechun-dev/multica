@@ -28,7 +28,8 @@
     "active": "Active",
     "paused": "Paused",
     "paused_runtime_required": "Paused — the assignee needs a runtime",
-    "archived": "Archived"
+    "archived": "Archived",
+    "paused_project_archived": "Paused — its project is archived"
   },
   "execution_mode": {
     "create_issue": "Create Issue",
@@ -89,11 +90,11 @@
     "run_blocked_generic": "Not triggered — the run was blocked",
     "section_properties": "Properties",
     "section_triggers": "Triggers",
-    "section_run_history": "Run History",
+    "section_run_history": "Run history",
     "section_danger": "Danger Zone",
     "field_agent": "Agent",
     "field_created_by": "Created by",
-    "field_output_mode": "Output Mode",
+    "field_output_mode": "Output mode",
     "field_project": "Project",
     "no_project": "No project",
     "project_unavailable": "Project unavailable",
@@ -112,7 +113,20 @@
       "cancel": "Cancel",
       "confirm": "Delete",
       "deleting": "Deleting..."
-    }
+    },
+    "not_found_description": "It may have been deleted or you may not have access.",
+    "back_to_list": "All autopilots",
+    "no_prompt": "No prompt yet.",
+    "copy_link": "Copy link",
+    "link_copied": "Link copied",
+    "link_copy_failed": "Couldn't copy the link",
+    "open_project": "Open project",
+    "summary": {
+      "create_issue": "{{agent}} creates an issue each run",
+      "run_only": "{{agent}} runs it without creating an issue",
+      "with_trigger": "{{trigger}} · {{action}}"
+    },
+    "paused_project_archived": "Paused because its project was archived. Restore the project, then reactivate this autopilot."
   },
   "access": {
     "title": "Manage access",
@@ -147,7 +161,9 @@
     "skipped_group": {
       "label": "Skipped",
       "summary": "{{count}} skipped runs"
-    }
+    },
+    "stop": "Stop run",
+    "stop_failed": "Could not stop the run."
   },
   "webhook_payload": {
     "label": "Webhook event:",
@@ -196,7 +212,7 @@
     }
   },
   "deliveries": {
-    "section_title": "Webhook Deliveries",
+    "section_title": "Webhook deliveries",
     "empty": "No webhook deliveries yet. Send a POST to the webhook URL to see entries here.",
     "row": {
       "attempts": "{{count}}× attempts",
@@ -493,7 +509,7 @@
     "issue_closed": "Issue closed",
     "read_only": "Only the creator or a workspace admin can manage this wakeup",
     "select_row": "Select {{issue}}, {{agent}}",
-    "select_page": "Select enabled wakeups on this page",
+    "select_page": "Select all enabled wakeups",
     "load_error": "Could not load wakeups",
     "loading": "Loading wakeups…",
     "empty": "No wakeup rules yet",
@@ -511,15 +527,86 @@
     "batch_result": "Turned off: {{succeeded}}. Failed: {{failed}}.",
     "scopes": {
       "active": "Waiting or executing",
-      "all": "All",
+      "all": "All wakeups",
       "disabled": "Turned off",
-      "ended": "Ended"
+      "ended": "Ended",
+      "paused": "Paused"
     },
     "target_agent": "Wake agent",
     "wakeup_run": "Runs from wakeup",
     "empty_filtered": "No matching wakeups",
     "clear_filters": "Clear filters",
     "batch_success": "Turned off {{count}} wakeup rules",
-    "batch_partial": "Turned off {{succeeded}}; {{failed}} failed. Failed items remain selected for retry."
+    "batch_partial": "Turned off {{succeeded}}; {{failed}} failed. Failed items remain selected for retry.",
+    "source": "Source",
+    "sources": {
+      "all": "All sources",
+      "member": "Members",
+      "agent": "Agents",
+      "system": "System"
+    },
+    "runs_7d": "Runs (7 days)",
+    "ends": "Ends",
+    "until_issue_ends": "Until the issue ends",
+    "fires_once": "Triggers once",
+    "assignee_target": "Assignee · {{name}}",
+    "no_target": "No agent assignee",
+    "banner_one": "{{count}} wakeup was paused automatically: {{issue}} “{{condition}}” — {{reason}}",
+    "banner_other": "{{count}} wakeups were paused automatically. Latest: {{issue}} “{{condition}}” — {{reason}}",
+    "banner_view": "View",
+    "create": "New wakeup",
+    "create_pick_issue": "Choose the issue to add a wakeup to",
+    "create_pick_issue_description": "The wakeup belongs to this issue and ends with it.",
+    "intro": {
+      "title": "Bring agents back at the right moment",
+      "description": "Wakeups live on issues: when a PR merges, someone replies, or the time comes, the agent comes back to pick up the work. When the issue ends, its wakeups stop.",
+      "slides": {
+        "event": {
+          "title": "Wait for something to happen",
+          "description": "No need to keep an agent spinning while it waits. When the condition is met, Multica wakes it up."
+        },
+        "time": {
+          "title": "Or pick a time",
+          "description": "A one-time wakeup suits \"check again tomorrow afternoon\"; a recurring one suits a daily check."
+        },
+        "ends": {
+          "title": "Stops when the issue ends",
+          "description": "Wakeups belong to their issue. Once it's done or cancelled they turn off, so no stray rules are left behind."
+        }
+      },
+      "art": {
+        "issue_inbox": "Empty state for inbox groups",
+        "issue_board": "Resizable board columns",
+        "issue_paste": "Paste images into comments",
+        "reply": "\"The PR is merged. Updating the docs and closing the issue.\"",
+        "event_examples": "PR merged, new comment"
+      }
+    },
+    "defaults": {
+      "title": "When sub-issues finish",
+      "description": "Wakes the parent's assignee when a stage finishes and a later stage is waiting, and once more when every sub-issue is closed. A member assignee gets an inbox notification instead.",
+      "badge": "Workspace default",
+      "enabled": "On by default",
+      "instruction": "Default instruction",
+      "instruction_hint": "Sent to the woken agent. Leave empty to use the built-in instruction below.",
+      "instruction_placeholder": "Leave empty to use the built-in instruction",
+      "builtin": "Built-in instruction",
+      "instruction_invalid": "Keep the instruction within 4,000 bytes.",
+      "save": "Save",
+      "saving": "Saving…",
+      "save_error": "Could not save the default.",
+      "customized_one": "{{count}} open issue has its own setting and ignores this default.",
+      "customized_other": "{{count}} open issues have their own setting and ignore this default.",
+      "admin_only": "Only owners and admins can change these defaults.",
+      "load_error": "Could not load wakeup defaults.",
+      "edit_instruction": "Edit default instruction",
+      "view_instruction": "View default instruction"
+    }
+  },
+  "intro": {
+    "label": "Autopilot",
+    "title": "Let agents start work on their own",
+    "description": "Set a schedule or a webhook. Each time it fires, Multica creates an issue for an agent, or runs the agent directly. Pick a template and adjust it.",
+    "templates": "Start from a template"
   }
 }

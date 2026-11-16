@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/handler"
+	"github.com/multica-ai/multica/server/internal/inbox"
 	"github.com/multica-ai/multica/server/internal/issuestatus"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
@@ -20,40 +23,6 @@ import (
 type mention struct {
 	Type string // "member", "agent", "issue", or "all"
 	ID   string // user_id, agent_id, issue_id, or "all"
-}
-
-// statusLabels maps DB status values to human-readable labels for notifications.
-var statusLabels = map[string]string{
-	"backlog":     "Backlog",
-	"todo":        "Todo",
-	"in_progress": "In Progress",
-	"in_review":   "In Review",
-	"done":        "Done",
-	"blocked":     "Blocked",
-	"cancelled":   "Cancelled",
-}
-
-// priorityLabels maps DB priority values to human-readable labels for notifications.
-var priorityLabels = map[string]string{
-	"urgent": "Urgent",
-	"high":   "High",
-	"medium": "Medium",
-	"low":    "Low",
-	"none":   "No priority",
-}
-
-func statusLabel(s string) string {
-	if l, ok := statusLabels[s]; ok {
-		return l
-	}
-	return s
-}
-
-func priorityLabel(p string) string {
-	if l, ok := priorityLabels[p]; ok {
-		return l
-	}
-	return p
 }
 
 var emptyDetails = []byte("{}")
@@ -120,12 +89,20 @@ var parentBubbleNotifTypes = map[string]bool{
 
 // delegatedAlwaysNotifTypes are the events a DELEGATED subscriber (reason=
 // 'delegated' — an agent created this issue on their behalf, MUL-5483) receives
-// unconditionally: they are either addressed at the human directly, or they are
-// exceptions that stall the work until a human looks.
+// unconditionally: they are addressed at the human directly, carry the agent's
+// result, or are exceptions that stall the work until a human looks.
+//
+// new_comment is here because an agent posts its result as a comment: muting
+// status changes must not leave the human with no signal that the work they
+// started was answered (MUL-9314). The inbox keeps one row per issue, so a
+// comment lands on the row a handoff would light anyway.
+//
+// An agent that cannot proceed reaches the human as a blocked status change,
+// which the handoff rule in deliverToSubscriber already delivers.
 var delegatedAlwaysNotifTypes = map[string]bool{
-	"mentioned":     true,
-	"task_failed":   true,
-	"agent_blocked": true,
+	"mentioned":   true,
+	"new_comment": true,
+	"task_failed": true,
 }
 
 // issueStatusIsHandoff reports whether ARRIVING on this status hands the issue
@@ -182,9 +159,10 @@ func issueStatusIsHandoff(
 
 // deliverToSubscriber reports whether a subscriber row should receive this
 // notification type. Direct subscriptions (creator / assignee / commenter /
-// mentioned / manual / autopilot) are unchanged — they opted in to this issue,
-// explicitly or by acting on it. Only the delegated tier is narrowed, and only
-// to drop churn.
+// mentioned / manual / autopilot) pass — they opted in to this issue,
+// explicitly or by acting on it; the passive ones are narrowed separately on
+// someone else's issue (deliverToBystander). Only the delegated tier is
+// narrowed here, and only to drop churn.
 //
 // A child finishing is NOT churn: "sub-issue X is ready for review" is exactly
 // the signal a delegated watcher needs, and there is one per piece of real work.
@@ -211,69 +189,206 @@ func deliverToSubscriber(reason, notifType string, statusIsHandoff bool) bool {
 	return statusIsHandoff
 }
 
-// notifTypeToGroup maps each InboxItemType to a user-configurable preference
-// group. Types not in this map are always delivered (not configurable).
-var notifTypeToGroup = map[string]string{
-	"issue_assigned":     "assignments",
-	"unassigned":         "assignments",
-	"assignee_changed":   "assignments",
-	"status_changed":     "status_changes",
-	"new_comment":        "comments",
-	"mentioned":          "mentions",
-	"priority_changed":   "updates",
-	"start_date_changed": "updates",
-	"due_date_changed":   "updates",
-	"task_completed":     "agent_activity",
-	"task_failed":        "agent_activity",
-	"agent_blocked":      "agent_activity",
-	"agent_completed":    "agent_activity",
+// othersIssuesPref is the preference key for how much of SOMEONE ELSE'S issue
+// reaches a member who is only passively subscribed to it. Absent or
+// "key_updates" applies the bystander tier; "all" turns it off (MUL-9343).
+const othersIssuesPref = "others_issues"
+
+// bystanderReasons are the subscription reasons a member picks up as a side
+// effect of acting on an issue — filing it, once being its assignee,
+// commenting, being mentioned. On an issue assigned to someone else these
+// narrow to the bystander tier. manual and autopilot are explicit requests to
+// follow the issue and keep every event; delegated has its own tier.
+var bystanderReasons = map[string]bool{
+	"creator":   true,
+	"assignee":  true,
+	"commenter": true,
+	"mentioned": true,
 }
 
-// isNotifMuted returns true if the given notification type is muted for a user
-// based on their parsed preferences map.
-func isNotifMuted(prefs map[string]string, notifType string) bool {
-	group, ok := notifTypeToGroup[notifType]
-	if !ok {
-		return false // unconfigurable types are always delivered
+// deliverToBystander reports whether a bystander — a passive subscriber of an
+// issue assigned to someone else — receives this notification type. They hear
+// what is addressed at them or needs them: a mention, a reply in a comment
+// thread they took part in, and a status that hands the issue back to a human
+// (statusIsHandoff, as in deliverToSubscriber). The rest of the issue's
+// back-and-forth stays on the issue page.
+func deliverToBystander(notifType string, statusIsHandoff, threadParticipant bool) bool {
+	switch notifType {
+	case "mentioned":
+		return true
+	case "status_changed":
+		return statusIsHandoff
+	case "new_comment":
+		return threadParticipant
+	default:
+		return false
 	}
-	return prefs[group] == "muted"
 }
 
-// loadUserPrefs loads notification preferences for a set of user IDs in a
-// workspace. Returns a map from user_id string to parsed preferences.
+// issueOwner is who an issue is assigned to, resolved to the human behind it:
+// the assigned member, or the owner of the assigned agent. A squad assignee
+// has no single owner, so a squad's issue is nobody's own.
+type issueOwner struct {
+	assigned bool
+	ownerID  string
+}
+
+// isSomeoneElses reports whether the issue is assigned, and not to userID or
+// an agent userID owns. An unassigned issue is nobody else's: its creator is
+// the closest thing it has to an owner, and nothing about it is routine yet.
+func (o issueOwner) isSomeoneElses(userID string) bool {
+	return o.assigned && o.ownerID != userID
+}
+
+func loadIssueOwner(ctx context.Context, queries *db.Queries, issueID string) (issueOwner, error) {
+	issue, err := queries.GetIssue(ctx, parseUUID(issueID))
+	if err != nil {
+		return issueOwner{}, err
+	}
+	if !issue.AssigneeID.Valid {
+		return issueOwner{}, nil
+	}
+	switch issue.AssigneeType.String {
+	case "member":
+		return issueOwner{assigned: true, ownerID: util.UUIDToString(issue.AssigneeID)}, nil
+	case "agent":
+		agent, err := queries.GetAgent(ctx, issue.AssigneeID)
+		if err != nil {
+			return issueOwner{}, err
+		}
+		owner := ""
+		if agent.OwnerID.Valid {
+			owner = util.UUIDToString(agent.OwnerID)
+		}
+		return issueOwner{assigned: true, ownerID: owner}, nil
+	default:
+		return issueOwner{assigned: true}, nil
+	}
+}
+
+// loadThreadParticipants returns the members who wrote another comment in the
+// thread the notified comment belongs to, read from the new_comment details.
+func loadThreadParticipants(ctx context.Context, queries *db.Queries, workspaceID string, details []byte) (map[string]bool, error) {
+	var d struct {
+		CommentID string `json:"comment_id"`
+	}
+	if err := json.Unmarshal(details, &d); err != nil || d.CommentID == "" {
+		return map[string]bool{}, nil
+	}
+	authors, err := queries.ListThreadMemberAuthors(ctx, db.ListThreadMemberAuthorsParams{
+		CommentID:   parseUUID(d.CommentID),
+		WorkspaceID: parseUUID(workspaceID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	participants := make(map[string]bool, len(authors))
+	for _, id := range authors {
+		participants[util.UUIDToString(id)] = true
+	}
+	return participants, nil
+}
+
+// bystanderTier applies deliverToBystander across one subscriber list. It
+// reads the issue's owner, and for a comment its thread, at most once and only
+// when a passive subscriber reaches it.
+//
+// FAIL OPEN, for the reason notifyIssueSubscribers resolves handoffs that way:
+// a spare inbox row costs a dismissal, a dropped one can strand a reply.
+type bystanderTier struct {
+	ctx         context.Context
+	queries     *db.Queries
+	workspaceID string
+	issueID     string
+	details     []byte
+
+	ownerLoaded  bool
+	owner        issueOwner
+	ownerErr     error
+	threadLoaded bool
+	thread       map[string]bool
+	threadErr    error
+}
+
+func (b *bystanderTier) deliver(userID, notifType string, statusIsHandoff bool) bool {
+	if !b.ownerLoaded {
+		b.ownerLoaded = true
+		b.owner, b.ownerErr = loadIssueOwner(b.ctx, b.queries, b.issueID)
+		if b.ownerErr != nil {
+			slog.Warn("resolve issue owner for bystander delivery; delivering",
+				"issue_id", b.issueID, "error", b.ownerErr)
+		}
+	}
+	if b.ownerErr != nil || !b.owner.isSomeoneElses(userID) {
+		return true
+	}
+
+	participant := false
+	if notifType == "new_comment" {
+		if !b.threadLoaded {
+			b.threadLoaded = true
+			b.thread, b.threadErr = loadThreadParticipants(b.ctx, b.queries, b.workspaceID, b.details)
+			if b.threadErr != nil {
+				slog.Warn("resolve comment thread for bystander delivery; delivering",
+					"issue_id", b.issueID, "error", b.threadErr)
+			}
+		}
+		participant = b.threadErr != nil || b.thread[userID]
+	}
+	return deliverToBystander(notifType, statusIsHandoff, participant)
+}
+
+// loadUserPrefs loads the notification preferences of a fanout's recipients
+// in one query.
 func loadUserPrefs(
 	ctx context.Context,
 	queries *db.Queries,
 	workspaceID string,
 	userIDs []string,
-) map[string]map[string]string {
+) inbox.Preferences {
 	if len(userIDs) == 0 {
-		return nil
+		return inbox.Preferences{}
 	}
-
 	uuids := make([]pgtype.UUID, len(userIDs))
 	for i, id := range userIDs {
 		uuids[i] = parseUUID(id)
 	}
+	return inbox.LoadPreferences(ctx, queries, parseUUID(workspaceID), uuids)
+}
 
-	rows, err := queries.ListNotificationPreferencesByUsers(ctx, db.ListNotificationPreferencesByUsersParams{
-		WorkspaceID: parseUUID(workspaceID),
-		UserIds:     uuids,
-	})
-	if err != nil {
-		slog.Error("failed to load notification preferences", "error", err)
-		return nil
+// issueNotification is the inbox row an issue event writes for one recipient.
+func issueNotification(
+	e events.Event,
+	recipientType string,
+	recipientID string,
+	workspaceID string,
+	issueID string,
+	issueStatus string,
+	notifType string,
+	severity string,
+	title string,
+	body string,
+	details []byte,
+	prefs inbox.Preferences,
+) inbox.Notification {
+	return inbox.Notification{
+		Params: db.CreateInboxItemParams{
+			ID:            dbid.NewV7(),
+			WorkspaceID:   parseUUID(workspaceID),
+			RecipientType: recipientType,
+			RecipientID:   parseUUID(recipientID),
+			Type:          notifType,
+			Severity:      severity,
+			IssueID:       parseUUID(issueID),
+			Title:         title,
+			Body:          util.StrToText(body),
+			ActorType:     util.StrToText(e.ActorType),
+			ActorID:       optionalUUID(e.ActorID),
+			Details:       details,
+		},
+		IssueStatus: &issueStatus,
+		Preferences: prefs,
 	}
-
-	result := make(map[string]map[string]string, len(rows))
-	for _, row := range rows {
-		var prefs map[string]string
-		if err := json.Unmarshal(row.Preferences, &prefs); err != nil {
-			continue
-		}
-		result[util.UUIDToString(row.UserID)] = prefs
-	}
-	return result
 }
 
 // archiveStaleTaskFailedInbox archives all task_failed inbox rows for the
@@ -299,19 +414,113 @@ func archiveStaleTaskFailedInbox(
 	if len(rows) == 0 {
 		return
 	}
+	recipients := make([]inboxArchivedRecipient, len(rows))
+	for i, row := range rows {
+		recipients[i] = inboxArchivedRecipient{Type: row.RecipientType, ID: row.RecipientID}
+	}
+	count := publishInboxBatchArchived(bus, workspaceID, issueID, recipients)
 
-	// Dedupe recipients: the listener creates one row per failure event per
-	// subscriber, so a long-running issue can yield several rows for the
-	// same recipient.
+	slog.Info("auto-archive task_failed inbox: archived stale rows",
+		"workspace_id", workspaceID, "issue_id", issueID,
+		"row_count", len(rows), "recipient_count", count)
+}
+
+// autoArchiveCompletedPref is the preference key for archiving your own
+// notifications when you move an issue to a done or closed status. It is on
+// unless set to "muted".
+const autoArchiveCompletedPref = "auto_archive_completed"
+
+// archiveTerminalIssueInbox archives the actor's own notifications for an
+// issue they moved to a done or closed status, read or not, the same set
+// "Archive completed" clears by hand. Other recipients keep theirs: someone
+// else finishing an issue is news they have not seen yet.
+func archiveTerminalIssueInbox(
+	ctx context.Context,
+	queries *db.Queries,
+	bus *events.Bus,
+	workspaceID string,
+	issueID string,
+	actorType string,
+	actorID string,
+) {
+	if actorType != "member" || actorID == "" {
+		return
+	}
+
+	// FAIL CLOSED: archiving on a guess hides notifications the user wanted.
+	pref, err := queries.GetNotificationPreference(ctx, db.GetNotificationPreferenceParams{
+		WorkspaceID: parseUUID(workspaceID),
+		UserID:      parseUUID(actorID),
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		slog.Warn("auto-archive terminal issue inbox: load preference failed; keeping rows",
+			"workspace_id", workspaceID, "issue_id", issueID, "error", err)
+		return
+	default:
+		var prefs map[string]string
+		if err := json.Unmarshal(pref.Preferences, &prefs); err != nil {
+			slog.Warn("auto-archive terminal issue inbox: bad preference JSON; keeping rows",
+				"workspace_id", workspaceID, "issue_id", issueID, "error", err)
+			return
+		}
+		if prefs[autoArchiveCompletedPref] == "muted" {
+			return
+		}
+	}
+
+	count, err := queries.ArchiveInboxByIssue(ctx, db.ArchiveInboxByIssueParams{
+		WorkspaceID:   parseUUID(workspaceID),
+		RecipientType: "member",
+		RecipientID:   parseUUID(actorID),
+		IssueID:       parseUUID(issueID),
+	})
+	if err != nil {
+		slog.Error("auto-archive terminal issue inbox: query failed",
+			"workspace_id", workspaceID, "issue_id", issueID, "error", err)
+		return
+	}
+	if count == 0 {
+		return
+	}
+	bus.Publish(events.Event{
+		Type:        protocol.EventInboxBatchArchived,
+		WorkspaceID: workspaceID,
+		Payload: map[string]any{
+			"recipient_id": actorID,
+			"count":        count,
+			"issue_id":     issueID,
+			"reason":       "issue_status_terminal",
+		},
+	})
+
+	slog.Info("auto-archive terminal issue inbox: archived rows",
+		"workspace_id", workspaceID, "issue_id", issueID, "row_count", count)
+}
+
+type inboxArchivedRecipient struct {
+	Type string
+	ID   pgtype.UUID
+}
+
+// publishInboxBatchArchived sends one inbox:batch-archived per member
+// recipient, so connected clients drop the archived rows. Returns the number
+// of recipients notified.
+func publishInboxBatchArchived(
+	bus *events.Bus,
+	workspaceID string,
+	issueID string,
+	rows []inboxArchivedRecipient,
+) int {
+	// A recipient can hold several rows for one issue.
 	counts := map[string]int{}
 	for _, row := range rows {
-		// Inbox rows for task_failed only target member recipients today
-		// (notifySubscribers skips agent subscribers), but defend the WS
-		// layer against future widening — only members get a personal feed.
-		if row.RecipientType != "member" {
+		// Only members get a personal feed.
+		if row.Type != "member" {
 			continue
 		}
-		counts[util.UUIDToString(row.RecipientID)]++
+		counts[util.UUIDToString(row.ID)]++
 	}
 
 	for recipientID, count := range counts {
@@ -326,10 +535,7 @@ func archiveStaleTaskFailedInbox(
 			},
 		})
 	}
-
-	slog.Info("auto-archive task_failed inbox: archived stale rows",
-		"workspace_id", workspaceID, "issue_id", issueID,
-		"row_count", len(rows), "recipient_count", len(counts))
+	return len(counts)
 }
 
 // notifySubscribers queries the subscriber table for an issue, excludes the
@@ -354,13 +560,48 @@ func notifySubscribers(
 	details []byte,
 	canViewIssue issueViewAuthorizer,
 ) {
+	notified := notifyIssueAndParentSubscribers(ctx, queries, bus, issueID, issueStatus,
+		workspaceID, e, exclude, notifType, severity, title, body, details, canViewIssue)
+
+	// Project watchers hear about every issue in the project, after the
+	// issue-level fanout so nobody receives the same event twice.
+	projectExclude := make(map[string]bool, len(exclude)+len(notified))
+	for id := range exclude {
+		projectExclude[id] = true
+	}
+	for id := range notified {
+		projectExclude[id] = true
+	}
+	notifyProjectSubscribers(ctx, queries, bus, issueID, issueStatus, workspaceID, e,
+		projectExclude, notifType, severity, title, body, details, canViewIssue)
+}
+
+// notifyIssueAndParentSubscribers is the issue-level half of notifySubscribers:
+// the issue's own subscribers, then — for bubbling types — its parent's.
+// Returns every member it notified.
+func notifyIssueAndParentSubscribers(
+	ctx context.Context,
+	queries *db.Queries,
+	bus *events.Bus,
+	issueID string,
+	issueStatus string,
+	workspaceID string,
+	e events.Event,
+	exclude map[string]bool,
+	notifType string,
+	severity string,
+	title string,
+	body string,
+	details []byte,
+	canViewIssue issueViewAuthorizer,
+) map[string]bool {
 	notified, tierSuppressed := notifyIssueSubscribers(ctx, queries, bus,
 		issueID, issueID, issueStatus, workspaceID, e, exclude,
 		notifType, severity, title, body, details, canViewIssue)
 
 	// Only a small allowlist of event types bubbles to parent subscribers.
 	if !parentBubbleNotifTypes[notifType] {
-		return
+		return notified
 	}
 
 	// Also notify parent issue subscribers if this is a sub-issue.
@@ -368,10 +609,10 @@ func notifySubscribers(
 	if err != nil {
 		slog.Error("failed to get issue for parent notification",
 			"issue_id", issueID, "error", err)
-		return
+		return notified
 	}
 	if !issue.ParentIssueID.Valid {
-		return
+		return notified
 	}
 
 	// Merge already-notified IDs into exclude set for parent subscribers.
@@ -396,9 +637,13 @@ func notifySubscribers(
 	// Query subscribers from the parent issue, but the inbox item still
 	// points to the sub-issue so the user navigates to the actual change.
 	parentID := util.UUIDToString(issue.ParentIssueID)
-	notifyIssueSubscribers(ctx, queries, bus,
+	parentNotified, _ := notifyIssueSubscribers(ctx, queries, bus,
 		parentID, issueID, issueStatus, workspaceID, e, parentExclude,
 		notifType, severity, title, body, details, canViewIssue)
+	for id := range parentNotified {
+		notified[id] = true
+	}
+	return notified
 }
 
 // notifyIssueSubscribers sends inbox notifications to subscribers of
@@ -460,6 +705,10 @@ func notifyIssueSubscribers(
 		}
 	}
 	userPrefs := loadUserPrefs(ctx, queries, workspaceID, memberIDs)
+	bystander := &bystanderTier{
+		ctx: ctx, queries: queries, workspaceID: workspaceID,
+		issueID: subscriberIssueID, details: details,
+	}
 
 	for _, sub := range subs {
 		// Only notify member-type subscribers (not agents)
@@ -479,11 +728,6 @@ func notifyIssueSubscribers(
 			continue
 		}
 
-		// Skip if this notification type is muted by the user
-		if prefs, ok := userPrefs[subID]; ok && isNotifMuted(prefs, notifType) {
-			continue
-		}
-
 		// Delegated subscriptions deliver a narrower event set than direct
 		// ones — see deliverToSubscriber.
 		if !deliverToSubscriber(sub.Reason, notifType, statusIsHandoff) {
@@ -491,47 +735,26 @@ func notifyIssueSubscribers(
 			continue
 		}
 
-		if !canDeliverIssueNotification(ctx, canViewIssue, workspaceID, subID, targetIssueID, notifType) {
+		// A passive subscription to someone else's issue delivers the
+		// bystander tier unless the member asked for everything. This is not
+		// added to tierSuppressed: the parent bubble judges the parent's own
+		// subscription, and the parent may well be this member's issue.
+		if bystanderReasons[sub.Reason] && userPrefs[subID][othersIssuesPref] != "all" &&
+			!bystander.deliver(subID, notifType, statusIsHandoff) {
 			continue
 		}
 
-		item, err := queries.CreateInboxItem(ctx, db.CreateInboxItemParams{
-			ID:            dbid.NewV7(),
-			WorkspaceID:   parseUUID(workspaceID),
-			RecipientType: "member",
-			RecipientID:   sub.UserID,
-			Type:          notifType,
-			Severity:      severity,
-			IssueID:       parseUUID(targetIssueID),
-			Title:         title,
-			Body:          util.StrToText(body),
-			ActorType:     util.StrToText(e.ActorType),
-			ActorID:       optionalUUID(e.ActorID),
-			Details:       details,
-		})
-		if err != nil {
-			slog.Error("subscriber notification creation failed",
-				"subscriber_id", subID, "type", notifType, "error", err)
-			continue
+		if createMemberInboxItem(ctx, queries, bus, subID, workspaceID, e, targetIssueID, issueStatus,
+			notifType, severity, title, body, details, userPrefs, canViewIssue) {
+			notified[subID] = true
 		}
-
-		notified[subID] = true
-		resp := inboxItemToResponse(item)
-		resp["issue_status"] = issueStatus
-		bus.Publish(events.Event{
-			Type:        protocol.EventInboxNew,
-			WorkspaceID: workspaceID,
-			ActorType:   e.ActorType,
-			ActorID:     e.ActorID,
-			Payload:     map[string]any{"item": resp},
-		})
 	}
 
 	return notified, tierSuppressed
 }
 
-// notifyDirect creates an inbox item for a specific recipient. Skips if the
-// recipient is the actor. Publishes an inbox:new event and returns true on success.
+// notifyDirect delivers an inbox item to a specific recipient. Skips if the
+// recipient is the actor.
 func notifyDirect(
 	ctx context.Context,
 	queries *db.Queries,
@@ -556,45 +779,162 @@ func notifyDirect(
 
 	// Check notification preferences for member recipients.
 	if recipientType == "member" {
-		prefs := loadUserPrefs(ctx, queries, workspaceID, []string{recipientID})
-		if p, ok := prefs[recipientID]; ok && isNotifMuted(p, notifType) {
-			return false
-		}
 		if !canDeliverIssueNotification(ctx, canViewIssue, workspaceID, recipientID, issueID, notifType) {
 			return false
 		}
 	}
 
-	item, err := queries.CreateInboxItem(ctx, db.CreateInboxItemParams{
-		ID:            dbid.NewV7(),
-		WorkspaceID:   parseUUID(workspaceID),
-		RecipientType: recipientType,
-		RecipientID:   parseUUID(recipientID),
-		Type:          notifType,
-		Severity:      severity,
-		IssueID:       parseUUID(issueID),
-		Title:         title,
-		Body:          util.StrToText(body),
-		ActorType:     util.StrToText(e.ActorType),
-		ActorID:       optionalUUID(e.ActorID),
-		Details:       details,
-	})
+	_, inserted, err := inbox.Deliver(ctx, queries, bus, issueNotification(e, recipientType, recipientID,
+		workspaceID, issueID, issueStatus, notifType, severity, title, body, details, nil))
 	if err != nil {
 		slog.Error("direct notification creation failed",
 			"issue_id", issueID, "recipient_id", recipientID, "type", notifType, "error", err)
 		return false
 	}
+	return inserted
+}
 
-	resp := inboxItemToResponse(item)
-	resp["issue_status"] = issueStatus
-	bus.Publish(events.Event{
-		Type:        protocol.EventInboxNew,
-		WorkspaceID: workspaceID,
-		ActorType:   e.ActorType,
-		ActorID:     e.ActorID,
-		Payload:     map[string]any{"item": resp},
-	})
-	return true
+// createMemberInboxItem delivers one issue notification to a member, honoring
+// the recipient's stored preferences and live task visibility, and reports
+// whether an inbox row was actually written.
+func createMemberInboxItem(
+	ctx context.Context,
+	queries *db.Queries,
+	bus *events.Bus,
+	recipientID string,
+	workspaceID string,
+	e events.Event,
+	targetIssueID string,
+	issueStatus string,
+	notifType string,
+	severity string,
+	title string,
+	body string,
+	details []byte,
+	prefs inbox.Preferences,
+	canViewIssue issueViewAuthorizer,
+) bool {
+	if p, ok := prefs[recipientID]; ok && inbox.Muted(p, notifType) {
+		return false
+	}
+	if !canDeliverIssueNotification(ctx, canViewIssue, workspaceID, recipientID, targetIssueID, notifType) {
+		return false
+	}
+	_, inserted, err := inbox.Deliver(ctx, queries, bus, issueNotification(e, "member", recipientID,
+		workspaceID, targetIssueID, issueStatus, notifType, severity, title, body, details, prefs))
+	if err != nil {
+		slog.Error("member notification creation failed",
+			"issue_id", targetIssueID, "recipient_id", recipientID, "type", notifType, "error", err)
+		return false
+	}
+	return inserted
+}
+
+// notifyProjectSubscribers delivers one issue event to the members watching the
+// issue's project. It runs after the issue-level fanout and receives that
+// fanout's recipient set, so no member hears about the same change twice.
+func notifyProjectSubscribers(
+	ctx context.Context,
+	queries *db.Queries,
+	bus *events.Bus,
+	issueID string,
+	issueStatus string,
+	workspaceID string,
+	e events.Event,
+	exclude map[string]bool,
+	notifType string,
+	severity string,
+	title string,
+	body string,
+	details []byte,
+	canViewIssue issueViewAuthorizer,
+) {
+	subs, err := queries.ListProjectSubscribersForIssue(ctx, parseUUID(issueID))
+	if err != nil {
+		slog.Error("failed to list project subscribers", "issue_id", issueID, "error", err)
+		return
+	}
+	memberIDs := make([]string, 0, len(subs))
+	for _, sub := range subs {
+		subID := util.UUIDToString(sub.UserID)
+		if exclude[subID] {
+			continue
+		}
+		if subID == e.ActorID {
+			continue
+		}
+		memberIDs = append(memberIDs, subID)
+	}
+	if len(memberIDs) == 0 {
+		return
+	}
+	userPrefs := loadUserPrefs(ctx, queries, workspaceID, memberIDs)
+	for _, subID := range memberIDs {
+		createMemberInboxItem(ctx, queries, bus, subID, workspaceID, e, issueID, issueStatus,
+			notifType, severity, title, body, details, userPrefs, canViewIssue)
+	}
+}
+
+// notifyDelegatedIssueCreated tells the human behind an agent-created issue
+// that it exists. The delegated tier otherwise stays silent until a handoff
+// status, which left a new top-level issue findable only from the comment of
+// the run that filed it (MUL-9314). It reads the delegated subscription the
+// subscriber listener wrote for this same event, and adds each recipient to
+// skip so the project fanout that follows does not notify them twice.
+//
+// A sub-issue under a parent the human already watches stays quiet: the parent
+// leads there, and an agent splitting work into many children is the noise
+// the delegated tier exists to suppress (MUL-5483).
+func notifyDelegatedIssueCreated(
+	ctx context.Context,
+	queries *db.Queries,
+	bus *events.Bus,
+	issue handler.IssueResponse,
+	e events.Event,
+	skip map[string]bool,
+	canViewIssue issueViewAuthorizer,
+) {
+	if issue.CreatorType != "agent" {
+		return
+	}
+	subs, err := queries.ListIssueSubscribers(ctx, parseUUID(issue.ID))
+	if err != nil {
+		slog.Error("delegated issue_created: list subscribers failed", "issue_id", issue.ID, "error", err)
+		return
+	}
+	for _, sub := range subs {
+		subID := util.UUIDToString(sub.UserID)
+		if sub.UserType != "member" || sub.Reason != "delegated" || skip[subID] {
+			continue
+		}
+		if issue.ParentIssueID != nil {
+			watchingParent, err := queries.IsIssueSubscriber(ctx, db.IsIssueSubscriberParams{
+				IssueID:  parseUUID(*issue.ParentIssueID),
+				UserType: "member",
+				UserID:   sub.UserID,
+			})
+			if err != nil {
+				slog.Error("delegated issue_created: parent subscription check failed",
+					"issue_id", issue.ID, "error", err)
+				continue
+			}
+			if watchingParent {
+				continue
+			}
+		}
+		skip[subID] = true
+		notifyDirect(ctx, queries, bus, "member", subID, issue.WorkspaceID, e, issue.ID, issue.Status,
+			"issue_created", "info", issue.Title, "", emptyDetails, canViewIssue)
+	}
+}
+
+// mentionScope maps the shared mention_via value to the private mention_scope
+// detail the inbox clients read, where a named mention is "direct".
+func mentionScope(via string) string {
+	if via == inbox.MentionViaMember {
+		return "direct"
+	}
+	return via
 }
 
 // mentionDetails adds the mention expansion source without dropping existing
@@ -618,10 +958,14 @@ func mentionDetails(details []byte, scope string) []byte {
 }
 
 // notifyMentionedMembers creates inbox items for each @mentioned member,
-// excluding the actor and any IDs in the skip set. Every resolved recipient
-// must be able to open the issue before either an inbox row or WebSocket event
-// is created. Direct member mentions already receive their task-level grant in
-// the issue/comment write transaction before this synchronous listener runs.
+// excluding the actor and any IDs in the skip set. When an @all mention is
+// present, all workspace members are notified (excluding agents). Returns the
+// members that received a row.
+//
+// Every resolved recipient must be able to open the issue before either an
+// inbox row or WebSocket event is created. Direct member mentions already
+// receive their task-level grant in the issue/comment write transaction before
+// this synchronous listener runs.
 func notifyMentionedMembers(
 	bus *events.Bus,
 	queries *db.Queries,
@@ -631,13 +975,24 @@ func notifyMentionedMembers(
 	issueTitle string,
 	issueStatus string,
 	title string,
+	body string,
 	skip map[string]bool,
 	details []byte,
 	canViewIssue issueViewAuthorizer,
-) {
-	// Collect the member IDs and how each one was addressed. A direct mention
-	// wins over an expanded scope when the same member appears more than once.
-	recipientScopes := map[string]string{}
+) map[string]bool {
+	notified := map[string]bool{}
+	// Collect the set of member IDs to notify, each with how the mention
+	// reached them. Naming someone outranks reaching them through a squad,
+	// which outranks @all.
+	recipientIDs := map[string]bool{}
+	via := map[string]string{}
+	reach := func(id, how string) {
+		recipientIDs[id] = true
+		if via[id] == inbox.MentionViaMember || (via[id] == inbox.MentionViaSquad && how == inbox.MentionViaAll) {
+			return
+		}
+		via[id] = how
+	}
 
 	hasAll := false
 	var squadIDs []string
@@ -647,7 +1002,10 @@ func notifyMentionedMembers(
 			continue
 		}
 		if m.Type == "member" {
-			recipientScopes[m.ID] = "direct"
+			if _, err := util.ParseUUID(m.ID); err != nil {
+				continue
+			}
+			reach(m.ID, inbox.MentionViaMember)
 		}
 		if m.Type == "squad" {
 			squadIDs = append(squadIDs, m.ID)
@@ -669,10 +1027,7 @@ func notifyMentionedMembers(
 		}
 		for _, sm := range members {
 			if sm.MemberType == "member" {
-				id := util.UUIDToString(sm.MemberID)
-				if _, directlyMentioned := recipientScopes[id]; !directlyMentioned {
-					recipientScopes[id] = "squad"
-				}
+				reach(util.UUIDToString(sm.MemberID), inbox.MentionViaSquad)
 			}
 		}
 	}
@@ -684,68 +1039,43 @@ func notifyMentionedMembers(
 			slog.Error("failed to list members for @all mention", "workspace_id", e.WorkspaceID, "error", err)
 		} else {
 			for _, m := range members {
-				id := util.UUIDToString(m.UserID)
-				if _, alreadyAddressed := recipientScopes[id]; !alreadyAddressed {
-					recipientScopes[id] = "all"
-				}
+				reach(util.UUIDToString(m.UserID), inbox.MentionViaAll)
 			}
 		}
 	}
 
 	// Batch-load notification preferences for all mention recipients.
 	var mentionUserIDs []string
-	for id := range recipientScopes {
+	for id := range via {
 		if id != e.ActorID && !skip[id] {
 			mentionUserIDs = append(mentionUserIDs, id)
 		}
 	}
 	mentionPrefs := loadUserPrefs(context.Background(), queries, e.WorkspaceID, mentionUserIDs)
 
-	for id, scope := range recipientScopes {
+	for id := range via {
 		if id == e.ActorID || skip[id] {
-			continue
-		}
-		// Skip if mentions are muted by this user. This is deliberately a
-		// different group from `comments`: muting comment volume must not
-		// silence someone asking for you by name.
-		if p, ok := mentionPrefs[id]; ok && isNotifMuted(p, "mentioned") {
 			continue
 		}
 		if !canDeliverIssueNotification(context.Background(), canViewIssue, e.WorkspaceID, id, issueID, "mentioned") {
 			continue
 		}
-		item, err := queries.CreateInboxItem(context.Background(), db.CreateInboxItemParams{
-			ID:            dbid.NewV7(),
-			WorkspaceID:   parseUUID(e.WorkspaceID),
-			RecipientType: "member",
-			RecipientID:   parseUUID(id),
-			Type:          "mentioned",
-			Severity:      "info",
-			IssueID:       parseUUID(issueID),
-			Title:         title,
-			ActorType:     util.StrToText(e.ActorType),
-			ActorID:       optionalUUID(e.ActorID),
-			Details:       mentionDetails(details, scope),
-		})
+		_, inserted, err := inbox.Deliver(context.Background(), queries, bus, issueNotification(e, "member", id,
+			e.WorkspaceID, issueID, issueStatus, "mentioned", "info", title, body,
+			mentionDetails(withDetail(details, "mention_via", via[id]), mentionScope(via[id])), mentionPrefs))
 		if err != nil {
 			slog.Error("mention inbox creation failed", "mentioned_id", id, "error", err)
 			continue
 		}
-		resp := inboxItemToResponse(item)
-		resp["issue_status"] = issueStatus
-		bus.Publish(events.Event{
-			Type:        protocol.EventInboxNew,
-			WorkspaceID: e.WorkspaceID,
-			ActorType:   e.ActorType,
-			ActorID:     e.ActorID,
-			Payload:     map[string]any{"item": resp},
-		})
+		if inserted {
+			notified[id] = true
+		}
 	}
+	return notified
 }
 
 // registerNotificationListeners wires up event bus listeners that create inbox
-// notifications using the subscriber table. This replaces the old hardcoded
-// notification logic from inbox_listeners.go.
+// notifications using the subscriber table.
 //
 // NOTE: uses context.Background() because the event bus dispatches synchronously
 // within the HTTP request goroutine. Adding per-handler timeouts is a bus-level
@@ -788,7 +1118,17 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 		if issue.Description != nil && *issue.Description != "" {
 			mentions := parseMentions(*issue.Description)
 			notifyMentionedMembers(bus, queries, e, mentions, issue.ID, issue.Title, issue.Status,
-				issue.Title, skip, emptyDetails, canViewIssue)
+				issue.Title, "", skip, emptyDetails, canViewIssue)
+		}
+
+		notifyDelegatedIssueCreated(ctx, queries, bus, issue, e, skip, canViewIssue)
+
+		// Members watching the project hear about every new issue in it.
+		if issue.ProjectID != nil {
+			notifyProjectSubscribers(ctx, queries, bus, issue.ID, issue.Status, issue.WorkspaceID, e,
+				skip, "issue_created", "info",
+				issue.Title, "",
+				emptyDetails, canViewIssue)
 		}
 	})
 
@@ -914,6 +1254,18 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 			case handoff && issue.Status != issuestatus.Blocked:
 				archiveStaleTaskFailedInbox(ctx, queries, bus, e.WorkspaceID, issue.ID)
 			}
+
+			// After the status_changed rows above, so "moved to Done" leaves
+			// the actor's inbox together with the rest of the issue's
+			// notifications.
+			category, categoryErr := issuestatus.CategoryWithError(ctx, queries, parseUUID(e.WorkspaceID), issue.Status)
+			switch {
+			case categoryErr != nil:
+				slog.Warn("resolve issue status category for terminal-issue inbox archive; keeping rows",
+					"issue_id", issue.ID, "status", issue.Status, "error", categoryErr)
+			case category == issuestatus.CategoryDone, category == issuestatus.CategoryClosed:
+				archiveTerminalIssueInbox(ctx, queries, bus, e.WorkspaceID, issue.ID, e.ActorType, e.ActorID)
+			}
 		}
 
 		if priorityChanged, _ := payload["priority_changed"].(bool); priorityChanged {
@@ -987,7 +1339,7 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 					skip[agentOwnerID] = true
 				}
 				notifyMentionedMembers(bus, queries, e, added, issue.ID, issue.Title, issue.Status,
-					issue.Title, skip, emptyDetails, canViewIssue)
+					issue.Title, "", skip, emptyDetails, canViewIssue)
 			}
 		}
 	})
@@ -1040,18 +1392,20 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 			})
 		}
 
+		// Mentions first: a member who gets a `mentioned` row for this comment
+		// does not also get its `new_comment`, so one comment is one
+		// notification. A member who muted mentions still gets the comment.
+		mentioned := map[string]bool{}
+		if mentions := parseMentions(commentContent); len(mentions) > 0 {
+			skip := map[string]bool{e.ActorID: true}
+			mentioned = notifyMentionedMembers(bus, queries, e, mentions, issueID, issueTitle, issueStatus,
+				issueTitle, commentContent, skip, commentDetails, canViewIssue)
+		}
+
 		notifySubscribers(ctx, queries, bus, issueID, issueStatus, e.WorkspaceID, e,
-			nil, "new_comment", "info",
+			mentioned, "new_comment", "info",
 			issueTitle, commentContent,
 			commentDetails, canViewIssue)
-
-		// Notify @mentions in comment content.
-		mentions := parseMentions(commentContent)
-		if len(mentions) > 0 {
-			skip := map[string]bool{e.ActorID: true}
-			notifyMentionedMembers(bus, queries, e, mentions, issueID, issueTitle, issueStatus,
-				issueTitle, skip, commentDetails, canViewIssue)
-		}
 	})
 
 	// issue_reaction:added — notify the issue creator
@@ -1141,6 +1495,7 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 		}
 		agentID, _ := payload["agent_id"].(string)
 		issueID, _ := payload["issue_id"].(string)
+		taskID, _ := payload["task_id"].(string)
 		if issueID == "" {
 			return
 		}
@@ -1156,6 +1511,13 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 			exclude[agentID] = true
 		}
 
+		// The task id lets opening the notification land on the failed run
+		// in the issue's timeline.
+		details := emptyDetails
+		if taskID != "" {
+			details, _ = json.Marshal(map[string]string{"task_id": taskID})
+		}
+
 		notifySubscribers(ctx, queries, bus, issueID, issue.Status, e.WorkspaceID,
 			events.Event{
 				Type:        e.Type,
@@ -1165,28 +1527,23 @@ func registerNotificationListeners(bus *events.Bus, queries *db.Queries, pool *p
 			},
 			exclude, "task_failed", "action_required",
 			issue.Title, "",
-			emptyDetails, canViewIssue)
+			details, canViewIssue)
 	})
 }
 
-// inboxItemToResponse converts a db.InboxItem into a map suitable for
-// JSON-serializable event payloads (mirrors handler.inboxToResponse fields).
-func inboxItemToResponse(item db.InboxItem) map[string]any {
-	return map[string]any{
-		"id":             util.UUIDToString(item.ID),
-		"workspace_id":   util.UUIDToString(item.WorkspaceID),
-		"recipient_type": item.RecipientType,
-		"recipient_id":   util.UUIDToString(item.RecipientID),
-		"type":           item.Type,
-		"severity":       item.Severity,
-		"issue_id":       util.UUIDToPtr(item.IssueID),
-		"title":          item.Title,
-		"body":           util.TextToPtr(item.Body),
-		"read":           item.Read,
-		"archived":       item.Archived,
-		"created_at":     util.TimestampToString(item.CreatedAt),
-		"actor_type":     util.TextToPtr(item.ActorType),
-		"actor_id":       util.UUIDToPtr(item.ActorID),
-		"details":        json.RawMessage(item.Details),
+// withDetail returns details with one more string field. Details that are not
+// a JSON object are returned as they are.
+func withDetail(details []byte, key, value string) []byte {
+	fields := map[string]any{}
+	if len(details) > 0 {
+		if err := json.Unmarshal(details, &fields); err != nil || fields == nil {
+			return details
+		}
 	}
+	fields[key] = value
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return details
+	}
+	return out
 }

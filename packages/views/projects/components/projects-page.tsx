@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Trash2,
   X,
-} from "lucide-react";
+} from "@multica/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -153,6 +153,9 @@ const COLUMN_WIDTHS: Record<ProjectColumnKey, number> = {
   issues: 80,
   creator: 132,
   created: 104,
+  due_date: 116,
+  start_date: 116,
+  last_activity: 116,
 };
 const ACCESS_COLUMN_WIDTH = 96;
 
@@ -1091,7 +1094,6 @@ export function ProjectsPage() {
       <CollectionPageHeader
         icon={FolderKanban}
         title={t(($) => $.page.title)}
-        count={projects.length}
         actions={
           <CollectionPageHeaderAction
             icon={Plus}

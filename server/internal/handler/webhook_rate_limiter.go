@@ -265,6 +265,10 @@ return 1
 
 var webhookLimiterAllowScript = redis.NewScript(webhookLimiterAllowSrc)
 
+// webhookLimiterAllowSource exposes the script body for tests that want to
+// assert its ordering without a live Redis.
+func webhookLimiterAllowSource() string { return webhookLimiterAllowSrc }
+
 const webhookLimiterCheckSrc = `
 local key = KEYS[1]
 local cutoff = tonumber(ARGV[1])
@@ -278,12 +282,6 @@ return 1
 `
 
 var webhookLimiterCheckScript = redis.NewScript(webhookLimiterCheckSrc)
-
-// webhookLimiterAllowSource exposes the script body for tests that want to
-// assert structural invariants (e.g. trim before count before insert)
-// without spinning up a real Redis. Lower-cased "Source" makes the
-// test-only intent explicit.
-func webhookLimiterAllowSource() string { return webhookLimiterAllowSrc }
 
 type redisWebhookRateLimiter struct {
 	cfg       SlidingWindowRateLimit

@@ -10,3 +10,12 @@ sql:
         sql_package: "pgx/v5"
         emit_json_tags: true
         emit_empty_slices: true
+        # The private fork keeps its own project_members table beside the
+        # upstream project_member table. sqlc singularizes both to the same Go
+        # struct name; the private table is only addressed from raw SQL, so it
+        # stays out of the generated models.
+        omit_unused_structs: true
+        overrides:
+          - column: "issue_wakeup.condition"
+            go_type: "encoding/json.RawMessage"
+            nullable: true

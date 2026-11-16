@@ -1,146 +1,122 @@
-import { useLocale } from "../../i18n";
-import {
-  hasCompleteAssetSet,
-  type DownloadAssets,
-} from "../../utils/parse-release-assets";
-import { AppleIcon, WindowsIcon } from "./os-icons";
+"use client";
 
-interface Props {
-  assets: DownloadAssets;
-  /** GitHub releases escape hatch when the API cannot resolve an asset. */
-  fallbackHref?: string;
-}
+import { cn } from "@multica/ui/lib/utils";
+import { useLocale } from "../../i18n";
+import { SiteTextLink, focusRing } from "../../site/primitives";
+import { osOf, platformOf, type PlatformKey } from "../../utils/download-target";
+import type { DownloadAssets, DownloadKey } from "../../utils/parse-release-assets";
+import { DownloadLink } from "./download-link";
+import { OSIcon } from "./os-icons";
+
+type FormatLabel = "formatDmg" | "formatZip" | "formatExe" | "formatAppImage" | "formatDeb" | "formatRpm";
 
 /**
- * The private deployment release matrix. Keep this limited to the three
- * desktop platform variants that are built and supported for MissionOS.
+ * The private deployment release matrix: the builds the Lechun release
+ * workflow publishes (four macOS artifacts and the Windows x64 installer).
+ *
+ * 2026-08-30 coder(lq): Keep this limited to the platform variants that are
+ * built and supported for MissionOS. Older releases may still carry Linux
+ * assets; they stay parseable, but they are not offered here.
+ */
+const ROWS: { platform: PlatformKey; formats: [DownloadKey, FormatLabel][] }[] = [
+  { platform: "macArm64", formats: [["macArm64Dmg", "formatDmg"], ["macArm64Zip", "formatZip"]] },
+  { platform: "macX64", formats: [["macX64Dmg", "formatDmg"], ["macX64Zip", "formatZip"]] },
+  { platform: "winX64", formats: [["winX64Exe", "formatExe"]] },
+];
+
+const FORMAT_CHIP =
+  "inline-flex h-7 items-center rounded-site-inner border px-2.5 font-site-mono text-[0.75rem] transition-colors";
+
+/**
+ * Every build of the release, one row per OS and architecture. The
+ * visitor's own platform is marked, and each format downloads directly.
  */
 export function AllPlatforms({
   assets,
-  fallbackHref,
-}: Props) {
+  allReleasesUrl,
+  current,
+  onStart,
+}: {
+  assets: DownloadAssets;
+  /** The release repository's page, so the escape hatch stays on the private channel. */
+  allReleasesUrl: string;
+  /** The installer offered as this visitor's main download. */
+  current?: DownloadKey;
+  onStart?: (key: DownloadKey) => void;
+}) {
   const { t } = useLocale();
   const d = t.download.allPlatforms;
+  const currentPlatform = current ? platformOf(current) : undefined;
 
   return (
     <section
       id="all-platforms"
-      className="bg-white py-20 text-[#0a0d12] sm:py-24"
+      aria-labelledby="all-platforms-title"
+      className="overflow-hidden rounded-site-panel border border-site-line bg-site-surface"
     >
-      <div className="mx-auto max-w-[920px] px-4 sm:px-6 lg:px-8">
-        <h2 className="landing-serif text-[2.2rem] leading-[1.1] tracking-[-0.03em] sm:text-[2.6rem]">
+      <div className="flex items-center justify-between gap-4 border-b border-site-line px-4 py-3">
+        <h2 id="all-platforms-title" className="text-site-small text-site-ink">
           {d.title}
         </h2>
-
-        <div className="mt-10 overflow-hidden rounded-2xl border border-[#0a0d12]/10">
-          <Row
-            icon={<AppleIcon className="text-[#0a0d12]" />}
-            label={d.macArm64Label}
-            formats={[
-              {
-                label: d.formatDmg,
-                href: assets.macArm64Dmg,
-              },
-              {
-                label: d.formatZip,
-                href: assets.macArm64Zip,
-              },
-            ]}
-            unavailable={d.unavailable}
-          />
-          <Row
-            icon={<AppleIcon className="text-[#0a0d12]" />}
-            label={d.macX64Label}
-            formats={[
-              {
-                label: d.formatDmg,
-                href: assets.macX64Dmg,
-              },
-              {
-                label: d.formatZip,
-                href: assets.macX64Zip,
-              },
-            ]}
-            unavailable={d.unavailable}
-          />
-          <Row
-            icon={<WindowsIcon className="text-[#0a0d12]" />}
-            label={d.winX64Label}
-            formats={[
-              {
-                label: d.formatExe,
-                href: assets.winX64Exe,
-              },
-            ]}
-            unavailable={d.unavailable}
-            isLast
-          />
-        </div>
-        {fallbackHref && !hasCompleteAssetSet(assets) ? (
-          <p className="mt-6 text-label text-[#0a0d12]/60">
-            <a
-              href={fallbackHref}
-              className="underline decoration-[#0a0d12]/30 underline-offset-4 hover:text-[#0a0d12] hover:decoration-[#0a0d12]/70"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t.download.footer.allReleases}
-            </a>
-          </p>
-        ) : null}
+        <SiteTextLink href={allReleasesUrl} external className="text-site-small text-site-muted hover:text-site-ink">
+          {d.allReleases}
+        </SiteTextLink>
       </div>
+      <ul>
+        {ROWS.map(({ platform, formats }) => {
+          const [osName, arch] = t.download.platforms[platform].split(" · ");
+          const isCurrent = platform === currentPlatform;
+          return (
+            <li
+              key={platform}
+              className={cn(
+                "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-site-rule px-4 py-3 first:border-t-0",
+                isCurrent && "bg-site-sunken",
+              )}
+            >
+              <OSIcon os={osOf(formats[0]![0])} size={16} className="shrink-0 text-site-ink-secondary" aria-hidden />
+              <span className="flex min-w-fit flex-1 items-center gap-1.5 text-site-small">
+                <span className="text-site-ink">{osName}</span>
+                <span className="text-site-muted">{arch}</span>
+                {isCurrent ? (
+                  <span className="ml-1 rounded-site-inner border border-site-line bg-site-surface px-1.5 py-0.5 text-[0.75rem] text-site-ink-secondary">
+                    {d.thisDevice}
+                  </span>
+                ) : null}
+              </span>
+              <span className="flex gap-1.5">
+                {formats.map(([key, label]) => {
+                  const href = assets[key];
+                  return href ? (
+                    <DownloadLink
+                      key={key}
+                      downloadKey={key}
+                      href={href}
+                      onStart={onStart}
+                      className={cn(
+                        FORMAT_CHIP,
+                        "border-site-line bg-site-surface text-site-ink-secondary hover:border-site-line-strong hover:text-site-ink",
+                        focusRing,
+                      )}
+                    >
+                      {d[label]}
+                    </DownloadLink>
+                  ) : (
+                    <span
+                      key={key}
+                      aria-disabled="true"
+                      title={d.unavailable}
+                      className={cn(FORMAT_CHIP, "cursor-not-allowed border-site-rule text-site-faint")}
+                    >
+                      {d[label]}
+                    </span>
+                  );
+                })}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
-  );
-}
-
-// ------------------------------------------------------------
-// Row
-// ------------------------------------------------------------
-
-interface RowProps {
-  icon: React.ReactNode;
-  label: string;
-  formats: {
-    label: string;
-    href: string | undefined;
-  }[];
-  unavailable: string;
-  isLast?: boolean;
-}
-
-function Row({ icon, label, formats, unavailable, isLast }: RowProps) {
-  return (
-    <div
-      className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-5 ${isLast ? "" : "border-b border-[#0a0d12]/8"}`}
-    >
-      <div className="flex min-w-[220px] items-center gap-3">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0a0d12]/5">
-          {icon}
-        </span>
-        <span className="text-body font-medium">{label}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {formats.map((f) =>
-          f.href ? (
-            <a
-              key={f.label}
-              href={f.href}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#0a0d12]/12 bg-white px-3 py-1.5 text-label font-medium transition-colors hover:border-[#0a0d12]/30 hover:bg-[#0a0d12]/5"
-            >
-              {f.label}
-            </a>
-          ) : (
-            <span
-              key={f.label}
-              aria-disabled="true"
-              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-[#0a0d12]/8 bg-[#0a0d12]/5 px-3 py-1.5 text-label text-[#0a0d12]/40"
-              title={unavailable}
-            >
-              {f.label}
-            </span>
-          ),
-        )}
-      </div>
-    </div>
   );
 }

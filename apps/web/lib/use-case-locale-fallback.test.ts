@@ -10,7 +10,7 @@ vi.mock("fumadocs-core/source", () => ({
   loader: vi.fn(() => mockUseCasesSource),
 }));
 
-vi.mock("@/.source", () => ({
+vi.mock("@/.source/server", () => ({
   useCases: {
     toFumadocsSource: vi.fn(() => ({})),
   },
@@ -130,7 +130,8 @@ describe("use case source locale fallback", () => {
     };
 
     vi.mocked(useCasesSource.getPage).mockImplementation(
-      (slugs: string[] | undefined, lang?: string) => {
+      (slugs: string[] | undefined, options?: unknown) => {
+        const lang = typeof options === "string" ? options : undefined;
         const key = `${lang}:${slugs?.join("/") ?? ""}`;
         if (key === "ko:localized") {
           return localizedPage as ReturnType<typeof useCasesSource.getPage>;

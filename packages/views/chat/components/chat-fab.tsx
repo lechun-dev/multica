@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle } from "lucide-react";
+import { MessageCircle } from "@multica/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@multica/ui/lib/utils";
 import { useChatStore } from "@multica/core/chat";
@@ -17,14 +17,20 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@multica/ui/components/ui/tooltip";
+import { useIsMobile } from "@multica/ui/hooks/use-mobile";
 import { ShortcutKeycaps } from "../../common/shortcut-keycaps";
 import { useT } from "../../i18n";
 import { useWorkspaceTaskVisibility } from "../../issues/surface/visibility-context";
 
 const logger = createLogger("chat.ui");
 
+/**
+ * The floating launcher. From `md` up the bottom bar carries quick chat, so
+ * this is the launcher for narrow windows only.
+ */
 export function ChatFab() {
   const { t } = useT("chat");
+  const isMobile = useIsMobile();
   const wsId = useWorkspaceId();
   const { includeWorkspaceOwned, ready: visibilityReady } =
     useWorkspaceTaskVisibility();
@@ -38,16 +44,16 @@ export function ChatFab() {
     ...chatSessionsOptions(wsId, includeWorkspaceOwned),
     enabled: visibilityReady,
   });
-  // FAB only needs a boolean "is anything running", and only while the window
-  // is closed (when open, ChatWindow owns the detailed pending query). Gating
-  // on `enabled: !isOpen` keeps the minimised button off the per-message
-  // aggregate hot path entirely (MUL-4159).
+  // FAB only needs a boolean "is anything running", and only while it shows
+  // and the window is closed (when open, ChatWindow owns the detailed pending
+  // query). Gating on `enabled` keeps the minimised button off the
+  // per-message aggregate hot path entirely (MUL-4159).
   const { data: hasPending } = useQuery({
     ...hasPendingChatTasksOptions(wsId, includeWorkspaceOwned),
-    enabled: !isOpen && visibilityReady,
+    enabled: !isOpen && isMobile && visibilityReady,
   });
 
-  if (isOpen) return null;
+  if (isOpen || !isMobile) return null;
 
   const unreadSessionCount = countUnreadChatSessions(sessions);
   const isRunning = hasPending?.has_pending ?? false;

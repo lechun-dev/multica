@@ -40,7 +40,7 @@ type subjectlessGrantRepo struct{ GrantRepository }
 
 // legacyOnlyRepo deliberately exposes only the pre-unified Repository
 // contract. It proves an enabled deployment cannot silently fall back to
-// project_members after the canonical grant migration is turned on.
+// project_access_members after the canonical grant migration is turned on.
 type legacyOnlyRepo struct {
 	workspace        WorkspaceRole
 	projectWorkspace string

@@ -254,8 +254,10 @@ func TestOpenclawActiveConfigPathSpendsOneBudgetAcrossBothAttempts(t *testing.T)
 // generic retryable one.
 //
 // So this drives the real worst case and asserts both halves: the call graph is
-// five invocations, and path resolution's two share one deadline, leaving four
-// budgets.
+// six invocations, two pairs of which share a deadline — path resolution's two
+// and the config-schema pair (agents.list, then its agents.entries replacement) —
+// leaving four budgets: the two shared ones, the registry fallback, and the
+// managed mcp_config's full-config read.
 func TestPrepareOpenclawConfigWorstCaseCLIBudgets(t *testing.T) {
 	envRoot := t.TempDir()
 	workDir := filepath.Join(envRoot, "workdir")
@@ -272,8 +274,11 @@ func TestPrepareOpenclawConfigWorstCaseCLIBudgets(t *testing.T) {
 		"config validate --json": {err: errors.New("error: unknown command 'validate'")},
 		// 1b. fallback path resolution, under the same deadline as 1a
 		"config file": {stdout: userConfigPath},
-		// 2. pre-2026.6 schema read, which this host does not have
-		"config get agents.list --json": {err: errors.New("Config path not found: agents.list")},
+		// 2a. the schema generation whose per-agent list this host retired
+		"config get agents.list --json": {err: errors.New("Unknown config path: agents.list")},
+		// 2b. its keyed replacement, under the same deadline as 2a, on a host
+		// whose agents live in the registry
+		"config get agents.entries --json": {stdout: `{"error":"Config path is valid but unset: agents.entries"}`},
 		// 3. registry fallback
 		"agents list --json": {stdout: `[{"id":"scout"}]`},
 		// 4. full resolved config, reached only via a managed mcp_config
@@ -305,6 +310,7 @@ func TestPrepareOpenclawConfigWorstCaseCLIBudgets(t *testing.T) {
 		"config validate --json",
 		"config file",
 		"config get agents.list --json",
+		"config get agents.entries --json",
 		"agents list --json",
 		"config get --json",
 	}
@@ -324,5 +330,19 @@ func TestPrepareOpenclawConfigWorstCaseCLIBudgets(t *testing.T) {
 			"separate deadlines (%v vs %v); they answer the same question and must "+
 			"share one budget",
 			stub.calls[0].deadline, stub.calls[1].deadline)
+	}
+	// And that the config-schema pair shares its budget the same way, since a
+	// fresh deadline there is exactly what took the old ceiling to four.
+	if len(stub.calls) >= 4 {
+		if stub.calls[2].deadline != stub.calls[3].deadline {
+			t.Errorf("`config get agents.list --json` and `config get agents.entries --json` ran "+
+				"under separate deadlines (%v vs %v); they answer the same question and must "+
+				"share one budget, or the worst case grows a deadline",
+				stub.calls[2].deadline, stub.calls[3].deadline)
+		}
+		if stub.calls[4].deadline == stub.calls[2].deadline {
+			t.Errorf("the registry fallback shares the config-schema deadline; it reads a " +
+				"different source and must keep its own budget")
+		}
 	}
 }

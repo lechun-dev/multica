@@ -46,11 +46,16 @@ const ZOOM_MAX = 4.5;
  * - `"close-tab"`: Cmd/Ctrl+W intercepted — caller should send IPC to renderer
  * - `"open-settings"`: Cmd/Ctrl+, intercepted — caller should route the
  *   request to the tabbed main window
+ * - `{ action: "select-tab", key }`: Cmd/Ctrl+1..9 intercepted — caller
+ *   should route the requested browser-style tab position to the main window
+ * - `"new-window"`: Cmd/Ctrl+Shift+N intercepted — caller should open another
+ *   workspace in a new window
  */
 export type ShortcutResult =
   | boolean
   | "close-tab"
   | "open-settings"
+  | "new-window"
   | { action: "select-tab"; key: TabSelectionShortcutKey };
 
 export function handleAppShortcut(
@@ -123,6 +128,13 @@ export function handleAppShortcut(
     // Holding the chord must not queue one request per repeat.
     if (input.isAutoRepeat) return true;
     return "open-settings";
+  }
+
+  // Cmd/Ctrl + Shift + N → open another workspace in a new window. The
+  // renderer owns the workspace list, so main only forwards the request.
+  if (input.key.toLowerCase() === "n" && input.shift) {
+    if (input.isAutoRepeat) return true;
+    return "new-window";
   }
 
   // Cmd/Ctrl + W → close active tab (or window if last tab).

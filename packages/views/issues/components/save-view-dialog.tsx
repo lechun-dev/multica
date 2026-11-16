@@ -417,7 +417,7 @@ export function DraftDefinitionFields() {
                       onPressedChange={() => act.toggleCardProperty(opt.key)}
                       className="h-6 rounded-md px-2 text-caption text-muted-foreground hover:bg-muted/60 aria-pressed:border-transparent aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent/80"
                     >
-                      {t(($) => $.display[CARD_PROPERTY_LABEL_KEY[opt.key]])}
+                      {t(($) => $.display[CARD_PROPERTY_LABEL_KEY[opt.key as keyof typeof CARD_PROPERTY_LABEL_KEY]])}
                     </Toggle>
                   ))}
                   {workspaceProperties.map((property) => (

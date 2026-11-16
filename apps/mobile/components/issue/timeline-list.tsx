@@ -1,10 +1,18 @@
 /**
- * Oldest-first timeline with a one-shot latest-conversation landing. Mount
- * the loaded list separately from its loading placeholder so FlashList can
- * initialize against real data. Native MVCP preserves history reading during
- * resizes; no automatic following of new messages.
+ * Chronological issue timeline backed by FlashList: oldest-first with a
+ * one-shot latest-conversation landing. Mount the loaded list separately from
+ * its loading placeholder so FlashList can initialize against real data.
+ * Normal opens show the header; deep links start at the bottom and highlight a
+ * target when its row is rendered. Native MVCP keeps the viewport stable as
+ * asynchronous Markdown, images, and WebSocket patches change row heights.
  *
- * Inbox links retain the existing bottom landing and target-row highlight.
+ * Inbox links retain the existing bottom landing and target-row highlight. A
+ * failed run's notification names its task id, which lands on the failure
+ * notice the run posted.
+ *
+ * Avoid repeated scrollToEnd calls during content resizing: they can override
+ * user scrolling. New replies use the explicit jump-to-new chip instead of
+ * automatically following appends. Item separators provide spacing between rows.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -35,7 +43,9 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import type { ImageSequenceBlock } from "@multica/core/attachments/image-sequence";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { THEME } from "@/lib/theme";
+import { useT } from "@/lib/i18n";
 import { useCommentSelectStore } from "@/data/comment-select-store";
+import { resolveTimelineHighlight } from "@/lib/inbox-display";
 import { resolveTimelineInitialLanding, type TimelineInitialLanding } from "@/lib/timeline-initial-landing";
 
 interface Props {
@@ -127,39 +137,51 @@ export function TimelineList({
   // Gates single-shot per (commentId, nonce) tuple. Re-tap from inbox
   // bumps the nonce → ref no longer matches → effect re-fires.
   const lastStampRef = useRef<string | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<{ id: string; stamp: string } | null>(null);
+  const highlightedId = highlight?.id ?? null;
 
   // ── "New since last view" divider ─────────────────────────────────────
   // Snapshot the last-viewed timestamp ONCE on mount. Subsequent WS
   // appends shouldn't shift the divider — the user wants a stable
   // "where I was when I came back" boundary. The store update happens on
   // unmount, gated on the user having actually scrolled past the divider.
-  const lastViewedSnapshotRef = useRef<string | null | undefined>(undefined);
-  if (lastViewedSnapshotRef.current === undefined) {
-    lastViewedSnapshotRef.current =
-      useLastViewedStore.getState().getLastViewed(issue.id) ?? null;
-  }
+  const [lastViewedSnapshot] = useState(
+    () => useLastViewedStore.getState().getLastViewed(issue.id) ?? null,
+  );
   const dividerAnchorId = useMemo(() => {
-    const snapshot = lastViewedSnapshotRef.current;
+    const snapshot = lastViewedSnapshot;
     if (!snapshot) return null;
     // First entry strictly newer than the snapshot anchors the divider;
     // divider draws ABOVE this row. If everything is older, no divider.
     const found = data.find((r) => r.entry.created_at > snapshot);
     return found ? found.entry.id : null;
-  }, [data]);
+  }, [data, lastViewedSnapshot]);
   const dividerScrolledPastRef = useRef(false);
 
+  // A cached timeline can open without the target and gain it on refresh,
+  // possibly as a reply that leaves the row count unchanged, so the
+  // highlight is consumed only once its row exists.
+  const highlightTarget = useMemo(
+    () =>
+      highlightCommentId && entries
+        ? resolveTimelineHighlight(entries, highlightCommentId)
+        : null,
+    [entries, highlightCommentId],
+  );
+
   useEffect(() => {
-    if (!highlightCommentId || data.length === 0) return;
+    if (!highlightCommentId || !highlightTarget) return;
     const stamp = `${highlightCommentId}:${highlightNonce ?? ""}`;
     if (lastStampRef.current === stamp) return;
     lastStampRef.current = stamp;
+    setHighlight({ id: highlightTarget, stamp });
+  }, [highlightCommentId, highlightNonce, highlightTarget]);
 
-    setHighlightedId(highlightCommentId);
-
-    const fade = setTimeout(() => setHighlightedId(null), HIGHLIGHT_HOLD_MS);
+  useEffect(() => {
+    if (!highlight) return;
+    const fade = setTimeout(() => setHighlight(null), HIGHLIGHT_HOLD_MS);
     return () => clearTimeout(fade);
-  }, [highlightCommentId, highlightNonce, data.length]);
+  }, [highlight]);
 
   // ── New-comment-while-reading chip ────────────────────────────────────
   // After landing, if WS appends new entries while the user is NOT at the
@@ -262,7 +284,7 @@ export function TimelineList({
     (info: { viewableItems: ViewToken[] }) => handlerRef.current(info),
     [],
   );
-  const viewabilityCallbackPairs = useRef([
+  const [viewabilityCallbackPairs] = useState(() => [
     {
       viewabilityConfig,
       onViewableItemsChanged: stableViewabilityHandler,
@@ -390,7 +412,7 @@ export function TimelineList({
         onMomentumScrollBegin={() =>
           useCommentSelectStore.getState().clear()
         }
-        viewabilityConfigCallbackPairs={viewabilityCallbackPairs.current}
+        viewabilityConfigCallbackPairs={viewabilityCallbackPairs}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
@@ -422,11 +444,12 @@ function RowSeparator() {
  * disappears the next time the user scrolls past and unmounts the screen).
  */
 function UnreadDivider() {
+  const { t } = useT("issues");
   return (
     <View className="flex-row items-center gap-2 px-4">
       <View className="flex-1 h-px bg-destructive/40" />
       <Text className="text-[10px] uppercase tracking-wider font-medium text-destructive">
-        New
+        {t("new_badge")}
       </Text>
       <View className="flex-1 h-px bg-destructive/40" />
     </View>
@@ -452,13 +475,17 @@ function NewCommentChip({
   onPress: () => void;
 }) {
   const { colorScheme } = useColorScheme();
+  const { t } = useT("issues");
   const fg = THEME[colorScheme].primaryForeground;
   return (
     <Pressable
       onPress={onPress}
       className="absolute bottom-3 self-center px-3.5 py-1.5 rounded-full bg-primary active:opacity-80 flex-row items-center gap-1.5"
       accessibilityRole="button"
-      accessibilityLabel={`Jump to ${count} new ${count === 1 ? "message" : "messages"}`}
+      accessibilityLabel={t(
+        count === 1 ? "jump_a11y_one" : "jump_a11y_other",
+        { count },
+      )}
       style={{
         // shadow comes from system, not Tailwind — keeps the chip readable
         // against either light or dark timeline content beneath.

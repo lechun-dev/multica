@@ -123,6 +123,7 @@ const mockViewState: {
   toggleSwimlaneCollapsed: (key: string) => void;
   hideStatus: (s: string) => void;
   showStatus: (s: string) => void;
+  hiddenStatuses: string[];
   priorityFilters?: string[];
   assigneeFilters?: any[];
   includeNoAssignee?: boolean;
@@ -145,6 +146,7 @@ const mockViewState: {
   toggleSwimlaneCollapsed: vi.fn(),
   hideStatus: vi.fn(),
   showStatus: vi.fn(),
+  hiddenStatuses: [],
   priorityFilters: [],
   assigneeFilters: [],
   includeNoAssignee: false,
@@ -657,7 +659,6 @@ describe("SwimLaneView", () => {
         issues={mockIssues.filter((i) => i.status === "todo")}
         unfilteredIssues={mockIssues}
         visibleStatuses={["todo"]}
-        hiddenStatuses={["in_progress", "done"]}
         onMoveIssue={vi.fn()}
       />,
     );
@@ -711,7 +712,6 @@ describe("SwimLaneView", () => {
       <SwimLaneView
         issues={[parent]}
         visibleStatuses={["todo"]}
-        hiddenStatuses={["done"]}
         groupBranches={makeServerBranches(descriptors, [parent])}
         onMoveIssue={vi.fn()}
       />,
@@ -811,28 +811,6 @@ describe("SwimLaneView", () => {
     const links = screen.getAllByRole("link", { name: "Open parent issue" });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", expect.stringContaining("parent-1"));
-  });
-
-  it("renders HiddenColumnsPanel only when hiddenStatuses is non-empty", () => {
-    const { unmount } = renderWithI18n(
-      <SwimLaneView
-        issues={mockIssues}
-        onMoveIssue={vi.fn()}
-      />,
-    );
-    expect(screen.queryByText("Hidden columns")).not.toBeInTheDocument();
-    unmount();
-
-    renderWithI18n(
-      <SwimLaneView
-        issues={mockIssues}
-        visibleStatuses={["todo", "in_progress", "cancelled"]}
-        hiddenStatuses={["done"]}
-        onMoveIssue={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Hidden columns")).toBeInTheDocument();
-    expect(screen.getByText("Done")).toBeInTheDocument();
   });
 
   it("calls onMoveIssue on drag-and-drop end", () => {
@@ -941,54 +919,6 @@ describe("SwimLaneView", () => {
     );
     // Moving lanes within Unstarted must preserve the concrete Backlog key.
     expect(mockOnMoveIssue.mock.calls[0]![1]).toHaveProperty("status", "todo");
-  });
-
-  it("renders count for hidden statuses from in-memory statusTotals", () => {
-    renderWithI18n(
-      <SwimLaneView
-        issues={mockIssues}
-        visibleStatuses={["in_progress", "done", "cancelled"]}
-        hiddenStatuses={["backlog"]}
-        onMoveIssue={vi.fn()}
-      />,
-    );
-
-    const panel = screen.getByText("Hidden columns").parentElement!.parentElement!;
-    expect(panel).toHaveTextContent("Backlog");
-    expect(panel).not.toHaveTextContent("In Progress");
-    // The parent represented by a lane header is not counted as a card.
-    expect(panel).toHaveTextContent("1");
-  });
-
-  it("hidden-column totals come from unfilteredIssues when provided", () => {
-    const unfiltered: Issue[] = [
-      ...mockIssues,
-      {
-        ...mockIssues[2]!,
-        id: "blocked-1",
-        identifier: "PROJ-99",
-        title: "Blocked Issue",
-        status: "blocked",
-        position: 500,
-      },
-    ];
-
-    renderWithI18n(
-      <SwimLaneView
-        issues={mockIssues}
-        unfilteredIssues={unfiltered}
-        visibleStatuses={["done", "cancelled"]}
-        hiddenStatuses={["backlog", "in_progress", "blocked"]}
-        onMoveIssue={vi.fn()}
-      />,
-    );
-
-    const panel = screen.getByText("Hidden columns").parentElement!.parentElement!;
-    expect(panel).toHaveTextContent("Backlog");
-    expect(panel).toHaveTextContent("In Progress");
-    const counts = [...panel.querySelectorAll("span")].map((el) => el.textContent);
-    expect(counts).toContain("1");
-    expect(counts.filter((count) => count === "1")).toHaveLength(3);
   });
 
   const multiParentIssues: Issue[] = [
@@ -1770,7 +1700,7 @@ describe("SwimLaneView", () => {
     });
   });
 
-  it("filters batch-fetched children using API-derived running issue ids", async () => {
+  it.each([false, true])("filters batch-fetched children by agent activity (idle=%s)", async (idle) => {
     mockViewState.swimlaneGrouping = "parent";
 
     const grandparent: Issue = {
@@ -1846,7 +1776,9 @@ describe("SwimLaneView", () => {
           priorityFilters: [],
           assigneeFilters: [],
           includeNoAssignee: false,
-          agentRunningFilter: true,
+          agentRunningFilter: !idle,
+          agentIdleFilter: idle,
+          activeIssueIds: new Set(["gc-running"]),
           runningIssueIds: new Set(["gc-running"]),
           creatorFilters: [],
           projectFilters: [],
@@ -1863,8 +1795,8 @@ describe("SwimLaneView", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Running Child")).toBeInTheDocument();
-      expect(screen.queryByText("Non-running Child")).toBeNull();
+      expect(screen.getByText(idle ? "Non-running Child" : "Running Child")).toBeInTheDocument();
+      expect(screen.queryByText(idle ? "Running Child" : "Non-running Child")).toBeNull();
     });
   });
 

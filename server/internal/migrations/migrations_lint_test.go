@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,23 +49,13 @@ var legacyDuplicateMigrationStems = map[string][]string{
 	"124": {"124_autopilot_run_planned_at", "124_channel_generalization", "124_task_prepare_lease"},
 	"127": {"127_issue_pull_request_reference_only", "127_task_squad_id", "127_user_composio_connection"},
 	"128": {"128_agent_task_queue_runtime_mcp_overlay", "128_autopilot_collaborator", "128_comment_routing_escalation"},
-	// 2026-08-27 coder(lq): Both migrations shipped independently before the
-	// private and upstream histories were merged. Preserve their recorded names
-	// so existing private deployments do not try to recreate project_members.
-	"404": {"404_agent_starter_prompts", "404_project_members"},
-	// 2026-09-02 coder(lq): The private release stream renumbered the upstream
-	// index migrations to make room for private project-permission migrations.
-	// These pairs were included in beta releases already, so keep both stems
-	// stable; changing either name would replay an already-applied migration.
-	"441": {"441_agent_runtime_online_last_seen_index", "441_runtime_profile_add_codearts"},
-	"442": {"442_agent_runtime_offline_last_seen_index", "442_vcs_reference_only_repair"},
-	"443": {"443_issue_project_status_index", "443_project_created_by"},
-	"444": {"444_comment_recovery_settled_at", "444_github_pr_head_sha_index"},
-	// 2026-09-08 coder(lq): Both 462 migrations shipped in the v0.4.76
-	// latest images before this collision was caught by release verification.
-	// Keep their recorded names stable so existing deployments do not replay
-	// agent_daily_stats under a new version and fail on the existing table.
-	"462": {"462_agent_daily_stats", "462_projectauth_access_grants_project_unique"},
+	// 2026-11-16 coder(lq): The upstream sync reconciled the private and
+	// upstream histories. Private migrations that reused an upstream number
+	// (404, 441-444, 462 among them) now live at 661+, and the upstream files
+	// they had displaced are back at their canonical numbers, so those
+	// historical duplicate prefixes no longer exist. cmd/migrate keeps
+	// privateVersionAliases so a database that applied the old numbering adopts
+	// the new version instead of replaying it.
 }
 
 var migrationPrefixPattern = regexp.MustCompile(`^(\d+)_`)
@@ -163,11 +152,13 @@ func migrationFilesForLint(t *testing.T, pattern string) []string {
 func realMigrationsDir(t *testing.T) string {
 	t.Helper()
 
-	_, self, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve migration lint test path")
+	// Relative to the package directory go test runs in; runtime.Caller
+	// would return a module path under -trimpath.
+	dir, err := filepath.Abs(filepath.Join("..", "..", "migrations"))
+	if err != nil {
+		t.Fatalf("resolve migrations dir: %v", err)
 	}
-	return filepath.Clean(filepath.Join(filepath.Dir(self), "..", "..", "migrations"))
+	return dir
 }
 
 func splitMigrationFilename(name string) (stem, direction string, ok bool) {

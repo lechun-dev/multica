@@ -100,6 +100,10 @@ func (s *deadlineSettleStore) Resolve(context.Context, string) (claimState, erro
 	return claimHeld, nil
 }
 
+func (s *deadlineSettleStore) ClaimState(context.Context, string) (claimState, error) {
+	return claimHeld, nil
+}
+
 func (s *deadlineSettleStore) ClaimBudget() time.Duration { return s.budget }
 
 func (s *deadlineSettleStore) settleAttempts() int {

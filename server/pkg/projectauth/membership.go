@@ -72,7 +72,7 @@ func (s *Service) PromoteMember(ctx context.Context, projectID, userID string, m
 }
 
 // 2026-08-24 coder(lq): Perform the two tenant checks that cannot be represented by a
-// simple project_members foreign key: the project exists and the user belongs
+// simple project_access_members foreign key: the project exists and the user belongs
 // to the same native workspace.
 func (s *Service) AddMember(ctx context.Context, actor Subject, projectID, userID string, role ProjectRole) error {
 	enabled, err := s.mutationEnabled()

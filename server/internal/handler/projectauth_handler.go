@@ -21,7 +21,7 @@ import (
 // then perform one UPDATE ... RETURNING so chat cleanup/broadcast semantics
 // stay identical to the upstream bulk path without changing generated SQL.
 func (h *Handler) cancelAgentTasksWithProjectPermission(ctx context.Context, agentID pgtype.UUID, userID, workspaceID string) ([]db.AgentTaskQueue, error) {
-	tasks, err := h.Queries.ListAgentTasks(ctx, agentID)
+	tasks, err := h.Queries.ListAgentTasksUnpaginated(ctx, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -900,7 +900,7 @@ func dashboardProjectVisibilityPredicate(projectExpr, workspaceRef, userRef stri
 	// 2026-09-01 coder(lq): Dashboard aggregates are another indirect
 	// project-list surface. Keep workspace-owner bypass and canonical project
 	// grants in the same predicate so an aggregate cannot be probed by UUID or
-	// exposed through the old project_members table. Respect the same deployment
+	// exposed through the old project_access_members table. Respect the same deployment
 	// switch used by project/task lists.
 	ownerClause := fmt.Sprintf(`(%s AND EXISTS (
 		SELECT 1 FROM member m

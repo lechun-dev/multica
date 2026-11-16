@@ -1205,7 +1205,7 @@ func projectPermissionSchemaMissing(err error) bool {
 // 2026-09-01 coder(lq): Once the project-permission feature is enabled, the
 // unified ACL schema is authoritative. Missing overlay tables/columns must be
 // surfaced as a migration failure instead of silently falling back to legacy
-// project_members or issue_permissions data.
+// project_access_members or issue_permissions data.
 func wrapProjectPermissionRepositoryError(err error) error {
 	if err == nil {
 		return nil
@@ -1446,7 +1446,7 @@ func (r *projectAuthRepository) AddProjectMember(ctx context.Context, projectID,
 		role = projectauth.ProjectOwner
 	}
 	_, err = r.db.Exec(ctx, `
-		INSERT INTO project_members (project_id, user_id, role, custom_role_id)
+		INSERT INTO project_access_members (project_id, user_id, role, custom_role_id)
 		SELECT $1, $2, $3
 			, (SELECT id FROM project_permission_roles WHERE workspace_id = (SELECT workspace_id FROM project WHERE id=$1) AND role_key=$3 AND is_system=false)
 		WHERE EXISTS (
@@ -1479,7 +1479,7 @@ func (r *projectAuthRepository) PromoteProjectMember(ctx context.Context, projec
 		minimumRole = projectauth.ProjectOwner
 	}
 	_, err = r.db.Exec(ctx, `
-		INSERT INTO project_members (project_id, user_id, role)
+		INSERT INTO project_access_members (project_id, user_id, role)
 		SELECT $1, $2, CASE WHEN EXISTS (SELECT 1 FROM project p WHERE p.id=$1 AND p.created_by=$2::uuid) THEN 'owner' ELSE $3 END
 		WHERE EXISTS (
 			SELECT 1 FROM project p
@@ -1488,12 +1488,12 @@ func (r *projectAuthRepository) PromoteProjectMember(ctx context.Context, projec
 		)
 		ON CONFLICT (project_id, user_id)
 		DO UPDATE SET role = CASE
-			WHEN project_members.custom_role_id IS NOT NULL THEN project_members.role
-			WHEN CASE project_members.role
+			WHEN project_access_members.custom_role_id IS NOT NULL THEN project_access_members.role
+			WHEN CASE project_access_members.role
 				WHEN 'owner' THEN 4 WHEN 'manager' THEN 3 WHEN 'member' THEN 2 ELSE 1 END
 				>= CASE EXCLUDED.role
 				WHEN 'owner' THEN 4 WHEN 'manager' THEN 3 WHEN 'member' THEN 2 ELSE 1 END
-			THEN project_members.role
+			THEN project_access_members.role
 			ELSE EXCLUDED.role
 		END, updated_at = now()`, projectID, userID, minimumRole)
 	if err != nil {
@@ -1539,7 +1539,7 @@ func (r *projectAuthRepository) RemoveProjectMember(ctx context.Context, project
 			return projectauth.ErrLastOwner
 		}
 	}
-	if _, err := r.db.Exec(ctx, `DELETE FROM project_members WHERE project_id = $1 AND user_id = $2`, projectID, userID); err != nil {
+	if _, err := r.db.Exec(ctx, `DELETE FROM project_access_members WHERE project_id = $1 AND user_id = $2`, projectID, userID); err != nil {
 		return wrapProjectPermissionRepositoryError(err)
 	}
 	_, err = r.db.Exec(ctx, `DELETE FROM projectauth_access_grants WHERE project_id=$1 AND issue_id IS NULL AND subject_type='user' AND subject_id=$2`, projectID, userID)

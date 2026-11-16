@@ -117,7 +117,7 @@ func handoverFixture(t *testing.T) (*testutil.Fixture, string, string, string, s
 	fx.Cleanup(t, `DELETE FROM projectauth_grant_constraints WHERE workspace_id=$1`, ws)
 	fx.Cleanup(t, `DELETE FROM projectauth_access_grants WHERE workspace_id=$1`, ws)
 	fx.Cleanup(t, `DELETE FROM projectauth_issue_access_grants WHERE workspace_id=$1`, ws)
-	fx.Cleanup(t, `DELETE FROM project_members WHERE project_id IN (SELECT project_id FROM projectauth_access_grants WHERE workspace_id=$1)`, ws)
+	fx.Cleanup(t, `DELETE FROM project_access_members WHERE project_id IN (SELECT project_id FROM projectauth_access_grants WHERE workspace_id=$1)`, ws)
 	fx.InsertNoID(t, "directory_reporting_lines", testutil.Cols{"workspace_id": ws, "user_id": source, "provider": "dingtalk", "external_user_id": "source", "manager_external_id": "0201243712852502", "sync_status": "complete", "successful_at": time.Now()}, "workspace_id=$1 AND user_id=$2", ws, source)
 	fx.InsertNoID(t, "directory_reporting_lines", testutil.Cols{"workspace_id": ws, "user_id": recipient, "provider": "dingtalk", "external_user_id": "0201243712852502", "sync_status": "complete", "successful_at": time.Now()}, "workspace_id=$1 AND user_id=$2", ws, recipient)
 	return fx, ws, source, member, recipient

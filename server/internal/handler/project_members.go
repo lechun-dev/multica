@@ -56,7 +56,7 @@ func (h *Handler) projectSubject(w http.ResponseWriter, r *http.Request, project
 	return projectauth.Subject{UserID: userID, WorkspaceID: workspaceID, WorkspaceRole: projectauth.WorkspaceRole(member.Role)}, true
 }
 
-func (h *Handler) ListProjectMembers(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) ListProjectAccessMembers(w http.ResponseWriter, r *http.Request) {
 	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
@@ -102,7 +102,7 @@ func (h *Handler) AddProjectMember(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *Handler) RemoveProjectMember(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) RemoveProjectAccessMember(w http.ResponseWriter, r *http.Request) {
 	if !h.requireProjectAuthorizationEnabled(w) {
 		return
 	}

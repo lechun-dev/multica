@@ -1,5 +1,12 @@
 import { autoUpdater, type UpdateDownloadedEvent } from "electron-updater";
-import { app, net, session, type BrowserWindow, ipcMain } from "electron";
+import {
+  app,
+  net,
+  session,
+  type BrowserWindow,
+  type MessageBoxOptions,
+  ipcMain,
+} from "electron";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import type {
@@ -27,6 +34,7 @@ import {
   resolveDesktopUpdateChannel,
   type DesktopVariant,
 } from "../shared/desktop-identity";
+import type { DaemonInstallPrep } from "./update-install-gate";
 
 // Silent background updates: electron-updater downloads on its own as soon
 // as `update-available` fires; we only surface UI when the package is fully
@@ -99,6 +107,11 @@ configureDesktopUpdateChannel(autoUpdater);
 
 const STARTUP_CHECK_DELAY_MS = 5_000;
 const PERIODIC_CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+// quitAndInstall only quits once the installer has been spawned. If the app is
+// still running this long afterwards, the install bailed and the daemon we
+// stopped for it must be brought back.
+const INSTALL_QUIT_WATCHDOG_MS = 10_000;
+
 const ELECTRON_UPDATE_SESSION = "electron-updater";
 
 const MAX_UPDATE_ERROR_LENGTH = 240;
@@ -134,6 +147,47 @@ export function formatUpdaterError(error: unknown): string {
     return `${message.slice(0, MAX_UPDATE_ERROR_LENGTH - 1)}…`;
   }
   return message;
+}
+
+// Injected so the updater does not own the daemon manager's state.
+export interface UpdaterDaemonGate {
+  prepare: (options: {
+    interruptActiveTasks: boolean;
+  }) => Promise<DaemonInstallPrep>;
+  resumeAfterAbortedInstall: () => void;
+  confirmInstallWhileBusy: (activeTasks: number) => Promise<boolean>;
+}
+
+export interface SetupAutoUpdaterOptions {
+  serverUrl?: string;
+  /** Kept for backwards compatibility with older callers. */
+  enabled?: boolean;
+  /** Optional per-build channel, used by the Lechun distribution. */
+  channel?: string;
+  /** Display name used in user-facing update errors. */
+  productName?: string;
+  daemonGate?: UpdaterDaemonGate;
+  platform?: NodeJS.Platform;
+}
+
+export function createElectronBusyInstallPrompt(
+  showMessageBox: (
+    options: MessageBoxOptions,
+  ) => Promise<{ response: number }>,
+): (activeTasks: number) => Promise<boolean> {
+  return async (activeTasks) => {
+    const tasks = activeTasks === 1 ? "1 agent task is" : `${activeTasks} agent tasks are`;
+    const { response } = await showMessageBox({
+      type: "question",
+      buttons: ["Install now", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "Install update",
+      message: `${tasks} running on this computer.`,
+      detail: "Installing now stops the local runtime and interrupts these tasks.",
+    });
+    return response === 0;
+  };
 }
 
 type RendererChannel =
@@ -254,17 +308,17 @@ function checkForUpdatesOnce(): Promise<unknown> {
 }
 
 export function setupAutoUpdater(
-  getMainWindow: () => BrowserWindow | null,
-  options: {
-    serverUrl?: string;
-    /** Kept for backwards compatibility with older callers. */
-    enabled?: boolean;
-    /** Optional per-build channel, used by the Lechun distribution. */
-    channel?: string;
-    /** Display name used in user-facing update errors. */
-    productName?: string;
-  } = {},
+  getMainWindows: () => readonly BrowserWindow[],
+  options: SetupAutoUpdaterOptions = {},
 ): void {
+  // Every main window mounts the update banner, so each one hears progress.
+  const broadcast = (channel: RendererChannel, payload: unknown) => {
+    for (const win of getMainWindows()) sendToLiveRenderer(win, channel, payload);
+  };
+  const platform = options.platform ?? process.platform;
+  // Only Windows locks a running executable against replacement; macOS and
+  // Linux keep their existing update path untouched.
+  const daemonGate = platform === "win32" ? (options.daemonGate ?? null) : null;
   const privateDeploymentUpdateMessage = `Updates are managed by your private ${options.productName ?? "deployment"} deployment administrator.`;
   // 2026-08-27 coder(lq): Desktop releases are published to the configured
   // public GitHub repository, so private deployments can safely use the same
@@ -304,14 +358,14 @@ export function setupAutoUpdater(
         ...file,
         url: resolveMacUpdateUrl(file.url, info.tag),
       };
-      sendToLiveRenderer(getMainWindow(), "updater:download-progress", { percent: 0 });
+      broadcast("updater:download-progress", { percent: 0 });
       const update = await prepareMacUpdate(
         resolvedFile,
         macUpdateCacheDirectory,
         info.version,
         process.arch,
         (percent) =>
-          sendToLiveRenderer(getMainWindow(), "updater:download-progress", {
+          broadcast("updater:download-progress", {
             percent,
           }),
         requestMacUpdateWithElectron,
@@ -387,10 +441,70 @@ export function setupAutoUpdater(
     }
   };
 
+  let updateReadyToInstall = false;
+  let installFlow: Promise<boolean> | null = null;
+  let quitRequested = false;
+  let finishing = false;
+  let appQuitting = false;
+
+  const finish = (install: boolean, manual: boolean): void => {
+    finishing = true;
+    const previousAutoInstall = autoUpdater.autoInstallOnAppQuit;
+    if (!install) autoUpdater.autoInstallOnAppQuit = false;
+    setTimeout(() => {
+      if (appQuitting) return;
+      finishing = false;
+      quitRequested = false;
+      autoUpdater.autoInstallOnAppQuit = previousAutoInstall;
+      daemonGate?.resumeAfterAbortedInstall();
+    }, INSTALL_QUIT_WATCHDOG_MS);
+    if (install && manual) autoUpdater.quitAndInstall(false, true);
+    else app.quit();
+  };
+
+  // All entry points join this promise. Once stopping starts, nobody cancels
+  // or replaces its PID wait, and no other flow can resume the daemon.
+  const installWithDaemonGate = (manual: boolean): Promise<boolean> => {
+    if (installFlow) return installFlow;
+    if (finishing || !daemonGate) return Promise.resolve(false);
+    installFlow = (async () => {
+      let install = true;
+      try {
+        const prep = await daemonGate.prepare({ interruptActiveTasks: false });
+        if (prep.kind === "busy") {
+          install = manual && await daemonGate.confirmInstallWhileBusy(prep.activeTasks);
+          if (install) await daemonGate.prepare({ interruptActiveTasks: true });
+        }
+      } catch (err) {
+        // Preserve the existing installer fallback if preparation fails.
+        console.error("[updater] daemon preparation failed; installing anyway:", err);
+      }
+      if (install) finish(true, manual);
+      else {
+        daemonGate.resumeAfterAbortedInstall();
+        if (quitRequested) finish(false, false);
+      }
+      return install;
+    })().finally(() => { installFlow = null; });
+    return installFlow;
+  };
+
+  if (daemonGate) {
+    app.on("will-quit", () => { appQuitting = true; });
+    app.on("before-quit", (event) => {
+      if (finishing || !updateReadyToInstall || !autoUpdater.autoInstallOnAppQuit) return;
+      event.preventDefault();
+      quitRequested = true;
+      void installWithDaemonGate(false).catch((err) => {
+        console.error("[updater] quit-time installation failed:", err);
+      });
+    });
+  }
+
   autoUpdater.on("update-available", (info) => {
     // Forwarded for renderer-side state tracking only; the notification UI
     // does not render an "available" affordance with autoDownload=true.
-    sendToLiveRenderer(getMainWindow(), "updater:update-available", {
+    broadcast("updater:update-available", {
       version: info.version,
       releaseNotes: info.releaseNotes,
     });
@@ -398,13 +512,13 @@ export function setupAutoUpdater(
       macUpdateInfo = info;
       void (async () => {
         await downloadMacUpdateOnce(info);
-        sendToLiveRenderer(getMainWindow(), "updater:update-downloaded", {
+        broadcast("updater:update-downloaded", {
           version: info.version,
           releaseNotes: info.releaseNotes,
         });
       })().catch((err) => {
         console.error("Failed to download macOS update:", err);
-        sendToLiveRenderer(getMainWindow(), "updater:update-error", {
+        broadcast("updater:update-error", {
           message: formatUpdaterError(err),
         });
       });
@@ -419,13 +533,14 @@ export function setupAutoUpdater(
   });
 
   autoUpdater.on("download-progress", (progress) => {
-    sendToLiveRenderer(getMainWindow(), "updater:download-progress", {
+    broadcast("updater:download-progress", {
       percent: progress.percent,
     });
   });
 
   autoUpdater.on("update-downloaded", (info: UpdateDownloadedEvent) => {
-    sendToLiveRenderer(getMainWindow(), "updater:update-downloaded", {
+    updateReadyToInstall = true;
+    broadcast("updater:update-downloaded", {
       version: info.version,
       releaseNotes: info.releaseNotes,
     });
@@ -433,7 +548,7 @@ export function setupAutoUpdater(
 
   autoUpdater.on("error", (err) => {
     console.error("Auto-updater error:", err);
-    sendToLiveRenderer(getMainWindow(), "updater:update-error", {
+    broadcast("updater:update-error", {
       message: formatUpdaterError(err),
     });
   });
@@ -444,7 +559,7 @@ export function setupAutoUpdater(
     if (!useMacCustomUpdater) return autoUpdater.downloadUpdate();
     if (!macUpdateInfo) throw new Error("No macOS update is available to download");
     const update = await downloadMacUpdateOnce(macUpdateInfo);
-    sendToLiveRenderer(getMainWindow(), "updater:update-downloaded", {
+    broadcast("updater:update-downloaded", {
       version: macUpdateInfo.version,
       releaseNotes: macUpdateInfo.releaseNotes,
     });
@@ -470,6 +585,12 @@ export function setupAutoUpdater(
         );
         app.quit();
         return { success: true };
+      }
+      if (daemonGate) {
+        const installed = await installWithDaemonGate(true);
+        return installed
+          ? { success: true }
+          : { success: false, error: "Update installation was cancelled." };
       }
       autoUpdater.quitAndInstall(false, true);
       return { success: true };

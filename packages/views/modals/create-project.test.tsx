@@ -13,6 +13,7 @@ const GRANT_ACCESS_LABEL = enProjects.permissions.add_members;
 const longRepoUrl =
   "https://github.com/multica-ai/a-very-long-repository-name-that-needs-a-tooltip";
 const apiRepoUrl = "https://github.com/multica-ai/api";
+const apiRepoDescription = "API and daemon runtime";
 const webRepoUrl = "https://github.com/multica-ai/web";
 
 const {
@@ -49,6 +50,7 @@ vi.mock("@tanstack/react-query", () => ({
   queryOptions: (options: unknown) => options,
 }));
 
+
 vi.mock("@multica/core/projects/mutations", () => ({
   useCreateProject: () => ({ mutateAsync: createProjectMock }),
 }));
@@ -84,17 +86,28 @@ vi.mock("@multica/core/hooks", () => ({
   useWorkspaceId: () => "workspace-1",
 }));
 
-vi.mock("@multica/core/auth", () => ({
-  useAuthStore: (selector: (state: { user: { id: string } | null }) => unknown) =>
-    selector({ user: { id: "alice" } }),
-}));
+vi.mock("@multica/core/auth", () => {
+  // The access picker reads the signed-in creator through getState as well as
+  // the hook selector, so both must resolve to the same member.
+  const state = { user: { id: "alice" } };
+  return {
+    useAuthStore: Object.assign(
+      (selector: (s: typeof state) => unknown) => selector(state),
+      { getState: () => state },
+    ),
+  };
+});
 
 vi.mock("@multica/core/paths", () => ({
   useCurrentWorkspace: () => ({
     id: "workspace-1",
     name: "Test Workspace",
     slug: "test-workspace",
-    repos: [{ url: longRepoUrl }, { url: apiRepoUrl }, { url: webRepoUrl }],
+    repos: [
+      { url: longRepoUrl },
+      { url: apiRepoUrl, description: apiRepoDescription },
+      { url: webRepoUrl },
+    ],
   }),
   useWorkspacePaths: () => ({
     projectDetail: (id: string) => `/test-workspace/projects/${id}`,
@@ -180,6 +193,8 @@ vi.mock("@multica/ui/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   DropdownMenuTrigger: ({ render }: { render: React.ReactNode }) => <>{render}</>,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuGroup: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuLabel: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   DropdownMenuItem: ({
     children,
     onClick,
@@ -352,6 +367,34 @@ describe("CreateProjectModal", () => {
       );
     });
     expect(toastSuccessMock).not.toHaveBeenCalled();
+  });
+
+  it("shows a workspace repository description without copying it to the resource label", async () => {
+    createProjectMock.mockClear();
+    const user = userEvent.setup();
+    renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
+
+    expect(screen.getByText(apiRepoDescription)).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText(/project title/i), "API delivery");
+    await user.click(
+      screen.getByRole("button", { name: (name) => name.includes(apiRepoUrl) }),
+    );
+    await user.click(screen.getByRole("button", { name: /^create project$/i }));
+
+    expect(createProjectMock).toHaveBeenCalledTimes(1);
+    const payload = createProjectMock.mock.calls[0]?.[0] as {
+      resources?: Array<{
+        resource_type: string;
+        resource_ref: Record<string, unknown>;
+      }>;
+    };
+    expect(payload.resources).toEqual([
+      {
+        resource_type: "github_repo",
+        resource_ref: { url: apiRepoUrl },
+      },
+    ]);
   });
 
   it("reveals the start/due date pickers from the ⋯ overflow menu", async () => {

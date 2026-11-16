@@ -64,9 +64,9 @@ func TestChatSessionDeleteIndexMigrationsPreserveCoverageAndRollback(t *testing.
 	}
 
 	versions := []string{
-		"539_agent_task_queue_chat_session_index",
-		"540_drop_agent_task_queue_chat_with_session_index",
-		"541_dingtalk_bot_identity_workspace_index",
+		"472_agent_task_queue_chat_session_index",
+		"473_drop_agent_task_queue_chat_with_session_index",
+		"474_dingtalk_bot_identity_workspace_index",
 	}
 	if err := runMigrations(ctx, pool, runOptions{
 		Direction:             "up",
@@ -113,9 +113,9 @@ func TestChatSessionDeleteIndexMigrationsPreserveCoverageAndRollback(t *testing.
 	`, "idx_agent_task_queue_chat_session")
 
 	reversedVersions := []string{
-		"541_dingtalk_bot_identity_workspace_index",
-		"540_drop_agent_task_queue_chat_with_session_index",
-		"539_agent_task_queue_chat_session_index",
+		"474_dingtalk_bot_identity_workspace_index",
+		"473_drop_agent_task_queue_chat_with_session_index",
+		"472_agent_task_queue_chat_session_index",
 	}
 	if err := runMigrations(ctx, pool, runOptions{
 		Direction:             "down",

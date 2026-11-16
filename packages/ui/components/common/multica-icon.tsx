@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
 import { cn } from "../../lib/utils";
 
+/** Upstream call sites pass these modes; the private brand mark renders them as motion. */
+export type MulticaIconMode = "static" | "think" | "intro";
+
 interface MulticaIconProps extends React.ComponentProps<"span"> {
   /**
    * If true, play a one-time entrance spin animation.
@@ -15,9 +18,18 @@ interface MulticaIconProps extends React.ComponentProps<"span"> {
    */
   bordered?: boolean;
   /**
-   * Size of the bordered icon: "sm" (default), "md", "lg"
+   * Size of the bordered icon ("sm", "md", "lg") or a pixel size for the mark.
    */
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | number;
+  /**
+   * Upstream animation intent: "think" is the running indicator, "intro" the
+   * landing entrance. The private brand mark keeps its own tile artwork.
+   */
+  mode?: MulticaIconMode;
+  /** Tile shape of the brand mark. */
+  shape?: "square" | "circle";
+  /** Accepted for upstream call-site compatibility; the mark animates once. */
+  intro?: boolean;
 }
 
 const borderedSizes = {
@@ -39,8 +51,13 @@ export function MulticaIcon({
   noSpin = false,
   bordered = false,
   size = "sm",
+  mode,
+  shape = "square",
+  intro: _intro,
+  style,
   ...props
 }: MulticaIconProps) {
+  const thinking = mode === "think";
   const [entranceDone, setEntranceDone] = useState(!animate);
 
   useEffect(() => {
@@ -50,7 +67,7 @@ export function MulticaIcon({
   }, [animate]);
 
   if (bordered) {
-    const sizeConfig = borderedSizes[size];
+    const sizeConfig = borderedSizes[size as keyof typeof borderedSizes];
     return (
       <span
         className={cn(
@@ -66,10 +83,11 @@ export function MulticaIcon({
             "block",
             sizeConfig.icon,
             !entranceDone && "animate-entrance-spin",
-            entranceDone && !noSpin && "hover:animate-spin"
+            entranceDone && !noSpin && "hover:animate-spin",
+            thinking && "animate-pulse"
           )}
         >
-          <BrandMark />
+          <BrandMark shape={shape} />
         </span>
       </span>
     );
@@ -81,18 +99,23 @@ export function MulticaIcon({
         "inline-block size-[1em]",
         !entranceDone && "animate-entrance-spin",
         entranceDone && !noSpin && "hover:animate-spin",
+        thinking && "animate-pulse",
         className
       )}
+      style={{
+        ...(typeof size === "number" ? { width: size, height: size } : {}),
+        ...style,
+      }}
       aria-hidden="true"
       {...props}
     >
-      <BrandMark />
+      <BrandMark shape={shape} />
     </span>
   );
 }
 
 /** The SVG is intentionally inline so the same mark renders in Next.js and Electron. */
-function BrandMark() {
+function BrandMark({ shape }: { shape?: "square" | "circle" }) {
   return (
     <svg
       className="block size-full"
@@ -111,8 +134,16 @@ function BrandMark() {
           <stop offset="1" stopColor="#f6e8c8" />
         </linearGradient>
       </defs>
-      <rect x="18" y="18" width="564" height="564" rx="148" fill="url(#multica-icon-background)" />
-      <rect x="19.5" y="19.5" width="561" height="561" rx="146.5" fill="none" stroke="#ffffff" strokeOpacity=".16" strokeWidth="3" />
+      {shape === "circle" ? (
+        <circle cx="300" cy="300" r="282" fill="url(#multica-icon-background)" />
+      ) : (
+        <rect x="18" y="18" width="564" height="564" rx="148" fill="url(#multica-icon-background)" />
+      )}
+      {shape === "circle" ? (
+        <circle cx="300" cy="300" r="280.5" fill="none" stroke="#ffffff" strokeOpacity=".16" strokeWidth="3" />
+      ) : (
+        <rect x="19.5" y="19.5" width="561" height="561" rx="146.5" fill="none" stroke="#ffffff" strokeOpacity=".16" strokeWidth="3" />
+      )}
       <path
         d="M156 416V200c0-13 10-24 23-24 8 0 15 4 20 10l101 172 101-172c5-6 12-10 20-10 13 0 23 11 23 24v216"
         fill="none"

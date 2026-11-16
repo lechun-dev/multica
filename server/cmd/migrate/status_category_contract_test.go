@@ -11,8 +11,8 @@ import (
 )
 
 var categoryContractVersions = []string{
-	"558_issue_status_category_backfill", "559_issue_status_category_contract",
-	"560_issue_status_category_validate", "561_issue_status_category_read_contract",
+	"491_issue_status_category_backfill", "492_issue_status_category_contract",
+	"493_issue_status_category_validate", "494_issue_status_category_read_contract",
 }
 
 // Exercise historical data through the real runner, rather than inserting old
@@ -45,14 +45,14 @@ func TestStatusCategoryContractUpgradePaths(t *testing.T) {
 				}
 			}
 			opts := f.opts()
-			opts.Files = realMigrationFiles(t, []string{"536_issue_status_lifecycle_categories"}, "up")
+			opts.Files = realMigrationFiles(t, []string{"469_issue_status_lifecycle_categories"}, "up")
 			if path == "applied_469" {
 				if err := runMigrations(ctx, pool, opts); err != nil {
 					t.Fatal(err)
 				}
 			}
 			opts.Conditions = conditionsForDirection("up")
-			opts.Files = realMigrationFiles(t, []string{"536_issue_status_lifecycle_categories", "545_issue_status_category_expand"}, "up")
+			opts.Files = realMigrationFiles(t, []string{"469_issue_status_lifecycle_categories", "478_issue_status_category_expand"}, "up")
 			if err := runMigrations(ctx, pool, opts); err != nil {
 				t.Fatal(err)
 			}

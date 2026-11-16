@@ -1,20 +1,12 @@
 import type { Metadata } from "next";
+import { brandObject } from "@multica/core/i18n/branding";
+import { pageMetadata } from "@/features/landing/utils/page-metadata";
 import { ChangelogPageClient } from "@/features/landing/components/changelog-page-client";
 import { PRODUCT_NAME } from "@/config/product-brand";
 
-export const metadata: Metadata = {
-  title: "Changelog",
-  description:
-    `See what's new in ${PRODUCT_NAME} — latest features, improvements, and fixes.`,
-  openGraph: {
-    title: `Changelog | ${PRODUCT_NAME}`,
-    description: `Latest updates and releases from ${PRODUCT_NAME}.`,
-    url: "/changelog",
-  },
-  alternates: {
-    canonical: "/changelog",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return brandObject(await pageMetadata("changelog", "/changelog"), PRODUCT_NAME);
+}
 
 export default function ChangelogPage() {
   return <ChangelogPageClient />;

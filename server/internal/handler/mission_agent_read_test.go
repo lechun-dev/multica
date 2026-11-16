@@ -90,7 +90,7 @@ func TestMissionAgentAssigneeNamesPreserveACL(t *testing.T) {
 	if err := repository.AddProjectMember(context.Background(), visible, reader, projectauth.ProjectViewer); err != nil {
 		t.Fatal(err)
 	}
-	dbfx.Cleanup(t, "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2", visible, reader)
+	dbfx.Cleanup(t, "DELETE FROM project_access_members WHERE project_id=$1 AND user_id=$2", visible, reader)
 	visibleID := dbfx.Issue(t, "Directory assigned visible", testutil.Cols{"project_id": visible, "creator_id": assignee, "assignee_type": "member", "assignee_id": assignee})
 	hiddenID := dbfx.Issue(t, "Directory assigned hidden", testutil.Cols{"project_id": hidden, "creator_id": assignee, "assignee_type": "member", "assignee_id": assignee})
 	for _, tc := range []struct {
@@ -158,7 +158,7 @@ func TestMissionAgentProjectsDirectory(t *testing.T) {
 		if err := repository.AddProjectMember(context.Background(), id, reader, projectauth.ProjectViewer); err != nil {
 			t.Fatal(err)
 		}
-		dbfx.Cleanup(t, "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2", id, reader)
+		dbfx.Cleanup(t, "DELETE FROM project_access_members WHERE project_id=$1 AND user_id=$2", id, reader)
 		dbfx.Cleanup(t, "DELETE FROM projectauth_access_grants WHERE project_id=$1 AND subject_id=$2", id, reader)
 	}
 	path := "/internal/agent/projects?q=" + url.QueryEscape(name) + "&limit=1"
@@ -210,7 +210,7 @@ func TestMissionAgentProjectsDirectory(t *testing.T) {
 	r.Header.Set("X-Workspace-ID", workspace)
 	testutil.Call(t, testHandler.ListAgentReadProjects, r).Want(http.StatusNotFound)
 	// Revoked grants are observed on the next request, not cached in the JWT.
-	dbfx.Exec(t, "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2", visible, reader)
+	dbfx.Exec(t, "DELETE FROM project_access_members WHERE project_id=$1 AND user_id=$2", visible, reader)
 	dbfx.Exec(t, "DELETE FROM projectauth_access_grants WHERE project_id=$1 AND subject_id=$2", visible, reader)
 	read(reader, auth.MissionTaskReadScope, path, 1, 1)
 	dbfx.Exec(t, "DELETE FROM member WHERE workspace_id=$1 AND user_id=$2", testWorkspaceID, reader)

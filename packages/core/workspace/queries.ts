@@ -15,6 +15,8 @@ export const workspaceKeys = {
   agentProfiles: (wsId: string, viewerId?: string) =>
     ["workspaces", wsId, "agents", "profile", viewerId] as const,
   squads: (wsId: string) => ["workspaces", wsId, "squads"] as const,
+  /** Under `squads` so membership changes refetch it. */
+  involvedSquads: (wsId: string) => ["workspaces", wsId, "squads", "involved"] as const,
   // Per-squad member status. Lives under the workspace key tree so
   // workspace switches naturally drop the cache, and so a broad
   // `["workspaces", wsId, "squads"]` invalidation covers it.
@@ -150,6 +152,18 @@ export function squadListOptions(wsId: string) {
   });
 }
 
+/**
+ * The squads behind the viewer's "my agents" relation, for evaluating it on
+ * rows the client filters itself.
+ */
+export function involvedSquadIdsOptions(wsId: string) {
+  return queryOptions({
+    queryKey: workspaceKeys.involvedSquads(wsId),
+    queryFn: () => api.listInvolvedSquadIds(),
+    enabled: !!wsId,
+  });
+}
+
 // Per-squad members status snapshot. The freshness signal is the WS task /
 // agent / runtime invalidation wired in use-realtime-sync (which broadly
 // invalidates `["workspaces", wsId, "squads"]`); the staleTime is a
@@ -176,6 +190,30 @@ export function skillDetailOptions(wsId: string, skillId: string) {
     queryKey: [...workspaceKeys.skills(wsId), skillId] as const,
     queryFn: () => api.getSkill(skillId),
     enabled: !!skillId,
+  });
+}
+
+// Nested under the skill detail key so skill realtime events, which
+// invalidate the workspace skills prefix, refresh history too.
+export function skillVersionsOptions(wsId: string, skillId: string) {
+  return queryOptions({
+    queryKey: [...workspaceKeys.skills(wsId), skillId, "versions"] as const,
+    queryFn: () => api.listSkillVersions(skillId),
+    enabled: !!skillId,
+  });
+}
+
+// A version never changes once written.
+export function skillVersionDetailOptions(
+  wsId: string,
+  skillId: string,
+  version: number | null,
+) {
+  return queryOptions({
+    queryKey: [...workspaceKeys.skills(wsId), skillId, "versions", version] as const,
+    queryFn: () => api.getSkillVersion(skillId, version as number),
+    enabled: !!skillId && version !== null,
+    staleTime: Infinity,
   });
 }
 
@@ -226,6 +264,9 @@ export function myInvitationListOptions() {
   return queryOptions({
     queryKey: workspaceKeys.myInvitations(),
     queryFn: () => api.listMyInvitations(),
+    // Recover missed realtime events without refetching on every tab switch.
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
   });
 }
 

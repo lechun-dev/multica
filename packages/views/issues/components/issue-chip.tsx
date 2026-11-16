@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiError } from "@multica/core/api";
 import { issueStatusCategory } from "@multica/core/issues";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -54,12 +55,9 @@ export interface IssueChipProps {
 const BASE_CLASS =
   "issue-mention inline-flex min-w-0 max-w-[min(18rem,100%)] items-center gap-1.5 rounded-md border mx-0.5 px-2 py-0.5 text-caption";
 
-export function IssueChip({
-  issueId,
-  fallbackLabel,
-  children,
-  className,
-}: IssueChipProps) {
+/** The issue a chip shows, from the issue list cache or, past its first page,
+ *  the issue's own query. Undefined until it loads, or when it is gone. */
+export function useChipIssue(issueId: string) {
   const wsId = useWorkspaceId();
   const includeWorkspaceOwned = useIssueSurfaceIncludeWorkspaceOwned();
   const visibilityReady = useIssueSurfaceVisibilityReady();
@@ -69,13 +67,27 @@ export function IssueChip({
   });
   const listIssue = issues.find((i) => i.id === issueId);
 
-  // Fallback fetch for issues outside the first page of the list (e.g. Done).
+  // Fallback fetch for issues outside the list's first page (the first
+  // ISSUE_PAGE_SIZE issues across all categories).
   const { data: detailIssue } = useQuery({
     ...issueDetailOptions(wsId, issueId, includeWorkspaceOwned),
     enabled: visibilityReady && !listIssue,
+    // Recover transient failures on focus without repeatedly fetching missing
+    // issues. Hydrated queries stay fresh until invalidated (staleTime: Infinity).
+    refetchOnWindowFocus: (query) =>
+      !(query.state.error instanceof ApiError && query.state.error.status === 404),
   });
 
-  const issue = listIssue ?? detailIssue;
+  return listIssue ?? detailIssue;
+}
+
+export function IssueChip({
+  issueId,
+  fallbackLabel,
+  children,
+  className,
+}: IssueChipProps) {
+  const issue = useChipIssue(issueId);
   const cls = className ? `${BASE_CLASS} ${className}` : BASE_CLASS;
 
   if (children !== undefined) {

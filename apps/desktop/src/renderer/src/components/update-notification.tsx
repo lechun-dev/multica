@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw, X } from "@multica/ui/icons";
 import { openExternal } from "@multica/views/platform";
 import { DESKTOP_PRODUCT_NAME } from "../desktop-brand";
 import { changelogUrl } from "../changelog-url";
@@ -45,6 +45,7 @@ export function UpdateNotification() {
         type="button"
         onClick={() => setDismissed(true)}
         className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:text-foreground transition-colors"
+        aria-label="Dismiss"
       >
         <X className="size-3.5" />
       </button>

@@ -8,17 +8,28 @@ export const projectKeys = {
     [...projectKeys.all(wsId), "detail", id] as const,
   detailAllowMissing: (wsId: string, id: string) =>
     [...projectKeys.all(wsId), "detail", id, "allow-missing"] as const,
+  members: (wsId: string, id: string) => [...projectKeys.detail(wsId, id), "members"] as const,
+  subscription: (wsId: string, id: string) =>
+    [...projectKeys.detail(wsId, id), "subscription"] as const,
+  // Under `all`, so the project events that already refresh the list refresh
+  // the owner's overview too.
+  privateOverview: (wsId: string) => [...projectKeys.all(wsId), "private-overview"] as const,
 };
 
+// The cached list includes archived projects: it doubles as the id → project
+// lookup for every issue row, breadcrumb and filter chip, and an issue in an
+// archived project still needs its project's name. Surfaces that offer a
+// project as a choice filter archived ones out (see isProjectArchived).
 export function projectListOptions(wsId: string, includeWorkspaceOwned = true) {
   return queryOptions({
     queryKey: includeWorkspaceOwned
       ? projectKeys.list(wsId)
       : [...projectKeys.list(wsId), false] as const,
     queryFn: () =>
-      api.listProjects(
-        includeWorkspaceOwned ? undefined : { include_workspace_owned: false },
-      ),
+      api.listProjects({
+        include_archived: true,
+        ...(includeWorkspaceOwned ? {} : { include_workspace_owned: false }),
+      }),
     select: (data) => data.projects,
   });
 }
@@ -48,5 +59,27 @@ export function projectDetailAllowMissingOptions(wsId: string, id: string) {
       }
     },
     retry: false,
+  });
+}
+
+export function projectMembersOptions(wsId: string, id: string) {
+  return queryOptions({
+    queryKey: projectKeys.members(wsId, id),
+    queryFn: () => api.getProjectMembers(id),
+  });
+}
+
+export function privateProjectOverviewOptions(wsId: string) {
+  return queryOptions({
+    queryKey: projectKeys.privateOverview(wsId),
+    queryFn: () => api.listPrivateProjectsForOwner(),
+    select: (data) => data.projects,
+  });
+}
+
+export function projectSubscriptionOptions(wsId: string, id: string) {
+  return queryOptions({
+    queryKey: projectKeys.subscription(wsId, id),
+    queryFn: () => api.getProjectSubscription(id),
   });
 }

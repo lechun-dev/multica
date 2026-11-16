@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import {
   createShortcutChord,
   configureShortcutPlatform,
+  configureShortcutRuntime,
   getShortcut,
   useShortcutStore,
 } from "@multica/core/shortcuts";
@@ -52,6 +53,90 @@ describe("KeyboardShortcutsTab", () => {
     );
     expect(within(recorder).getByTitle("Ctrl")).toHaveTextContent("Ctrl");
     expect(within(recorder).getByTitle("E")).toHaveTextContent("E");
+  });
+
+  it("records logical punctuation from a physical number-row key", () => {
+    configureShortcutRuntime("desktop");
+    renderWithI18n(<KeyboardShortcutsTab />);
+    const recorder = screen.getByRole("button", {
+      name: "Change shortcut for Open search",
+    });
+
+    fireEvent.click(recorder);
+    fireEvent.keyDown(recorder, {
+      key: "&",
+      code: "Digit1",
+      ctrlKey: true,
+    });
+
+    expect(getShortcut("openSearch")).toEqual(
+      createShortcutChord("&", { primary: true }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("records macOS Option chords by physical key, including dead keys", () => {
+    configureShortcutPlatform("macos");
+    renderWithI18n(<KeyboardShortcutsTab />);
+    const recorder = screen.getByRole("button", {
+      name: "Change shortcut for Open search",
+    });
+
+    fireEvent.click(recorder);
+    fireEvent.keyDown(recorder, {
+      key: "Dead",
+      code: "KeyE",
+      metaKey: true,
+      altKey: true,
+    });
+
+    expect(getShortcut("openSearch")).toEqual(
+      createShortcutChord("E", { primary: true, alt: true }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("reports a conflict with an Option chord saved under its glyph", () => {
+    configureShortcutPlatform("macos");
+    const legacy = createShortcutChord("©", { primary: true, alt: true });
+    useShortcutStore.getState().setShortcut("openSearch", legacy);
+    renderWithI18n(<KeyboardShortcutsTab />);
+    const recorder = screen.getByRole("button", {
+      name: "Change shortcut for Create issue",
+    });
+
+    fireEvent.click(recorder);
+    fireEvent.keyDown(recorder, {
+      key: "©",
+      code: "KeyG",
+      metaKey: true,
+      altKey: true,
+    });
+
+    expect(getShortcut("createIssue")).toEqual(createShortcutChord("C"));
+    expect(getShortcut("openSearch")).toEqual(legacy);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Already used by Open search.",
+    );
+  });
+
+  it("explains a key it cannot record instead of ignoring it", () => {
+    renderWithI18n(<KeyboardShortcutsTab />);
+    const recorder = screen.getByRole("button", {
+      name: "Change shortcut for Open search",
+    });
+
+    fireEvent.click(recorder);
+    fireEvent.keyDown(recorder, { key: "Control", ctrlKey: true });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(recorder, { key: "Unidentified", ctrlKey: true });
+    expect(getShortcut("openSearch")).toEqual(
+      createShortcutChord("K", { primary: true }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This key combination can't be recorded. Try another one.",
+    );
   });
 
   it("only captures keys while the recorder is active", () => {

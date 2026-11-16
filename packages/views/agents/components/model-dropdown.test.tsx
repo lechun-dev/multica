@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { I18nProvider } from "@multica/core/i18n/react";
 import type { RuntimeModelsResult, WorkspaceRuntimeModel } from "@multica/core/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +47,10 @@ vi.mock("@multica/core/api", async (importOriginal) => ({
   },
 }));
 
-function renderDropdown(runtimeOnline = true) {
+function renderDropdown(
+  props: Partial<ComponentProps<typeof ModelDropdown>> | boolean = {},
+) {
+  const resolved = typeof props === "boolean" ? { runtimeOnline: props } : props;
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -56,9 +60,10 @@ function renderDropdown(runtimeOnline = true) {
       <QueryClientProvider client={queryClient}>
         <ModelDropdown
           runtimeId="rt-codex"
-          runtimeOnline={runtimeOnline}
+          runtimeOnline={true}
           value=""
           onChange={onChange}
+          {...resolved}
         />
       </QueryClientProvider>
     </I18nProvider>,
@@ -68,7 +73,7 @@ function renderDropdown(runtimeOnline = true) {
 
 function openDropdown(container: HTMLElement) {
   const trigger = container.querySelector<HTMLButtonElement>(
-    '[data-slot="popover-trigger"]',
+    '[data-trigger="popover"]',
   );
   if (!trigger) throw new Error("model dropdown trigger not rendered");
   fireEvent.click(trigger);
@@ -99,8 +104,21 @@ describe("ModelDropdown", () => {
     configurationFails = false;
   });
 
+  it("keeps an overlong model id ellipsized inside the trigger instead of overflowing", () => {
+    // Regression: the trigger label sits in a flex row; without min-w-0 the
+    // flex item refuses to shrink below its content width, so hex-encoded
+    // model ids (e.g. Claude Code custom models) stretched the picker panel.
+    const longModel = `anthropic/claude-ccr-h${"3656e6f76612f646565707365656b".repeat(8)}`;
+    const { container } = renderDropdown({ value: longModel });
+    const trigger = container.querySelector('[data-trigger="popover"]');
+    const label = trigger?.querySelector("span.truncate");
+    expect(label?.textContent).toBe(longModel);
+    expect(label?.className).toContain("min-w-0");
+  });
+
   it("offers the gpt-5.6 Codex models and submits their canonical IDs", async () => {
-    const { container, onChange } = renderDropdown();
+    const onAutomaticChange = vi.fn();
+    const { container, onChange } = renderDropdown({ onAutomaticChange });
     openDropdown(container);
 
     expect(await screen.findByText("GPT-5.6 Sol")).toBeTruthy();
@@ -112,6 +130,33 @@ describe("ModelDropdown", () => {
 
     fireEvent.click(screen.getByText("GPT-5.6 Terra"));
     expect(onChange).toHaveBeenCalledWith("gpt-5.6-terra");
+    expect(onAutomaticChange).not.toHaveBeenCalled();
+  });
+
+  it("routes unsupported model cleanup separately from user selections", async () => {
+    discovery = async () => ({ models: [], supported: false });
+    const onAutomaticChange = vi.fn();
+    const { onChange } = renderDropdown({ value: "saved-model", onAutomaticChange });
+
+    await waitFor(() => expect(onAutomaticChange).toHaveBeenCalledWith(""));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("still clears unsupported models for callers with one change handler", async () => {
+    discovery = async () => ({ models: [], supported: false });
+    const { onChange } = renderDropdown({ value: "saved-model" });
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(""));
+  });
+
+  it("treats explicit clearing as a user selection", async () => {
+    const onAutomaticChange = vi.fn();
+    const { container, onChange } = renderDropdown({ value: "saved-model", onAutomaticChange });
+    openDropdown(container);
+    fireEvent.click(await screen.findByText(enAgents.model_dropdown.clear_full));
+
+    expect(onChange).toHaveBeenCalledWith("");
+    expect(onAutomaticChange).not.toHaveBeenCalled();
   });
 
   it("keeps CLI models usable and reports a configuration load failure", async () => {

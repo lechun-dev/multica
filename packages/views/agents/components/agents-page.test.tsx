@@ -4,6 +4,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import type { OwnerAgentCatalogEntry } from "@multica/core/api/schemas";
 import type { AgentActivity } from "@multica/core/agents";
+import type { SupportedLocale } from "@multica/core/i18n";
 import { renderWithI18n } from "../../test/i18n";
 import { NavigationProvider, type NavigationAdapter } from "../../navigation";
 import { AgentsPage } from "./agents-page";
@@ -38,7 +39,7 @@ const mocks = vi.hoisted(() => ({
     scope: "all",
     sortField: "lastActive" as string,
     sortDirection: "desc" as string,
-    hiddenColumns: ["model", "created"] as string[],
+    hiddenColumns: ["created"] as string[],
     filters: {
       availability: [] as string[],
       runtimes: [] as string[],
@@ -46,6 +47,8 @@ const mocks = vi.hoisted(() => ({
       models: [] as string[],
       access: [] as string[],
     },
+    search: "",
+    setSearch: vi.fn(),
     setScope: vi.fn(),
     toggleSort: vi.fn(),
     setSortField: vi.fn(),
@@ -77,9 +80,9 @@ vi.mock("@tanstack/react-query", () => ({
       return { data: mocks.catalog, error: mocks.catalogError };
     }
     if (key === "runtimes") {
-      return { data: mocks.runtimes };
+      return { data: mocks.runtimes, isSuccess: true };
     }
-    return { data: [], isLoading: false, isPending: false };
+    return { data: [], isLoading: false, isPending: false, isSuccess: true };
   },
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
@@ -122,7 +125,7 @@ vi.mock("@multica/core/agents", async (importOriginal) => ({
 vi.mock("@multica/core/agents/stores", () => ({
   useAgentsViewStore: (selector: (state: unknown) => unknown) =>
     selector(mocks.viewState),
-  AGENT_DEFAULT_HIDDEN_COLUMNS: ["model", "created"],
+  AGENT_DEFAULT_HIDDEN_COLUMNS: ["created"],
   AGENT_SCOPES: ["mine", "all", "archived"],
 }));
 
@@ -144,6 +147,7 @@ vi.mock("@multica/core/paths", () => ({
     newAgent: () => "/test-workspace/agents/new",
     newAgentManual: () => "/test-workspace/agents/new/manual",
     agentDetail: (id: string) => `/test-workspace/agents/${id}`,
+    runtimes: () => "/test-workspace/runtimes",
   }),
 }));
 
@@ -160,17 +164,17 @@ vi.mock("@multica/core/runtimes", () => ({
 }));
 
 // View-layer children with heavy / portal deps — stub to keep the test focused
-// on the gate, not on avatars, row menus, the toolbar, or tooltip portals.
+// on the gate, not on avatars, row menus, the filter/display menus, or
+// tooltip portals.
 vi.mock("../../common/actor-avatar", () => ({
   ActorAvatar: ({ name, avatarUrl }: { name?: string; avatarUrl?: string }) =>
     avatarUrl ? <img alt={`${name} avatar`} src={avatarUrl} /> : null,
 }));
 vi.mock("./agent-row-actions", () => ({ AgentRowActions: () => <button>Row actions</button> }));
 vi.mock("./agent-list-toolbar", () => ({
-  AgentListToolbar: ({ scopeCounts }: { scopeCounts: Record<string, number> }) => (
-    <div data-testid="agent-list-toolbar">{JSON.stringify(scopeCounts)}</div>
-  ),
-  countActiveFilterDimensions: () => 0,
+  AgentListFilterMenu: () => <div data-testid="agent-list-filter" />,
+  countActiveFilterDimensions: (filters: Record<string, unknown[]>) =>
+    Object.values(filters).filter((values) => values.length > 0).length,
 }));
 vi.mock("@multica/ui/components/ui/skeleton", () => ({
   Skeleton: (props: Record<string, unknown>) => (
@@ -240,14 +244,15 @@ function makeAdapter(
   };
 }
 
-function renderPage() {
+function renderPage(locale?: SupportedLocale) {
   const adapter = makeAdapter();
-  const view = renderWithI18n(
+  renderWithI18n(
     <NavigationProvider value={adapter}>
       <AgentsPage />
     </NavigationProvider>,
+    { locale },
   );
-  return { ...view, adapter };
+  return adapter;
 }
 
 /** Beta before Alpha in document order? */
@@ -260,6 +265,7 @@ function betaPrecedesAlpha(): boolean {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   mocks.agents = [ALPHA, BETA];
   mocks.agentsLoading = false;
   mocks.role = "member";
@@ -273,7 +279,8 @@ beforeEach(() => {
   mocks.viewState.scope = "all";
   mocks.viewState.sortField = "lastActive";
   mocks.viewState.sortDirection = "desc";
-  mocks.viewState.hiddenColumns = ["model", "created"];
+  mocks.viewState.hiddenColumns = ["created"];
+  mocks.viewState.search = "";
   mocks.viewState.filters = {
     availability: [],
     runtimes: [],
@@ -325,7 +332,7 @@ describe("AgentsPage owner catalog", () => {
     mocks.viewState.hiddenColumns = [];
     setOnlineRuntime();
     mocks.catalog = [withDisplay(), { ...entry, id: "archived", archived_at: entry.created_at }];
-    const { adapter } = renderPage();
+    const adapter = renderPage();
     const row = screen.getByRole("row", { name: /Private agent/ });
     expect(within(row).getByRole("img", { name: "Private agent avatar" })).toHaveAttribute("src", "https://example.com/agent.png");
     expect(within(row).getByText("Builds test reports")).toBeInTheDocument();
@@ -338,7 +345,15 @@ describe("AgentsPage owner catalog", () => {
     expect(within(row).queryByRole("checkbox")).not.toBeInTheDocument();
     fireEvent.click(row);
     expect(adapter.push).toHaveBeenCalledWith("/test-workspace/agents/private-agent");
-    expect(screen.getByTestId("agent-list-toolbar")).toHaveTextContent('{"mine":2,"all":3,"archived":1}');
+    // The merged counts include the read-only entries the plain list cannot
+    // return: mine 2, all 3 (two owned + one catalog), archived 1.
+    const title = within(screen.getByRole("banner")).getByRole("heading", {
+      level: 1,
+    });
+    fireEvent.click(within(title).getByRole("button"));
+    expect(
+      screen.getAllByRole("menuitemradio").map((option) => option.textContent),
+    ).toEqual(["My agents2", "All agents3", "Archived agents1"]);
   });
 
   it("uses read-only display values in availability, runtime, and model filters", () => {
@@ -443,7 +458,23 @@ describe("AgentsPage listReady gate", () => {
     expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
   });
 
-  it("shows the empty state without blocking on auxiliary queries when there are no agents", () => {
+  it("keeps the header tools above the skeleton while the agent list loads", () => {
+    // Tools that only mount once rows land shift the page mid-navigation
+    // (MUL-8337).
+    mocks.agents = [];
+    mocks.agentsLoading = true;
+
+    renderPage();
+
+    const header = screen.getByRole("banner");
+    expect(within(header).getByTestId("agent-list-filter")).toBeInTheDocument();
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("heading", { name: "Hire your first AI teammate" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("introduces agents without blocking on auxiliary queries when there are none", () => {
     mocks.agents = [];
     // All auxiliary queries pending — the empty state must not wait on them.
     mocks.activity = { byAgent: new Map(), loading: true };
@@ -452,7 +483,127 @@ describe("AgentsPage listReady gate", () => {
 
     renderPage();
 
-    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    const intro = screen.getByRole("region", { name: "Hire your first AI teammate" });
+    expect(within(intro).getByRole("button", { name: "New agent" })).toBeInTheDocument();
+    expect(within(intro).getByRole("link", { name: /Read the docs/ })).toHaveAttribute(
+      "href",
+      "https://multica.ai/docs/agents",
+    );
+    const steps = within(intro).getByRole("list", { name: "Setup steps" });
+    expect(within(steps).getByRole("link", { name: "Connect" })).toHaveAttribute(
+      "href",
+      "/test-workspace/runtimes",
+    );
     expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
+  });
+});
+
+describe("AgentsPage header", () => {
+  it("titles the page with the scope and switches scope from its menu", () => {
+    renderPage();
+
+    const header = screen.getByRole("banner");
+    const title = within(header).getByRole("heading", { level: 1 });
+    expect(title).toHaveTextContent("All agents");
+    expect(within(header).queryByText(/\d/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Learn more/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(title).getByRole("button"));
+    const options = screen.getAllByRole("menuitemradio");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "My agents2",
+      "All agents2",
+      "Archived agents0",
+    ]);
+    fireEvent.click(options[0]!);
+    expect(mocks.viewState.setScope).toHaveBeenCalledWith("mine");
+  });
+
+  it("localizes the scope title", () => {
+    mocks.viewState.scope = "archived";
+    renderPage("fr");
+
+    expect(
+      within(screen.getByRole("banner")).getByRole("heading", { level: 1 }),
+    ).toHaveTextContent("Agents archivés");
+  });
+
+  it("offers Reset only while a filter narrows the list", () => {
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+  });
+
+  it("resets the filters", () => {
+    mocks.viewState.filters.access = ["workspace"];
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(mocks.viewState.clearFilters).toHaveBeenCalled();
+  });
+
+  it("puts display and create on the right, with create opening the new-agent flow", () => {
+    const adapter = renderPage();
+
+    const header = screen.getByRole("banner");
+    expect(
+      within(header).getByRole("button", { name: "Display settings" }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(header).getByRole("button", { name: "New agent" }));
+    expect(adapter.push).toHaveBeenCalledWith("/test-workspace/agents/new");
+  });
+});
+
+describe("AgentsPage search (MUL-8490)", () => {
+  it("opens the search from an icon beside the filter and writes the query to the store", () => {
+    renderPage();
+    const header = screen.getByRole("banner");
+    expect(within(header).queryByRole("textbox")).not.toBeInTheDocument();
+
+    fireEvent.click(within(header).getByRole("button", { name: "Search agents" }));
+    const field = within(header).getByRole("textbox", { name: "Search agents" });
+    expect(field).toHaveFocus();
+
+    fireEvent.change(field, { target: { value: "beta" } });
+    expect(mocks.viewState.setSearch).toHaveBeenCalledWith("beta");
+  });
+
+  it("narrows the list by the store's query, so it is still applied on return", () => {
+    mocks.viewState.sortField = "name";
+    mocks.viewState.search = "beta";
+
+    renderPage();
+
+    expect(screen.getByRole("textbox", { name: "Search agents" })).toHaveValue("beta");
+    expect(screen.getByText("Beta Agent")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha Agent")).not.toBeInTheDocument();
+  });
+
+  it("names the query when nothing matches", () => {
+    mocks.viewState.sortField = "name";
+    mocks.viewState.search = "zeta";
+
+    renderPage();
+
+    expect(screen.getByText('No agents match "zeta".')).toBeInTheDocument();
+  });
+
+  it("clears the search together with the filters on Reset", () => {
+    mocks.viewState.search = "beta";
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(mocks.viewState.clearFilters).toHaveBeenCalled();
+    expect(mocks.viewState.setSearch).toHaveBeenCalledWith("");
+  });
+});
+
+describe("AgentsPage model column (GitHub #9500)", () => {
+  it("renders the model column by default", () => {
+    mocks.viewState.sortField = "name";
+
+    renderPage();
+
+    expect(screen.getByText("Model")).toBeInTheDocument();
+    expect(screen.getAllByText("claude").length).toBeGreaterThan(0);
   });
 });

@@ -8,6 +8,10 @@ project_name: multica
 # to resolve only stable versions.
 release:
   prerelease: auto
+  # GitHub rejects duplicate asset names with 422. On a same-tag rerun,
+  # replace only the matching CLI artifact and retry the upload; unrelated
+  # release assets (for example manually published macOS builds) stay intact.
+  replace_existing_artifacts: true
 
 builds:
   - id: multica
@@ -18,6 +22,7 @@ builds:
       - -s -w
       - -X main.version={{.Version}}
       - -X main.commit={{.ShortCommit}}
+      - -X main.buildCommit={{.FullCommit}}
       - -X main.date={{.Date}}
     env:
       - CGO_ENABLED=0
@@ -64,12 +69,11 @@ checksum:
   name_template: "checksums.txt"
 
 changelog:
+  use: github
+  # Only author logins should create contributor mentions, not product syntax
+  # such as @all in commit subjects. Keep every commit so all authors get credit.
+  format: '{{ .SHA }} {{ replace .Message "@" "@<!-- -->" }}{{ if .Logins }} ({{ .Logins | englishJoin }}){{ end }}'
   sort: asc
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
-      - "^chore:"
 
 # Homebrew publishing is intentionally disabled until a MissionOS-owned tap
 # and token are provisioned. Installers use the GitHub Release archives.

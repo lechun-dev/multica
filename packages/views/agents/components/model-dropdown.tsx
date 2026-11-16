@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { ChevronDown, Cpu, Loader2, Plus, Check, Info } from "lucide-react";
+import { Check, ChevronDown, Cpu, Info, Loader2, Plus } from "@multica/ui/icons";
 import { useRuntimeModelCatalog } from "@multica/core/runtimes";
 import type { RuntimeModel } from "@multica/core/types";
 import {
@@ -30,15 +30,21 @@ import { useT } from "../../i18n";
 // needs when their runtime could not enumerate anything (MUL-6606).
 export function ModelDropdown({
   runtimeId,
+  workspaceSlug,
   runtimeOnline,
   value,
   onChange,
+  onAutomaticChange = onChange,
   disabled,
 }: {
   runtimeId: string | null;
+  /** Target workspace when rendered before a workspace route is active. */
+  workspaceSlug?: string;
   runtimeOnline: boolean;
   value: string;
   onChange: (value: string) => void;
+  /** Automatic value cleanup, separate from explicit user selections. */
+  onAutomaticChange?: (value: string) => void;
   disabled?: boolean;
 }) {
   const { t } = useT("agents");
@@ -46,6 +52,11 @@ export function ModelDropdown({
   const [search, setSearch] = useState("");
 
   const workspaceId = useWorkspaceId();
+  // The private catalog hook resolves both the runtime's CLI catalog and the
+  // workspace's configured models from the active workspace. Pre-workspace
+  // callers still pass the target slug for the upstream daemon request; it
+  // does not change the list rendered here.
+  void workspaceSlug;
   const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline);
 
   const supported = modelsQuery.supported;
@@ -64,9 +75,11 @@ export function ModelDropdown({
   // persist a ghost configuration that never takes effect.
   useEffect(() => {
     if (!supported && !modelsQuery.isCatalogLoading && value !== "") {
-      onChange("");
+      // Automatic cleanup is not a user selection: callers that track their own
+      // dirty state receive it separately from `onChange`.
+      onAutomaticChange("");
     }
-  }, [supported, modelsQuery.isCatalogLoading, value, onChange]);
+  }, [supported, modelsQuery.isCatalogLoading, value, onAutomaticChange]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return grouped;
@@ -146,7 +159,7 @@ export function ModelDropdown({
                 two pickers sit side-by-side; inline-in-flex vs block-line-
                 box height calc would otherwise leave them ~1px misaligned. */}
             <div className="flex items-center gap-2">
-              <span className="truncate font-medium">{triggerLabel}</span>
+              <span className="min-w-0 truncate font-medium">{triggerLabel}</span>
             </div>
             {value && (
               <div className="truncate text-caption text-muted-foreground">
@@ -266,7 +279,7 @@ export function ModelDropdown({
                 className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-body text-primary transition-colors hover:bg-accent/50"
               >
                 <Plus className="h-4 w-4 shrink-0" />
-                <span className="truncate">
+                <span className="min-w-0 truncate">
                   {t(($) => $.pickers.model_custom_use, { value: trimmedSearch })}
                 </span>
               </button>

@@ -53,12 +53,22 @@ function CallbackContent() {
     // Google auth completes.
     const cliCallbackPart = stateParts.find((p) => p.startsWith("cli_callback:"));
     const cliStatePart = stateParts.find((p) => p.startsWith("cli_state:"));
-    const cliCallbackRaw = cliCallbackPart
-      ? decodeURIComponent(cliCallbackPart.slice("cli_callback:".length))
-      : null;
-    const cliState = cliStatePart
-      ? decodeURIComponent(cliStatePart.slice("cli_state:".length))
-      : "";
+    // The state parameter travels through the OAuth provider, so it is
+    // attacker-controlled: a malformed percent-escape must report an error
+    // instead of throwing out of this effect.
+    let cliCallbackRaw: string | null = null;
+    let cliState = "";
+    try {
+      cliCallbackRaw = cliCallbackPart
+        ? decodeURIComponent(cliCallbackPart.slice("cli_callback:".length))
+        : null;
+      cliState = cliStatePart
+        ? decodeURIComponent(cliStatePart.slice("cli_state:".length))
+        : "";
+    } catch {
+      setError("Invalid CLI callback");
+      return;
+    }
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 

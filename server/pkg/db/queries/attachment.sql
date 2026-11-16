@@ -2,11 +2,13 @@
 WITH inserted AS (
   INSERT INTO attachment (
     id, workspace_id, issue_id, comment_id, chat_session_id, task_id, source_context_id, pending_comment,
-    uploader_type, uploader_id, filename, url, content_type, size_bytes
+    uploader_type, uploader_id, filename, url, content_type, size_bytes,
+    width, height
   )
   SELECT
     $1, $2, sqlc.narg(issue_id), sqlc.narg(comment_id), sqlc.narg(chat_session_id), sqlc.narg(task_id), sqlc.narg(source_context_id), sqlc.arg(pending_comment)::boolean,
-    $3, $4, $5, $6, $7, $8
+    $3, $4, $5, $6, $7, $8,
+    sqlc.narg(width), sqlc.narg(height)
   WHERE sqlc.narg(comment_id)::uuid IS NOT NULL
   OR (sqlc.arg(pending_comment)::boolean AND sqlc.narg(comment_id)::uuid IS NULL)
   OR sqlc.narg(issue_id)::uuid IS NULL
@@ -18,7 +20,7 @@ WITH inserted AS (
         )
   RETURNING id, workspace_id, issue_id, comment_id, uploader_type, uploader_id,
             filename, url, content_type, size_bytes, created_at, chat_session_id,
-            chat_message_id, task_id, source_context_id
+            chat_message_id, task_id, source_context_id, width, height
 ), bumped_issue AS (
   UPDATE issue
   SET revision = revision + 1
@@ -34,15 +36,15 @@ SELECT inserted.id, inserted.workspace_id, inserted.issue_id, inserted.comment_i
        inserted.uploader_type, inserted.uploader_id, inserted.filename, inserted.url,
        inserted.content_type, inserted.size_bytes, inserted.created_at,
        inserted.chat_session_id, inserted.chat_message_id, inserted.task_id,
-       inserted.source_context_id,
+       inserted.source_context_id, inserted.width, inserted.height,
        COALESCE((SELECT revision FROM bumped_issue), 0)::bigint AS issue_revision,
        COALESCE((SELECT revision FROM bumped_comment), 0)::bigint AS comment_revision
 FROM inserted;
 
 -- name: ListAttachmentsByIssue :many
--- Keep the projection explicit: pending_comment is an internal lifecycle flag,
--- not part of the public Attachment model.
-SELECT id, workspace_id, issue_id, comment_id, uploader_type, uploader_id, filename, url, content_type, size_bytes, created_at, chat_session_id, chat_message_id, task_id, source_context_id, pending_comment FROM attachment
+-- Pending-comment drafts stay internal until their comment is created; the
+-- model projection itself stays SELECT * so every caller shares db.Attachment.
+SELECT * FROM attachment
 WHERE issue_id = $1 AND workspace_id = $2 AND pending_comment = FALSE
 ORDER BY created_at ASC;
 
@@ -116,9 +118,16 @@ RETURNING url;
 
 -- name: LinkAttachmentsToComment :exec
 UPDATE attachment
-SET comment_id = $1,
+SET comment_id = sqlc.arg(comment_id),
+    issue_id = sqlc.arg(issue_id),
     pending_comment = FALSE
-WHERE issue_id = $2
+WHERE workspace_id = sqlc.arg(workspace_id)
+  AND (issue_id = sqlc.arg(issue_id) OR (
+    issue_id IS NULL
+    AND chat_session_id IS NULL
+    AND chat_message_id IS NULL
+    AND task_id IS NULL
+  ))
   AND comment_id IS NULL
   AND workspace_id = sqlc.arg(workspace_id)
   AND uploader_type = sqlc.arg(uploader_type)
@@ -234,6 +243,22 @@ WHERE workspace_id = sqlc.arg(workspace_id)
 ORDER BY id
 FOR UPDATE;
 
+-- name: LockUnboundAttachmentsForCommentLink :many
+-- Like issue updates, comment creation locks ownerless uploads before the
+-- issue row. Once it takes the issue, it locks existing issue children below.
+-- This keeps both upload adoption and owner-first deletion in the same order.
+SELECT id FROM attachment
+WHERE workspace_id = sqlc.arg(workspace_id)
+  AND issue_id IS NULL
+  AND comment_id IS NULL
+  AND chat_session_id IS NULL
+  AND chat_message_id IS NULL
+  AND task_id IS NULL
+  AND source_context_id IS NULL
+  AND id = ANY(sqlc.arg(attachment_ids)::uuid[])
+ORDER BY id
+FOR UPDATE;
+
 -- name: LockAttachmentsForCommentLink :many
 -- CreateComment binds attachments in the transaction that created the comment,
 -- after the CreateComment statement has taken the issue row: issue -> comment
@@ -241,6 +266,7 @@ FOR UPDATE;
 -- requested set under that lock and returns the ids still eligible, so the
 -- caller can refuse before the comment is committed when a requested
 -- attachment was deleted while the issue lock was contended.
+-- Ownerless uploads are already pinned by LockUnboundAttachmentsForCommentLink.
 SELECT id FROM attachment
 WHERE workspace_id = sqlc.arg(workspace_id)
   AND issue_id = sqlc.arg(issue_id)

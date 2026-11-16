@@ -9,7 +9,13 @@
     "of_total": "{{visible}} / {{total}}",
     "list_load_failed": "无法加载智能体列表",
     "list_load_failed_default": "获取智能体列表时出错。",
-    "try_again": "重试"
+    "try_again": "重试",
+    "search": "搜索智能体",
+    "scope_title": {
+      "mine": "我的智能体",
+      "all": "全部智能体",
+      "archived": "已归档智能体"
+    }
   },
   "scope": {
     "mine": "我的",
@@ -36,7 +42,8 @@
   },
   "presence_status_aria": "状态：{{status}}",
   "avatar_stack": {
-    "overflow_aria_other": "还有 {{count}} 个智能体"
+    "overflow_aria_other": "还有 {{count}} 个智能体",
+    "overflow_aria_one": "{{count}} more agent"
   },
   "archived": {
     "active_link": "活跃智能体",
@@ -44,7 +51,15 @@
   },
   "empty": {
     "title": "还没有智能体",
-    "description": "创建智能体后，即可把任务分配给它。"
+    "description": "创建智能体后，即可把任务分配给它。",
+    "setup": {
+      "label": "配置步骤",
+      "runtime": "接入运行时",
+      "agent": "创建智能体",
+      "issue": "给它分配一个任务",
+      "done": "（已完成）",
+      "connect_runtime": "去接入"
+    }
   },
   "no_matches": {
     "title": "无匹配项",
@@ -62,7 +77,8 @@
     "section_remote": "远程",
     "section_cloud": "云端",
     "agent_count_other": "{{count}} 个智能体",
-    "empty": "还没有机器"
+    "empty": "还没有机器",
+    "agent_count_one": "{{count}} agent"
   },
   "columns": {
     "agent": "智能体",
@@ -86,7 +102,8 @@
     "fallback_runtime_cloud": "云端",
     "fallback_runtime_local": "本地",
     "actions_aria": "行操作",
-    "task_count_other": "{{count}} 个 task"
+    "task_count_other": "{{count}} 个 task",
+    "task_count_one": "{{count}} task"
   },
   "activity_tooltip": {
     "created_today": "今天创建",
@@ -94,7 +111,9 @@
     "last_7_days": "近 7 天",
     "no_activity": "无活动",
     "runs_other": "{{count}} 次运行",
-    "failed_suffix": " · {{count}} 次失败（{{percent}}%）"
+    "failed_suffix": " · {{count}} 次失败（{{percent}}%）",
+    "created_days_ago_one": "Created {{count}} day ago",
+    "runs_one": "{{count}} run"
   },
   "row_actions": {
     "cancel_all_tasks": "取消全部 task",
@@ -126,7 +145,11 @@
     "archive_dialog_title": "归档\"{{name}}\"？",
     "archive_dialog_description": "归档后这个智能体将无法被分配或提及，进行中的 task 会被取消。所有历史会被保留，可以稍后恢复。",
     "archive_dialog_cancel": "取消",
-    "archive_dialog_confirm": "归档"
+    "archive_dialog_confirm": "归档",
+    "cancelled_tasks_toast_one": "Cancelled {{count}} task",
+    "cancel_dialog_running_one": "{{count}} running",
+    "cancel_dialog_queued_one": "{{count}} queued",
+    "cancel_dialog_impact_one": "This will cancel {{summary}} task."
   },
   "detail": {
     "catalog_read_only": "只读。你无法编辑此智能体。",
@@ -160,7 +183,12 @@
     "runtime_required_toast": "请先绑定运行时，再运行该智能体。",
     "assign_work": "分配工作",
     "more_actions_aria": "智能体操作",
-    "updated": "{{when}}更新"
+    "updated": "{{when}}更新",
+    "settings": "设置",
+    "copy_link": "复制链接",
+    "copy_id": "复制智能体 ID",
+    "link_copied_toast": "链接已复制",
+    "id_copied_toast": "智能体 ID 已复制"
   },
   "inspector": {
     "section_profile": "资料",
@@ -194,13 +222,15 @@
     "edit_description_title": "编辑描述",
     "description_placeholder": "这个智能体做什么？",
     "save": "保存",
-    "cancel": "取消"
+    "cancel": "取消",
+    "qoder_execution_note": "模型、工具和 skill 在 Qoder Cloud Agents 中的智能体上设置。"
   },
   "overview": {
     "agent_context": "智能体",
     "access": "访问权限",
     "attention_title": "task 需要处理",
-    "attention_queued_other": "运行时不可用，当前有 {{count}} 个 task 正在排队。"
+    "attention_queued_other": "运行时不可用，当前有 {{count}} 个 task 正在排队。",
+    "attention_queued_one": "{{count}} task is queued while the runtime is unavailable."
   },
   "skill_attach": {
     "trigger_aria": "附加工作区 skill",
@@ -242,7 +272,10 @@
     "service_tier_standard_description": "明确使用标准速度和标准用量",
     "service_tier_tooltip": "速度 · {{value}}",
     "service_tier_clear": "运行时默认",
-    "service_tier_clear_title": "清除速度覆盖，交由本地 Codex 配置决定"
+    "service_tier_clear_title": "清除速度覆盖，交由本地 Codex 配置决定",
+    "model_refresh": "刷新模型",
+    "model_refreshing": "正在刷新模型...",
+    "model_unavailable_heading": "需要更新 CLI"
   },
   "model_dropdown": {
     "label": "模型",
@@ -270,13 +303,14 @@
     "environment": "环境变量",
     "custom_args": "自定义参数",
     "mcp_config": "MCP",
-    "composio_mcp": "MCP 应用",
+    "composio_mcp": "应用",
     "integrations": "集成",
     "runtime_config": "路由",
     "discard_dialog_title": "放弃未保存的修改？",
     "discard_dialog_description": "当前 tab 有未保存的修改，离开会丢弃这些修改。",
     "discard_keep": "继续编辑",
-    "discard_confirm": "放弃修改"
+    "discard_confirm": "放弃修改",
+    "qoder_agent": "Qoder Cloud Agents"
   },
   "creation_studio": {
     "title": "创建智能体",
@@ -349,7 +383,9 @@
       "prompt_assistant": "帮助团队规划和撰写项目",
       "thinking": "正在更新草稿…",
       "placeholder": "描述你需要的智能体…",
-      "send": "发送消息"
+      "send": "发送消息",
+      "draft_parse_failed": "本次回复未能填入表单。请让智能体重新生成草稿，或手动填写。",
+      "conversation_tab": "对话"
     },
     "live_draft": "智能体配置",
     "live_draft_hint": "可直接修改草稿。",
@@ -370,6 +406,76 @@
       "discard_cancel": "继续编辑",
       "banner": "您有 {{count}} 条未完成的创建",
       "pick_hint": "选一条继续。"
+    },
+    "create_agent": "创建智能体",
+    "close": "关闭",
+    "steps": {
+      "runtime": "选择运行时",
+      "configure": "配置",
+      "done": "完成",
+      "aria": "创建智能体步骤",
+      "progress": "第 {{current}} 步，共 {{total}} 步"
+    },
+    "configure_title": "配置智能体",
+    "ask_ai": "让 AI 帮我写",
+    "change_runtime": "更换",
+    "runtime_label": "运行时",
+    "runtime_loading": "正在加载运行时…",
+    "runtime_missing": "这个运行时已不可用。",
+    "cloud_fields_note": "Skills、MCP 和聊天开场白只在本机和远端运行时可用，这里不显示。",
+    "done": {
+      "loading": "正在完成…",
+      "title": "{{name}} 已就绪",
+      "runs_on": "运行在 {{runtime}}",
+      "joined_squad": "已加入小队：{{squad}}",
+      "next": "接下来",
+      "assign_title": "指派第一个任务",
+      "mention_title": "在任务里 @ 它",
+      "squad_title": "加入小队",
+      "open_squad_title": "打开 {{squad}}",
+      "open_agent": "打开智能体",
+      "back_to_list": "返回智能体列表"
+    },
+    "runtime_step": {
+      "title": "这个智能体在哪里运行？",
+      "search_placeholder": "搜索 harness 或机器",
+      "groups": {
+        "machines": "机器",
+        "cloud": "云服务"
+      },
+      "this_machine": "本机",
+      "owner_you": "你",
+      "custom_badge": "自定义",
+      "web_local_title": "在桌面端可以使用这台电脑上的 harness",
+      "download_desktop": "下载桌面端",
+      "harness_count_other": "{{count}} 个 harness",
+      "local_starting": "正在启动本机守护进程…",
+      "local_empty_title": "这台机器上没有找到 harness",
+      "local_empty_hint": "安装 Claude Code、Codex 等 CLI 后，会出现在这里。",
+      "more_harnesses_other": "其余 {{count}} 个：{{names}}",
+      "add_remote": "连接机器",
+      "hidden_remote_other": "另有 {{count}} 台机器仅所有者可用，不在这里显示",
+      "remote_warning": "任务会在 {{owner}} 的机器上执行，读写那台机器上的文件，用量计入 {{owner}} 的账号。",
+      "no_match": "没有与「{{query}}」匹配的结果",
+      "hosted_by": "由 {{vendor}} 提供",
+      "coming_soon": "即将推出",
+      "qoder_status": {
+        "not_configured": "未连接",
+        "starting": "启动中",
+        "ready": "已连接",
+        "error": "出错",
+        "stopped": "已暂停"
+      },
+      "connect": "连接",
+      "settings": "设置",
+      "member_connect": "需要管理员连接",
+      "member_fix": "需要管理员处理",
+      "footer_selected": "已选：",
+      "cancel": "取消",
+      "next": "下一步",
+      "harness_count_one": "{{count}} harness",
+      "more_harnesses_one": "{{count}} more: {{names}}",
+      "hidden_remote_one": "{{count}} more machine is only usable by its owner"
     }
   },
   "create_dialog": {
@@ -426,7 +532,8 @@
       "list_loading": "加载中…",
       "list_empty_default": "暂无 skill。",
       "list_no_match": "没有匹配的 skill。",
-      "search_placeholder": "搜索 skill…"
+      "search_placeholder": "搜索 skill…",
+      "selected_one": "{{count}} selected — click to edit"
     },
     "avatar": {
       "change_aria": "更换头像",
@@ -438,7 +545,7 @@
   },
   "conversation_starters": {
     "label": "对话开场建议",
-    "hint": "最多三条。点击后填入输入框，不会发送。",
+    "hint": "新建对话时显示。点击后填入输入框，不会发送。",
     "add": "添加建议",
     "item_label": "建议 {{number}} 的标题",
     "prompt_label": "建议 {{number}} 的提示词",
@@ -447,13 +554,22 @@
     "incomplete": "请填写完整或移除每条建议后再保存。",
     "remove": "移除建议 {{number}}",
     "preview_label": "新对话预览",
-    "preview_defaults": "以上是内置的默认值。在上方添加一条建议即可整组替换。"
+    "preview_defaults": "以上是内置建议。添加你自己的建议即可整组替换。",
+    "create_hint": "可选。新建与这个智能体的对话时显示。",
+    "edit": "编辑建议 {{number}}",
+    "remove_short": "移除",
+    "done": "完成",
+    "untitled": "未命名建议",
+    "customize": "自定义",
+    "defaults_summary_other": "正在使用 {{count}} 条内置建议",
+    "defaults_summary_one": "Using {{count}} built-in suggestion"
   },
   "tab_body": {
     "common": {
       "save": "保存",
       "add": "添加",
-      "unsaved_changes": "未保存的修改"
+      "unsaved_changes": "未保存的修改",
+      "discard": "放弃修改"
     },
     "instructions": {
       "intro": "设置每个 task 都会使用的 System Prompt，支持 Markdown。",
@@ -465,7 +581,13 @@
       "system_layer_hide": "收起",
       "workspace_notes_label": "工作区补充",
       "workspace_notes_intro": "在下面补充你们团队的上下文和偏好，它们会叠加在 Multica 为这个智能体维护的指令之上。支持 Markdown。",
-      "workspace_notes_placeholder": "写下这个智能体应该始终知道的上下文。\n\n# 示例\n我们的主仓库是 github.com/acme/platform。\n即使聊天用中文，任务也一律用英文写。\n周五不部署。"
+      "workspace_notes_placeholder": "写下这个智能体应该始终知道的上下文。\n\n# 示例\n我们的主仓库是 github.com/acme/platform。\n即使聊天用中文，任务也一律用英文写。\n周五不部署。",
+      "mode_aria": "编辑模式",
+      "mode_write": "编辑",
+      "mode_preview": "预览",
+      "preview_empty": "还没有可预览的内容。",
+      "char_count_other": "{{count}} 个字符",
+      "char_count_one": "{{count}} character"
     },
     "env": {
       "intro_readonly": "在智能体进程启动时注入。只有工作区所有者 / 管理员可以查看或编辑值；每次解锁和编辑都会写入工作区审计日志。",
@@ -495,7 +617,9 @@
       "reveal_action": "解锁并编辑",
       "revealing": "正在解锁…",
       "reveal_failed_toast": "加载环境变量值失败",
-      "empty_editable": "暂无环境变量。"
+      "empty_editable": "暂无环境变量。",
+      "bulk_invalid_key_toast": "批量编辑只支持 API_KEY 这类变量名，请用逐条编辑修改 \"{{key}}\"",
+      "not_revealed_title_one": "{{count}} variable configured"
     },
     "custom_args": {
       "intro": "添加智能体启动时传入的 CLI 参数。",
@@ -647,7 +771,10 @@
       "tls_label": "启用 TLS",
       "tls_hint": "用 https:// 代替 http:// 连接",
       "saved_toast": "路由配置已保存",
-      "save_failed_toast": "保存路由配置失败"
+      "save_failed_toast": "保存路由配置失败",
+      "model_override_label": "底层模型覆盖",
+      "model_override_hint": "应用于此智能体此后领取的所有运行，直到修改或清空。清空后使用所选 OpenClaw 智能体绑定的模型，其身份保持不变。",
+      "model_override_placeholder": "openrouter/@preset/agent-reasoning"
     },
     "skills": {
       "assigned_title": "分配给智能体",
@@ -689,10 +816,11 @@
       "add_dialog_confirm_default": "添加",
       "add_dialog_confirm_other": "添加 {{count}} 个 skill",
       "add_dialog_cancel": "取消",
-      "add_failed_toast": "添加 skill 失败"
+      "add_failed_toast": "添加 skill 失败",
+      "add_dialog_confirm_one": "Add {{count}} skill"
     },
     "integrations": {
-      "members_note": "只有工作区的所有者和管理员可以管理此连接。你可以在\"设置 → 集成\"中查看已连接的 Bot。"
+      "members_note": "在智能体主页查看和管理消息渠道。"
     },
     "activity": {
       "status": {
@@ -746,7 +874,30 @@
       "cancel_failed_toast": "取消 task 失败",
       "started_prefix": "{{when}}启动",
       "dispatched_prefix": "{{when}}派发",
-      "queued_prefix": "{{when}}排队"
+      "queued_prefix": "{{when}}排队",
+      "subtitle_active_one": "{{count}} active task",
+      "runs_one": "run"
+    },
+    "connected_apps": {
+      "loading": "正在加载应用…",
+      "load_failed": "无法加载此智能体的应用。",
+      "empty": "暂无已连接的应用。",
+      "level": "权限",
+      "team_connected": "团队账号已连接",
+      "team_missing": "团队账号未连接",
+      "personal_connected": "你的账号已连接",
+      "personal_missing": "你还没有连接这个应用",
+      "team_admin_only": "只有工作区管理员可以给智能体团队账号。",
+      "team_shared_warning": "能运行这个智能体的人，都能通过它使用该团队账号。",
+      "manage_link": "在 设置 → 已连接应用 中管理账号",
+      "save_failed_toast": "保存失败，请重试",
+      "team_help": "工作区共用的账号，由管理员连接。",
+      "personal_help": "每次运行使用触发者自己已连接的账号；未连接时需先连接。",
+      "available_accounts": "可用：{{accounts}}",
+      "enable": "启用 {{app}}",
+      "account_for": "{{app}} 的账号",
+      "connect_hint": "没看到想要的应用？前往设置连接账号。",
+      "available_personal": "你的账号"
     }
   },
   "char_counter": {
@@ -910,7 +1061,47 @@
     "human_edit": "修改：{{subject}}",
     "human_tool": "使用工具：{{subject}}",
     "human_error": "执行遇到问题：{{text}}",
-    "human_group": "执行 {{count}} 次{{tool}}操作"
+    "human_group": "执行 {{count}} 次{{tool}}操作",
+    "trigger_text": "触发内容",
+    "kind_text": "智能体",
+    "trigger_wakeup": "唤醒触发",
+    "context_receipt_title": "上下文回执",
+    "context_receipt_summary_other": "{{count}} 个来源 · {{size}}",
+    "context_receipt_model": "模型",
+    "context_receipt_session": "会话",
+    "context_receipt_session_resumed": "复用了之前的会话（其历史也在上下文中）",
+    "context_receipt_session_new": "新会话",
+    "context_receipt_session_fresh_retry": "恢复会话被拒后改用新会话",
+    "context_receipt_mcp": "MCP 服务",
+    "context_receipt_mcp_none": "无",
+    "context_receipt_warning": "{{source}}：{{status}}",
+    "context_receipt_col_source": "来源",
+    "context_receipt_col_size": "大小",
+    "context_receipt_col_delivery": "交付方式",
+    "context_receipt_col_load": "加载状态",
+    "context_receipt_same_as_brief": "同运行说明",
+    "context_receipt_footnote": "由 daemon 在智能体启动前记录。只保存大小和短哈希，不保存内容。“已验证”表示该运行环境的这个版本经过测试，确认会加载该文件。 技能的大小和哈希覆盖实际写入的整个技能包。",
+    "context_source_runtime_brief": "运行说明",
+    "context_source_agent_instructions": "智能体指令",
+    "context_source_project_description": "项目描述",
+    "context_source_existing_instructions": "仓库自带指令",
+    "context_source_task_prompt": "本轮 prompt",
+    "context_source_skill": "技能：{{name}}",
+    "context_delivery_file": "文件",
+    "context_delivery_inline": "系统提示",
+    "context_delivery_prompt": "本轮输入",
+    "context_delivery_embedded": "在运行说明内",
+    "context_delivery_none": "无交付渠道",
+    "context_load_delivered": "已送达",
+    "context_load_verified": "已验证",
+    "context_load_verified_other_version": "仅在 {{version}} 验证过",
+    "context_load_unverified": "未验证",
+    "context_load_not_delivered": "未送达",
+    "outcome_files_one": "{{count}} file",
+    "outcome_commands_one": "{{count}} command",
+    "group_calls_one": "{{count}} call",
+    "steps_count_one": "{{count}} step",
+    "context_receipt_summary_one": "{{count}} source · {{size}}"
   },
   "task_failure": {
     "cancelled_by_system": "已由系统取消",
@@ -950,13 +1141,16 @@
       "agent_error": "智能体执行出错",
       "codex_semantic_inactivity": "Codex 长时间没有语义进展",
       "manual": "用户取消",
-      "user_cancelled": "用户取消"
+      "user_cancelled": "用户取消",
+      "runtime_access_revoked": "运行时访问已撤销",
+      "environment_prepare_failed": "无法准备执行环境"
     }
   },
   "last_active": {
     "today": "今天",
     "days_ago_other": "{{count}} 天前",
-    "none": "30 天内无活动"
+    "none": "30 天内无活动",
+    "days_ago_one": "{{count}} day ago"
   },
   "toolbar": {
     "result_count_title": "当前结果 / 范围内全部",
@@ -972,11 +1166,13 @@
     "direction_desc": "降序",
     "section_columns": "列",
     "section_owner": "owner",
-    "section_model": "模型"
+    "section_model": "模型",
+    "filter_active_count_one": "{{count}} filter"
   },
   "actions": {
     "selected_other": "已选 {{count}} 项",
-    "clear_selection": "清除选择"
+    "clear_selection": "清除选择",
+    "selected_one": "{{count}} selected"
   },
   "sharing_warning": {
     "title": "高危操作：允许他人通过智能体操作你的电脑",
@@ -988,5 +1184,47 @@
     "audience": "开放对象",
     "workspace": "整个工作区",
     "selected_members": "指定成员"
+  },
+  "sections": {
+    "runs_count_other": "{{count}} 次运行",
+    "recent_this_week_other": "本周 {{count}} 次",
+    "view_all": "查看全部",
+    "open": "打开",
+    "edit": "编辑",
+    "add": "添加",
+    "manage": "管理",
+    "instructions_empty": "还没有指令。",
+    "runs_count_one": "{{count}} run",
+    "recent_this_week_one": "{{count}} this week"
+  },
+  "panel": {
+    "status": "状态",
+    "runs_7d": "运行（7 天）",
+    "edit_access_aria": "访问权限：{{value}}。更改访问权限",
+    "all_settings": "全部设置"
+  },
+  "intro": {
+    "title": "招第一位 AI 队友",
+    "description": "智能体像团队成员一样接任务：在你的运行时上用 Claude Code、Codex 等工具动手做，做完在评论里交付。",
+    "slides": {
+      "describe": {
+        "title": "一句话说清它做什么",
+        "description": "描述职责，选好运行时和模型，就能创建。之后随时改指令、加 skill。"
+      },
+      "assign": {
+        "title": "像同事一样分配任务",
+        "description": "在任何任务的负责人里选它。它会自己开工，不用盯着。"
+      },
+      "deliver": {
+        "title": "看它干活，在评论里交付",
+        "description": "执行过程实时可见；完成后在任务评论里交付结果和 PR。"
+      }
+    },
+    "art": {
+      "prompt": "审查前端 PR，重点看可访问性和性能，结论写在 PR 评论里。",
+      "issue_title": "定价页移动端排版错位",
+      "comment": "修好了：价格卡片在 375px 下改为单列。已开 PR，测试通过。",
+      "step_read": "读取 {{file}}"
+    }
   }
 }

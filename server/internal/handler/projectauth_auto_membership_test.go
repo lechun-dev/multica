@@ -28,7 +28,7 @@ func projectRoleForTest(t *testing.T, projectID, userID string) string {
 	dbfx.QueryRow(t, `
 		SELECT COALESCE((
 			SELECT role
-			FROM project_members
+			FROM project_access_members
 			WHERE project_id = $1 AND user_id = $2
 		), '')
 	`, projectID, userID).Scan(&role)
@@ -372,7 +372,7 @@ func TestProjectUpdatePromotesMemberLeadAndMention(t *testing.T) {
 	viewerID := dbfx.User(t, "Project viewer", fmt.Sprintf("project-viewer-%s@multica.test", t.Name()))
 	dbfx.Member(t, testWorkspaceID, viewerID, "member")
 	projectID := dbfx.Project(t, "Automatic project roles")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",
@@ -408,7 +408,7 @@ func TestIssueUpdatePromotesMemberAssignee(t *testing.T) {
 	assigneeID := dbfx.User(t, "Issue assignee", fmt.Sprintf("issue-assignee-%s@multica.test", t.Name()))
 	dbfx.Member(t, testWorkspaceID, assigneeID, "member")
 	projectID := dbfx.Project(t, "Automatic assignee role")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",
@@ -443,7 +443,7 @@ func TestIssueUpdateAssigneePromotionPreservesStrongerProjectRoles(t *testing.T)
 	enableProjectAuthForTest(t)
 
 	projectID := dbfx.Project(t, "Monotonic assignee roles")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",
@@ -466,7 +466,7 @@ func TestIssueUpdateAssigneePromotionPreservesStrongerProjectRoles(t *testing.T)
 			assigneeID := dbfx.User(t, "Role assignee", fmt.Sprintf("role-assignee-%s-%d@multica.test", t.Name(), i))
 			dbfx.Member(t, testWorkspaceID, assigneeID, "member")
 			if tc.initialRole != "" {
-				dbfx.InsertNoID(t, "project_members", testutil.Cols{
+				dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 					"project_id": projectID,
 					"user_id":    assigneeID,
 					"role":       tc.initialRole,
@@ -508,7 +508,7 @@ func TestCreateIssuePromotesAssigneeAndMentionedMember(t *testing.T) {
 	viewerID := dbfx.User(t, "Created issue viewer", fmt.Sprintf("created-issue-viewer-%s@multica.test", t.Name()))
 	dbfx.Member(t, testWorkspaceID, viewerID, "member")
 	projectID := dbfx.Project(t, "Created issue automatic roles")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",
@@ -609,7 +609,7 @@ func TestSyncIssueAccessGrantsDelegatedOriginatorTaskMember(t *testing.T) {
 				if role != "member" || permission != "" || source != "system" {
 					t.Fatalf("delegated task grant = (%q, %q, %q), want (member, empty, system)", role, permission, source)
 				}
-				if got := dbfx.Count(t, `SELECT count(*) FROM project_members WHERE project_id=$1 AND user_id=$2`, projectID, originatorID); got != 0 {
+				if got := dbfx.Count(t, `SELECT count(*) FROM project_access_members WHERE project_id=$1 AND user_id=$2`, projectID, originatorID); got != 0 {
 					t.Fatalf("delegated originator project membership count = %d, want 0", got)
 				}
 			} else {
@@ -649,7 +649,7 @@ func TestCreateCommentPromotesMentionedMember(t *testing.T) {
 	viewerID := dbfx.User(t, "Comment viewer", fmt.Sprintf("comment-viewer-%s@multica.test", t.Name()))
 	dbfx.Member(t, testWorkspaceID, viewerID, "member")
 	projectID := dbfx.Project(t, "Automatic comment role")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",
@@ -790,7 +790,7 @@ func TestUpdateCommentPromotesMentionedMember(t *testing.T) {
 	viewerID := dbfx.User(t, "Edited comment viewer", fmt.Sprintf("edited-comment-viewer-%s@multica.test", t.Name()))
 	dbfx.Member(t, testWorkspaceID, viewerID, "member")
 	projectID := dbfx.Project(t, "Edited comment automatic role")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",
@@ -798,7 +798,7 @@ func TestUpdateCommentPromotesMentionedMember(t *testing.T) {
 	issueID := dbfx.Issue(t, "Mention a reviewer by editing", testutil.Cols{"project_id": projectID})
 	commentID := dbfx.Comment(t, issueID, "Review needed")
 	var initialCount int
-	dbfx.QueryRow(t, `SELECT COUNT(*) FROM project_members WHERE project_id = $1 AND user_id = $2`, projectID, viewerID).Scan(&initialCount)
+	dbfx.QueryRow(t, `SELECT COUNT(*) FROM project_access_members WHERE project_id = $1 AND user_id = $2`, projectID, viewerID).Scan(&initialCount)
 	if initialCount != 0 {
 		t.Fatalf("mentioned member unexpectedly had project access before edit")
 	}
@@ -881,7 +881,7 @@ func TestPatchPluginIssuePromotesMentionedMember(t *testing.T) {
 	viewerID := dbfx.User(t, "Plugin viewer", fmt.Sprintf("plugin-viewer-%s@multica.test", t.Name()))
 	dbfx.Member(t, testWorkspaceID, viewerID, "member")
 	projectID := dbfx.Project(t, "Plugin mention role")
-	dbfx.InsertNoID(t, "project_members", testutil.Cols{
+	dbfx.InsertNoID(t, "project_access_members", testutil.Cols{
 		"project_id": projectID,
 		"user_id":    testUserID,
 		"role":       "owner",

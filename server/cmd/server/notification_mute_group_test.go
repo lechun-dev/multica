@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/multica-ai/multica/server/internal/inbox"
+)
 
 // TestIsNotifMutedGroupSplit pins the contract the `mentions` group exists for:
 // muting comment VOLUME must never silence someone asking for you BY NAME.
@@ -38,7 +42,7 @@ func TestIsNotifMutedGroupSplit(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := isNotifMuted(tc.prefs, tc.notifType); got != tc.want {
+			if got := inbox.Muted(tc.prefs, tc.notifType); got != tc.want {
 				t.Fatalf("isNotifMuted(%v, %q) = %v, want %v",
 					tc.prefs, tc.notifType, got, tc.want)
 			}
@@ -50,10 +54,10 @@ func TestIsNotifMutedGroupSplit(t *testing.T) {
 // edit that folds `mentioned` back under `comments` should fail here rather
 // than silently reintroduce the coupling.
 func TestNotifTypeToGroupMentionsIsOwnGroup(t *testing.T) {
-	if got := notifTypeToGroup["mentioned"]; got != "mentions" {
-		t.Fatalf("notifTypeToGroup[mentioned] = %q, want %q", got, "mentions")
+	if got, ok := inbox.Group("mentioned"); !ok || got != "mentions" {
+		t.Fatalf("inbox.Group(mentioned) = %q, %v; want mentions", got, ok)
 	}
-	if got := notifTypeToGroup["new_comment"]; got != "comments" {
-		t.Fatalf("notifTypeToGroup[new_comment] = %q, want %q", got, "comments")
+	if got, ok := inbox.Group("new_comment"); !ok || got != "comments" {
+		t.Fatalf("inbox.Group(new_comment) = %q, %v; want comments", got, ok)
 	}
 }
