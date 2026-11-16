@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Search, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, Search, Users } from "@multica/ui/icons";
 import { api } from "@multica/core/api";
 import type {
   ProjectAuthorizationOrganization,

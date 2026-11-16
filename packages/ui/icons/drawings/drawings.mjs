@@ -181,6 +181,8 @@ Object.assign(DRAWINGS, {
   Shield: `<path class="b" d="M12 21.25s7.75-3.25 7.75-9.75V6.1c0-.5-.3-.95-.78-1.13l-6.1-2.25a2.5 2.5 0 0 0-1.74 0L5.03 4.97c-.48.18-.78.63-.78 1.13v5.4c0 6.5 7.75 9.75 7.75 9.75Z"/>`,
   ShieldCheck: `<path class="b" d="M12 21.25s7.75-3.25 7.75-9.75V6.1c0-.5-.3-.95-.78-1.13l-6.1-2.25a2.5 2.5 0 0 0-1.74 0L5.03 4.97c-.48.18-.78.63-.78 1.13v5.4c0 6.5 7.75 9.75 7.75 9.75Z"/>
     ${tick([8.75, 12], [10.75, 14], [15.25, 9.5], "k")}`,
+  FlaskConical: `<path d="M9.4 3.25h5.2M10.75 3.25v6.1c0 .3-.1.59-.28.84L4.7 19.15c-.42.63.03 1.45.78 1.45h13.04c.75 0 1.2-.82.78-1.45l-5.77-8.96a1.5 1.5 0 0 1-.28-.84v-6.1"/>
+    <path class="k" d="M7.9 13.5h8.2"/>`,
   Sparkles: `<path class="b" d="M10 3.5c.5 3.3 3.2 6 6.5 6.5-3.3.5-6 3.2-6.5 6.5-.5-3.3-3.2-6-6.5-6.5 3.3-.5 6-3.2 6.5-6.5Z"/>
     <path ${S} d="M18 14.25c.24 1.45 1.3 2.51 2.75 2.75-1.45.24-2.51 1.3-2.75 2.75-.24-1.45-1.3-2.51-2.75-2.75 1.45-.24 2.51-1.3 2.75-2.75Z"/>${dot(18.5, 4.75, 1.2)}`,
 
@@ -450,6 +452,7 @@ Object.assign(DRAWINGS, {
 export const ALIASES = {
   AlertCircle: ["CircleAlert"],
   AlertTriangle: ["TriangleAlert", "TriangleAlertIcon"],
+  Brain: ["BrainCircuit"],
   Check: ["CheckIcon"],
   CheckCircle2: ["CircleCheck", "CircleCheckIcon"],
   ChevronDown: ["ChevronDownIcon"],
@@ -458,6 +461,7 @@ export const ALIASES = {
   ChevronUp: ["ChevronUpIcon"],
   CircleHelp: ["HelpCircle"],
   Code2: ["CodeXml"],
+  Shield: ["ShieldAlert"],
   Globe: ["Globe2"],
   Image: ["ImageIcon"],
   Info: ["InfoIcon"],

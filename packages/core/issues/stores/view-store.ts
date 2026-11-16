@@ -474,6 +474,14 @@ export interface IssueViewState {
   setShowWorkspaceOwnedItems: (show: boolean) => void;
 }
 
+/**
+ * Creates a detached draft store from the persisted view slice. The save-view
+ * dialog seeds one per open so editing a definition never writes the live store.
+ */
+export function createViewDraftStore(): StoreApi<IssueViewState> {
+  return createStore<IssueViewState>()(viewStoreSlice);
+}
+
 export const viewStoreSlice = (set: StoreApi<IssueViewState>["setState"]): IssueViewState => ({
   viewMode: "board",
   grouping: "status",

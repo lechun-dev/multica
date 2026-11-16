@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical } from "lucide-react";
+import { FlaskConical } from "@multica/ui/icons";
 import {
   Empty,
   EmptyDescription,

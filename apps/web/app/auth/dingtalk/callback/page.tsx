@@ -15,7 +15,7 @@ import { workspaceKeys, workspaceListOptions } from "@multica/core/workspace/que
 import { paths, resolvePostAuthDestination } from "@multica/core/paths";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@multica/ui/components/ui/card";
 import { Button } from "@multica/ui/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@multica/ui/icons";
 import { useT } from "@multica/views/i18n";
 import {
   clearDingTalkDWSAuthorizationAttempt,

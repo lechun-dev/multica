@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createStore, type StoreApi } from "zustand/vanilla";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "@multica/ui/icons";
 import { sortDirectionLabelKey } from "../utils/sort-direction";
 import { Button } from "@multica/ui/components/ui/button";
 import { Input } from "@multica/ui/components/ui/input";
@@ -43,6 +42,7 @@ import { projectListOptions } from "@multica/core/projects/queries";
 import { propertyListOptions } from "@multica/core/properties";
 import {
   viewStoreSlice,
+  createViewDraftStore,
   viewStorePersistOptions,
   mergeViewStatePersisted,
   GROUPING_OPTIONS,
@@ -50,7 +50,6 @@ import {
   cardPropertyOptionsForView,
   sortOptionsForView,
   type IssueGrouping,
-  type IssueViewState,
   type SortField,
   type SwimlaneGrouping,
   type ViewMode,
@@ -484,7 +483,7 @@ export function SaveViewDialog({
   // user stood on when saving; switchable here because the dialog IS the
   // view-definition editor. scope_type itself never switches.
   const [variant, setVariant] = useState<ScopeVariantValue>("all");
-  const [draftStore, setDraftStore] = useState<StoreApi<IssueViewState> | null>(null);
+  const [draftStore, setDraftStore] = useState<ReturnType<typeof createViewDraftStore> | null>(null);
 
   // Fresh draft per open: seed a private store instance from the live
   // panel's data fields, then let the embedded controls mutate it freely.
@@ -493,7 +492,7 @@ export function SaveViewDialog({
       setDraftStore(null);
       return;
     }
-    const store = createStore<IssueViewState>()(viewStoreSlice);
+    const store = createViewDraftStore();
     if (seedFromDefinition && editView) {
       // Same sanitizer the surface seed uses — the definition is a server
       // blob, never trusted wholesale.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ShieldCheck, UserMinus } from "lucide-react";
+import { Check, ShieldCheck, UserMinus } from "@multica/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@multica/core/api";
 import type { MemberWithUser, ProjectPermissionRole } from "@multica/core/types";

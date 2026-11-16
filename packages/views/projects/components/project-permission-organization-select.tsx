@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Check, ChevronRight, Search } from "lucide-react";
+import { Check, ChevronRight, Search } from "@multica/ui/icons";
 import { api } from "@multica/core/api";
 import type { ProjectAuthorizationOrganization } from "@multica/core/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@multica/ui/components/ui/popover";

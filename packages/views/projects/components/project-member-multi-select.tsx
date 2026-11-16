@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "@multica/ui/icons";
 import type { MemberWithUser } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
 import { Checkbox } from "@multica/ui/components/ui/checkbox";
@@ -119,12 +119,12 @@ export function ProjectMemberMultiSelect({
           >
             <span className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap">
               {selectedMembers.length === 0 ? <span className="text-muted-foreground">{placeholder}</span> : selectedMembers.map((member) => (
-                <span key={member.id} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-caption">
+                <span key={member.id} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-caption">
                   <span className="max-w-40 truncate">{member.label}</span>
                   {disabled ? null : (
                     <button
                       type="button"
-                      className="rounded-full text-muted-foreground hover:text-foreground"
+                      className="rounded-sm text-muted-foreground hover:text-foreground"
                       aria-label={`${removeLabel} ${member.label}`}
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {

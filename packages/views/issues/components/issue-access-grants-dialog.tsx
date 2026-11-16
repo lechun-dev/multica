@@ -4,7 +4,7 @@
 /* eslint-disable no-restricted-syntax -- This isolated administration surface ships its fallback copy with the feature. */
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Copy, ShieldCheck, UserMinus, Users } from "lucide-react";
+import { Copy, ShieldCheck, UserMinus, Users } from "@multica/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@multica/core/api";
 import { useWorkspaceId } from "@multica/core/hooks";

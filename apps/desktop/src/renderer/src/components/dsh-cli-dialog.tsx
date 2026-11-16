@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@multica/ui/components/ui/button";
-import { Terminal } from "lucide-react";
+import { Terminal } from "@multica/ui/icons";
 import {
   Dialog, DialogTrigger, DialogContent, DialogHeader,
   DialogTitle, DialogDescription, DialogFooter,

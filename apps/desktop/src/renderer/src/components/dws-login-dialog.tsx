@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link2, LoaderCircle, ShieldAlert } from "lucide-react";
+import { Link2, LoaderCircle, ShieldAlert } from "@multica/ui/icons";
 import { toast } from "sonner";
 import { Button } from "@multica/ui/components/ui/button";
 import {

@@ -28,7 +28,7 @@ import {
   X,
   Zap,
 } from "@multica/ui/icons";
-import { BrainCircuit, FlaskConical } from "lucide-react";
+import { BrainCircuit, FlaskConical } from "@multica/ui/icons";
 import { useCurrentWorkspace, useWorkspacePaths } from "@multica/core/paths";
 import { useCurrentMember } from "@multica/core/permissions";
 import { useFeatureEnabled, useProjectPermissionsEnabled } from "@multica/core/config";

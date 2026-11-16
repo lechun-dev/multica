@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldCheck, UserMinus, Users } from "lucide-react";
+import { ShieldCheck, UserMinus, Users } from "@multica/ui/icons";
 import { api, ApiError } from "@multica/core/api";
 import { useProjectPermissionsEnabled } from "@multica/core/config";
 import { useWorkspaceId } from "@multica/core/hooks";

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@multica/ui/icons";
 import { toast } from "sonner";
 import { ApiError } from "@multica/core/api";
 import { childIssuesOptions, issueDetailOptions, issueKeys } from "@multica/core/issues/queries";

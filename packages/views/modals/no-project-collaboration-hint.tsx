@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "@multica/ui/icons";
 import { useT } from "../i18n";
 
 // 2026-08-28 coder(lq): Keep the no-project collaboration warning informational; creation remains allowed.

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link2, LoaderCircle, ShieldAlert } from "lucide-react";
+import { Link2, LoaderCircle, ShieldAlert } from "@multica/ui/icons";
 import { api } from "@multica/core/api";
 import { useAuthStore } from "@multica/core/auth";
 import type { DingTalkOAuthClient } from "@multica/core/auth";

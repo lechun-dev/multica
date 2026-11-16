@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, ShieldAlert } from "lucide-react";
+import { Download, ShieldAlert } from "@multica/ui/icons";
 import { api } from "@multica/core/api";
 import { useWorkspaceId } from "@multica/core/hooks";
 import type { ProjectPermissionReportRow } from "@multica/core/types";

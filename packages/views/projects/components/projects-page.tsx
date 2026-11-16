@@ -1306,6 +1306,7 @@ export function ProjectsPage() {
                         <Button
                           variant="outline"
                           size="icon-sm"
+                          aria-label={sortDirection === "asc" ? t(($) => $.toolbar.direction_asc) : t(($) => $.toolbar.direction_desc)}
                           onClick={() => setSortDirection(sortDirection === "asc" ? "desc" : "asc")}
                           title={sortDirection === "asc" ? t(($) => $.toolbar.direction_asc) : t(($) => $.toolbar.direction_desc)}
                         >
