@@ -94,7 +94,7 @@ describe("shortcut store", () => {
       ),
     ).toBe("openSearch");
 
-    const custom = createShortcutChord("1", { primary: true });
+    const custom = createShortcutChord("G", { primary: true, shift: true });
     useShortcutStore.getState().setShortcut("goInbox", custom);
     expect(findShortcutConflict("goChat", custom)).toBe("goInbox");
   });

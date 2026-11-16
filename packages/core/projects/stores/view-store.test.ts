@@ -58,10 +58,11 @@ describe("useProjectViewStore", () => {
       "filters",
       "groupBy",
       "hiddenColumns",
-      "showWorkspaceOwnedItems",
       "layout",
+      "showWorkspaceOwnedItems",
       "sortDirection",
       "sortField",
+      "viewMode",
     ]);
     expect(parsed.state.layout).toBe("board");
     expect(parsed.state.groupBy).toBe("priority");
@@ -178,6 +179,11 @@ describe("migrateProjectViewState", () => {
         { viewMode: "compact", sortField: "name", hiddenColumns: ["issues", "start_date"] },
         0,
       ),
-    ).toEqual({ layout: "table", sortField: "name", hiddenColumns: ["issues", "start_date"] });
+    ).toEqual({
+      layout: "table",
+      sortField: "name",
+      viewMode: "compact",
+      hiddenColumns: ["issues", "start_date"],
+    });
   });
 });

@@ -70,7 +70,7 @@ describe("resolveRuntimeModels", () => {
     initiateListModels.mockResolvedValue(request({ status: "pending" }));
     getListModelsResult.mockResolvedValue(request({ status: "completed", models: catalog }));
     await resolveRuntimeModels("rt-1", { force: true });
-    expect(initiateListModels).toHaveBeenCalledWith("rt-1", { force: true });
+    expect(initiateListModels).toHaveBeenCalledWith("rt-1", { force: true }, undefined);
     expect(getListModelsResult).toHaveBeenCalledWith("rt-1", "req-1", { force: true });
     expect(runtimeModelsOptions("rt-1", { force: true }).queryKey).not.toEqual(runtimeModelsOptions("rt-1").queryKey);
   });

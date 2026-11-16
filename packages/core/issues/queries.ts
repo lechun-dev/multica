@@ -576,6 +576,38 @@ export function issueDetailOptions(
  * so identical identifiers across the app share one request. Caller gates
  * `enabled` (identifier shape + workspace prefix).
  */
+/**
+ * In-flight identifier lookups, keyed by workspace, identifier and visibility
+ * mode. Streaming content mounts and unmounts mention observers faster than a
+ * lookup resolves; without a shared promise every remount starts another
+ * request and aborts the previous one.
+ */
+const inFlightIdentifierLookups = new Map<string, Promise<Issue | null>>();
+
+function lookupIssueIdentifier(
+  wsId: string,
+  identifier: string,
+  includeWorkspaceOwned: boolean,
+): Promise<Issue | null> {
+  const key = `${wsId}\u0000${identifier}\u0000${String(includeWorkspaceOwned)}`;
+  const existing = inFlightIdentifierLookups.get(key);
+  if (existing) return existing;
+  const lookup = api
+    .getIssue(identifier, { includeWorkspaceOwned })
+    .catch((err) => {
+      // Unknown identifier / wrong workspace prefix → render as plain text.
+      // Any other failure (401/5xx) must keep propagating so the query can
+      // retry instead of being cached as "no such issue".
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    })
+    .finally(() => {
+      inFlightIdentifierLookups.delete(key);
+    });
+  inFlightIdentifierLookups.set(key, lookup);
+  return lookup;
+}
+
 export function issueIdentifierOptions(
   wsId: string,
   identifier: string,
@@ -585,17 +617,7 @@ export function issueIdentifierOptions(
     queryKey: includeWorkspaceOwned
       ? issueKeys.identifier(wsId, identifier)
       : ([...issueKeys.identifier(wsId, identifier), { includeWorkspaceOwned }] as const),
-    queryFn: async ({ signal }) => {
-      try {
-        return await api.getIssue(identifier, { signal, includeWorkspaceOwned });
-      } catch (err) {
-        // Unknown identifier / wrong workspace prefix → render as plain text.
-        // Any other failure (401/5xx) must keep propagating so the query
-        // can retry instead of being cached as "no such issue".
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
-      }
-    },
+    queryFn: () => lookupIssueIdentifier(wsId, identifier, includeWorkspaceOwned),
     // Identifier→issue mapping is effectively immutable; avoid refetch churn
     // when the same key renders across many comments/messages.
     staleTime: 5 * 60_000,
