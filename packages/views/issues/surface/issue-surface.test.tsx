@@ -414,6 +414,8 @@ describe("IssueSurface — table pagination ownership", () => {
     // empty-state claim. A failed initial request must provide recovery.
     expect(screen.queryByTestId("surface-loading")).not.toBeNull();
     expect(listIssueTableRows).not.toHaveBeenCalled();
+    // Membership waits for the workspace visibility scope before fetching.
+    await waitFor(() => expect(getWorkspaceWorkingAgents).toHaveBeenCalled());
     await act(async () => failMembership(new Error("offline")));
     const alert = await screen.findByRole("alert");
     expect(screen.queryByTestId("surface-loading")).toBeNull();

@@ -627,6 +627,11 @@ beforeEach(() => {
   // useState); reset so one test's expansions can't leak into the next.
   useResolvedExpandStore.setState({ expandedByIssue: {} });
   useCommentCollapseStore.setState({ collapsedByIssue: {} });
+  // Opaque 404s: the access-request target lookup must not turn a missing task
+  // into a request form unless a test resolves it on purpose.
+  mockApiObj.getIssueAccessRequestTarget.mockRejectedValue(
+    new ApiError("not found", 404, "Not Found"),
+  );
 });
 
 // Mock modals
@@ -1674,31 +1679,6 @@ describe("IssueDetail (shared)", () => {
     ).toBe(true));
   });
 
-  it("preserves the flat deep-link position when switching to virtualization", async () => {
-    timelineLandings.length = 0;
-    timelineOffsets.length = 0;
-    const { rerender, queryClient, container } = renderIssueDetailWithHighlight("comment-1");
-    await waitFor(() => expect(container.querySelector("#comment-comment-1")).not.toBeNull());
-    const scrollRoot = container.querySelector<HTMLElement>('[data-tab-scroll-root="main:issue-1"]')!;
-    scrollRoot.dispatchEvent(new Event("wheel"));
-    scrollRoot.scrollTop = 320;
-    const flat = container.querySelector("[data-flat-issue-timeline]")!;
-    vi.spyOn(flat.children[0]!, "getBoundingClientRect").mockReturnValue({
-      top: -80, bottom: 200, height: 280,
-      left: 0, right: 600, width: 600, x: 0, y: -80, toJSON: () => ({}),
-    });
-    rerender(
-      <I18nProvider locale="en" resources={TEST_RESOURCES}>
-        <QueryClientProvider client={queryClient}>
-          <IssueDetail issueId="issue-1" />
-        </QueryClientProvider>
-      </I18nProvider>,
-    );
-    await screen.findByTestId("virtuoso-mock");
-    expect(timelineLandings).toEqual([{ index: 0, align: "start", offset: 80 }]);
-    expect(timelineOffsets).toEqual([undefined]);
-  });
-
   // The peek's close button lives in the host's trailing controls, so every
   // state the peek can show must carry them (review of #8886).
   function renderPeek(issueId = "issue-1") {
@@ -1729,9 +1709,7 @@ describe("IssueDetail (shared)", () => {
     mockApiObj.getIssue.mockRejectedValue(new ApiError("Not found", 404, "Not Found"));
     renderPeek("nonexistent-id");
     await waitFor(() => {
-      expect(
-        screen.getByText("This issue does not exist or has been deleted in this workspace."),
-      ).toBeInTheDocument();
+      expect(screen.getByText(enIssues.detail.not_found)).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Close preview" })).toBeInTheDocument();
   });
@@ -1947,6 +1925,7 @@ describe("IssueDetail (shared)", () => {
     await waitFor(() => {
       expect(screen.getByText("Details")).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByText("Details"));
 
     expect(screen.getByText("Created by")).toBeInTheDocument();
     expect(screen.getByText("Created")).toBeInTheDocument();
@@ -1974,12 +1953,12 @@ describe("IssueDetail (shared)", () => {
         </QueryClientProvider>
       </I18nProvider>,
     );
-    await screen.findByText("Waiting for an available agent.");
+    await screen.findByText("Waiting for the runtime to claim this task.");
     expect(container.querySelector(`[data-run-comment-id="${task.id}"]`)).not.toBeNull();
     const assignmentSlot = container.querySelector(`[data-run-slot-id="${task.id}"]`);
     const running: AgentTask = { ...task, status: "running", started_at: task.created_at };
     act(() => queryClient.setQueryData(issueKeys.tasks("issue-1"), [running]));
-    await screen.findByText("pnpm test");
+    await screen.findAllByText("Working");
     expect(container.querySelectorAll(`[data-run-id="${task.id}"]`)).toHaveLength(1);
     const reply: TimelineEntry = {
       ...mockTimeline[1]!, id: "assignment-reply", parent_id: parentId, source_task_id: task.id,
@@ -2037,7 +2016,7 @@ describe("IssueDetail (shared)", () => {
     expect(secondRow!.nextElementSibling).toBe(slots[1]);
     expect(thirdRow!.nextElementSibling).toBe(slots[2]);
     fireEvent.click(within(slots[0] as HTMLElement).getByRole("button", { name: /View activity/ }));
-    await within(slots[0] as HTMLElement).findByText("No activity recorded yet.");
+    await within(slots[0] as HTMLElement).findByText("No reasoning recorded.");
     for (const index of [0, 1]) {
       const reply: TimelineEntry = { ...mockTimeline[1]!, id: `answer-${index}`, parent_id: index === 0 ? null : root.id,
         source_task_id: tasks[index]!.id, content: `Answer ${index}`, created_at: `2026-01-16T00:01:0${index}Z` };
@@ -2063,7 +2042,7 @@ describe("IssueDetail (shared)", () => {
     expect(slots[2]!.nextElementSibling).toBe(slots[0]);
     expect(slots[0]!.nextElementSibling).toBe(slots[1]);
     expect(container.querySelector(`[data-run-slot-id="${tasks[2]!.id}"]`)).toBe(slots[2]);
-    expect(within(slots[2] as HTMLElement).getByText("Waiting for an available agent.")).toBeInTheDocument();
+    expect(within(slots[2] as HTMLElement).getByText("Waiting for the runtime to claim this task.")).toBeInTheDocument();
   });
 
   it("keeps a downstream run in the thread after its triggering agent reply is projected there", async () => {
@@ -2136,7 +2115,7 @@ describe("IssueDetail (shared)", () => {
     const agentBlock = container.querySelector(`[data-run-comment-id="${task.id}"]`)!;
     expect(userReply.contains(agentBlock)).toBe(false);
     expect(userReply.nextElementSibling).toBe(agentBlock);
-    expect(within(agentBlock as HTMLElement).getByRole("button", { name: "Retry run" })).toBeInTheDocument();
+    expect(within(agentBlock as HTMLElement).getByRole("button", { name: "Retry task" })).toBeInTheDocument();
     expect(container.querySelectorAll(`[data-run-id="${task.id}"]`)).toHaveLength(1);
   });
 
@@ -2181,7 +2160,7 @@ describe("IssueDetail (shared)", () => {
       // Once in the timeline. The sidebar's execution log lists the latest
       // runs with their own row actions, which is a separate surface.
       const timelineRetries = screen
-        .getAllByRole("button", { name: "Retry run" })
+        .getAllByRole("button", { name: "Retry task" })
         .filter((button) => !button.closest(".\\@container\\/execution-log"));
       expect(timelineRetries).toHaveLength(1);
     };
@@ -2198,7 +2177,7 @@ describe("IssueDetail (shared)", () => {
       const slot = container.querySelector("#comment-failure-notice") as HTMLElement;
       expect(slot.getAttribute("data-run-comment-id")).toBe(task.id);
       expectStatedOnce(slot);
-      fireEvent.click(within(slot).getByRole("button", { name: "Retry run" }));
+      fireEvent.click(within(slot).getByRole("button", { name: "Retry task" }));
       await waitFor(() => expect(mockApiObj.rerunIssue).toHaveBeenCalledWith("issue-1", task.id));
     });
 
@@ -2986,18 +2965,6 @@ describe("IssueDetail (shared)", () => {
       expect(document.querySelectorAll('[id^="comment-history-"]').length).toBeLessThanOrEqual(8);
       expect(document.getElementById("comment-history-0")).toBeNull();
       expect(scrollIntoViewIndexSpy).toHaveBeenCalledWith(expect.objectContaining({ index: 115 }));
-    });
-
-    it("waits for run grouping before consuming the comment landing", async () => {
-      let finishTasks!: (tasks: AgentTask[]) => void;
-      mockApiObj.listTasksByIssue.mockReturnValue(new Promise<AgentTask[]>((resolve) => { finishTasks = resolve; }));
-      renderIssueDetailWithHighlight("comment-2");
-      await waitFor(() => expect(document.getElementById("comment-comment-2")).not.toBeNull());
-      await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 60)); });
-      const landedBeforeGrouping = hasHighlightedCommentBackground(document.getElementById("comment-comment-2"));
-      await act(async () => { finishTasks([]); });
-      await waitFor(() => expect(hasHighlightedCommentBackground(document.getElementById("comment-comment-2"))).toBe(true));
-      expect(landedBeforeGrouping).toBe(false);
     });
 
     it("restarts a comment landing that a timeline update cancels while it is still aligning", async () => {

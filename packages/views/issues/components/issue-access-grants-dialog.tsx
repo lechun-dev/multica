@@ -414,7 +414,7 @@ export function IssueAccessGrantsDialog({ issueId, issueIdentifier, projectId, d
       />
       <TooltipContent side="top">{t(($) => $.permissions.task_permissions_action)}</TooltipContent>
     </Tooltip>
-    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setDirty(false); setGrantsOpen(false); } }}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setDirty(false); setGrantsOpen(false); } }}><DialogContent className="max-h-[90%] overflow-y-auto sm:max-w-4xl">
       <DialogHeader><DialogTitle>{t(($) => $.permissions.task_permissions_title)}</DialogTitle><DialogDescription>{t(($) => $.permissions.task_permissions_description)}</DialogDescription></DialogHeader>
       <section className="space-y-2">
         <h3 className="font-medium">{t(($) => $.permissions.task_link)}</h3>
@@ -553,7 +553,7 @@ export function IssueAccessGrantsDialog({ issueId, issueIdentifier, projectId, d
       </section>
       <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>{t(($) => $.permissions.close)}</Button>{canManage ? <Button variant="brand" onClick={() => void save()} disabled={(!dirty && selectedCount === 0) || saving}>{saving ? t(($) => $.permissions.task_saving) : t(($) => $.permissions.task_save)}</Button> : null}</DialogFooter>
     </DialogContent></Dialog>
-    <Dialog open={grantsOpen} onOpenChange={setGrantsOpen}><DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-4xl">
+    <Dialog open={grantsOpen} onOpenChange={setGrantsOpen}><DialogContent className="max-h-[80%] overflow-y-auto sm:max-w-4xl">
       <DialogHeader><DialogTitle>{t(($) => $.permissions.direct_access)}</DialogTitle><DialogDescription>{t(($) => $.permissions.existing_task_access_description)}</DialogDescription></DialogHeader>
       {/* 2026-09-20 coder(lq): Five data columns need a fixed layout. Auto layout
           let the permission list — seven labels for an Owner — claim the width it

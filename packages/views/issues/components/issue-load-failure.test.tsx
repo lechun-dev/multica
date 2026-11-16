@@ -55,7 +55,6 @@ beforeEach(() => {
   // Only the HTTP boundary is synthetic. Queries, schemas, resolver and detail components are real.
   vi.stubGlobal("fetch", vi.fn((url: string) => {
     const pathname = new URL(url).pathname;
-    if (process.env.DBG_FETCH) console.log("FETCH", pathname);
     if (["SYN-1", uuid, "OTHER-2"].some((id) => pathname === `/api/issues/${id}`)) {
       return primary(url);
     }

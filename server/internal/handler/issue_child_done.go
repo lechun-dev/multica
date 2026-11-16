@@ -934,6 +934,14 @@ func (h *Handler) triggerChildDoneAgent(ctx context.Context, parent db.Issue, tr
 	if err != nil || hasPending {
 		return
 	}
+	// A sub-issue wakeup task queued by the condition sweep is the parent's
+	// run too; waking it again would put two runs on the same parent.
+	if anyPending, anyErr := h.Queries.HasAnyPendingTaskForIssueAndAgent(ctx, db.HasAnyPendingTaskForIssueAndAgentParams{
+		IssueID: parent.ID,
+		AgentID: parent.AssigneeID,
+	}); anyErr != nil || anyPending {
+		return
+	}
 
 	if _, err := h.TaskService.EnqueueTaskForMention(ctx, parent, parent.AssigneeID, triggerCommentID, service.OriginDerived); err != nil {
 		slog.Warn("child done: enqueue parent agent task failed",

@@ -77,6 +77,16 @@ func checkAccountState(state db.GetUserAccountAccessRow, version *int64) error {
 
 // CheckAccountToken is used only after credential authentication. Opaque tokens
 // retain their own revocation rules; interactive/scoped JWTs also bind a version.
+// IsMachineCredential reports whether the token belongs to a daemon or task
+// runtime instead of a human session. Machine credentials carry runtime-owned
+// authority; their lifecycle is governed by runtime ownership and agent access
+// checks, not by a human session version.
+func IsMachineCredential(token string) bool {
+	return strings.HasPrefix(token, "mat_") ||
+		strings.HasPrefix(token, "mdt_") ||
+		strings.HasPrefix(token, "mcn_")
+}
+
 func CheckAccountToken(ctx context.Context, reader *db.Queries, userID, token string) error {
 	var version *int64
 	if !strings.HasPrefix(token, "mul_") && !strings.HasPrefix(token, "mat_") && !strings.HasPrefix(token, "mdt_") && !strings.HasPrefix(token, "mcn_") {

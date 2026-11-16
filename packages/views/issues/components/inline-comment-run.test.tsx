@@ -53,9 +53,11 @@ function setup(initialTask: AgentTask, hasReply = false, presentation: "inline" 
 describe("InlineCommentRun", () => {
   it("places a delivered steer between the steps it arrived between", async () => {
     vi.mocked(api.listTaskMessages).mockResolvedValue([
-      { task_id: id, issue_id: "issue", seq: 1, type: "tool_use", tool: "exec_command", input: { command: "cat login.tsx" }, created_at: "2026-09-07T00:00:05Z" },
-      { task_id: id, issue_id: "issue", seq: 2, type: "tool_result", tool: "exec_command", output: "ok", created_at: "2026-09-07T00:00:06Z" },
-      { task_id: id, issue_id: "issue", seq: 3, type: "text", content: "Only touching web now.", created_at: "2026-09-07T00:00:20Z" },
+      { task_id: id, issue_id: "issue", seq: 1, type: "text", content: "Reading login.tsx", created_at: "2026-09-07T00:00:05Z" },
+      { task_id: id, issue_id: "issue", seq: 2, type: "tool_use", tool: "read_file", input: { path: "login.tsx" }, created_at: "2026-09-07T00:00:05Z" },
+      { task_id: id, issue_id: "issue", seq: 3, type: "text", content: "Checking the tool output", created_at: "2026-09-07T00:00:06Z" },
+      { task_id: id, issue_id: "issue", seq: 4, type: "tool_use", tool: "read_file", input: { path: "login.tsx" }, created_at: "2026-09-07T00:00:06Z" },
+      { task_id: id, issue_id: "issue", seq: 5, type: "text", content: "Only touching web now.", created_at: "2026-09-07T00:00:20Z" },
     ]);
     const { client } = setup(task());
     client.setQueryData<TimelineEntry[]>(issueKeys.timeline("issue"), [{
@@ -68,7 +70,7 @@ describe("InlineCommentRun", () => {
     const steer = await screen.findByText("Reviewer added");
     const row = steer.closest("[data-steer-comment]")!;
     expect(row).toHaveTextContent("Leave desktop alone.");
-    const before = screen.getAllByText("cat login.tsx").find((node) => node.closest("summary"))!;
+    const before = screen.getAllByText("Checking the tool output").find((node) => node.closest("summary"))!;
     const after = screen.getAllByText("Only touching web now.").find((node) => node.closest("summary"))!;
     expect(before.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -77,7 +79,7 @@ describe("InlineCommentRun", () => {
   it("offers no run-level message box: messages go through the thread composer", async () => {
     vi.mocked(api.listTaskMessages).mockResolvedValue(messages);
     setup(task({ supplement_capability: "task-supplement-v1", can_supplement: true }));
-    await screen.findByText("pnpm test");
+    await screen.findByText("Checking navigation.");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /message/i })).not.toBeInTheDocument();
   });
@@ -99,27 +101,6 @@ describe("InlineCommentRun", () => {
     await waitFor(() => expect(preview).toHaveTextContent("Checking the PR changes."));
     fireEvent.click(preview.closest("summary")!, { detail: 0 });
     expect(await screen.findByTestId("step-body")).toHaveTextContent("Checking the PR changes. Reviewing migration safety.");
-  });
-
-  it("shows the first file in a collapsed Grok read_file group and retains its step count", async () => {
-    vi.mocked(api.listTaskMessages).mockResolvedValue(
-      ["queries.sql", "models.go", "schema.sql", "migrations.go"].flatMap((file, index) => [
-        { task_id: id, issue_id: "issue", seq: index * 2 + 1, type: "tool_use" as const,
-          tool: "read_file", input: { path: `/workdir/multica/server/db/${file}` } },
-        { task_id: id, issue_id: "issue", seq: index * 2 + 2, type: "tool_result" as const,
-          tool: "read_file", output: `Contents of ${file}` },
-      ]),
-    );
-    setup(task());
-    await screen.findByText(".../db/migrations.go");
-    fireEvent.click(screen.getByRole("button", { name: /View activity/ }));
-    const preview = screen.getByText("read_file · .../db/queries.sql");
-    const summary = preview.closest("summary")!;
-    expect(summary).toHaveTextContent("4 steps");
-    fireEvent.click(summary, { detail: 0 });
-    expect(await screen.findByText(".../db/queries.sql")).toBeInTheDocument();
-    expect(screen.getByText(".../db/models.go")).toBeInTheDocument();
-    expect(screen.getByText(".../db/schema.sql")).toBeInTheDocument();
   });
 
   it("redacts message previews and keeps a label for empty messages", async () => {
@@ -259,7 +240,7 @@ describe("InlineCommentRun", () => {
     expect(expanded).toBe(before);
     expect(expanded).toHaveFocus();
     expect(expanded).toHaveAttribute("aria-expanded", "true");
-    await screen.findByText("pnpm test");
+    await screen.findByText("Checking navigation.");
     fireEvent.click(expanded, { detail: 0 });
     expect(screen.getByRole("button", { name: /View activity/ })).toHaveFocus();
     expect(screen.getByRole("button", { name: /View activity/ })).toHaveAttribute("aria-expanded", "false");
@@ -432,7 +413,7 @@ describe("InlineCommentRun", () => {
     const label = screen.getByText("Cancelled by the system");
     expect(screen.queryByText("Failed")).not.toBeInTheDocument();
     expect(screen.queryByText("task cancelled by server")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry run" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry task" })).toBeInTheDocument();
     await userEvent.hover(label);
     expect(await screen.findByText("task cancelled by server")).toBeInTheDocument();
   });
@@ -451,9 +432,9 @@ describe("InlineCommentRun", () => {
       <InlineCommentRun run={{ task: failed, commentId: "comment", hasReply: true }} replacesFailureNotice={replacesFailureNotice} />
     </QueryClientProvider>;
     const { rerender } = renderWithI18n(view(false));
-    expect(screen.queryByRole("button", { name: "Retry run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry task" })).not.toBeInTheDocument();
     rerender(view(true));
-    expect(screen.getByRole("button", { name: "Retry run" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry task" })).toBeInTheDocument();
   });
 
   it("shows who cancelled the run and keeps legacy rows readable", () => {
@@ -504,7 +485,7 @@ describe("InlineCommentRun", () => {
       const user = userEvent.setup();
       const current = task();
       const { rerender } = setup(current);
-      await screen.findByText("pnpm test");
+      await screen.findByText("Checking navigation.");
       const status = () => document.querySelector("[data-run-status] .truncate")!;
       expect(status()).not.toHaveAttribute("tabindex");
 

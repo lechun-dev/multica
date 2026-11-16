@@ -146,6 +146,9 @@ func TestClaimTask_FlagsTriggerEditedAfterResumedCancelledRun(t *testing.T) {
 		"runtime_id":         runtimeID,
 		"issue_id":           issueID,
 		"trigger_comment_id": commentID,
+		// Delivery re-checks agent invocation for the task's principal; the
+		// fixture agent is private to the handler test user.
+		"originator_user_id": testUserID, "accountable_user_id": testUserID,
 	})
 
 	resp := claimEditedTriggerTask(t, runtimeID)
@@ -173,15 +176,28 @@ func TestClaimTask_NoEditFlagWhenTriggerUnchangedSinceResumedRun(t *testing.T) {
 	runtimeID := createClaimReclaimRuntime(t, ctx, "Unedited trigger runtime")
 	agentID, issueID := createClaimReclaimAgentAndIssue(t, ctx, runtimeID, "Unedited trigger agent")
 
+	// Private behavior scopes session lookup to the comment thread
+	// (PRIVATE_FEATURES: thread-scoped session lookup), so the earlier run and
+	// the follow-up must share the same trigger comment to resume it.
+	commentID := dbfx.Comment(t, issueID, "trigger comment", testutil.Cols{})
 	dbfx.Task(t, agentID, testutil.Cols{
-		"runtime_id":   runtimeID,
-		"issue_id":     issueID,
-		"status":       "completed",
-		"session_id":   "unedited-trigger-session",
-		"started_at":   testutil.Raw("now() - interval '1 hour'"),
-		"completed_at": testutil.Raw("now() - interval '50 minutes'"),
+		"runtime_id":         runtimeID,
+		"issue_id":           issueID,
+		"trigger_comment_id": commentID,
+		"status":             "completed",
+		"session_id":         "unedited-trigger-session",
+		"started_at":         testutil.Raw("now() - interval '1 hour'"),
+		"completed_at":       testutil.Raw("now() - interval '50 minutes'"),
+		"originator_user_id": testUserID,
+		"accountable_user_id": testUserID,
 	})
-	createCommentTriggeredClaimTask(t, ctx, agentID, runtimeID, issueID, nil)
+	dbfx.Task(t, agentID, testutil.Cols{
+		"runtime_id":         runtimeID,
+		"issue_id":           issueID,
+		"trigger_comment_id": commentID,
+		"originator_user_id": testUserID,
+		"accountable_user_id": testUserID,
+	})
 
 	resp := claimEditedTriggerTask(t, runtimeID)
 	if resp.Task.PriorSessionID != "unedited-trigger-session" {

@@ -179,7 +179,7 @@ describe("IssueDetailRoute with an identifier that names no issue", () => {
     expect(vi.isMockFunction(IssueDetail)).toBe(false);
     replace.mockClear();
     push.mockClear();
-    const getIssue = vi.fn().mockRejectedValue(new Error("issue not found"));
+    const getIssue = vi.fn().mockRejectedValue(new ApiError("issue not found", 404, "Not Found"));
     const getIssueAccessRequestTarget = vi
       .fn()
       .mockRejectedValue(new ApiError("task not found", 404, "Not Found"));
@@ -238,7 +238,7 @@ describe("IssueDetailRoute with an identifier that names no issue", () => {
   });
 
   it("shows an access request action when the task still exists", async () => {
-    const getIssue = vi.fn().mockRejectedValue(new Error("forbidden"));
+    const getIssue = vi.fn().mockRejectedValue(new ApiError("forbidden", 403, "Forbidden"));
     const getIssueAccessRequestTarget = vi.fn().mockResolvedValue({
       id: "issue-1",
       identifier: "LC-797",
@@ -276,7 +276,7 @@ describe("IssueDetailRoute with an identifier that names no issue", () => {
   });
 
   it("does not report a temporary access check failure as deletion", async () => {
-    const getIssue = vi.fn().mockRejectedValue(new Error("forbidden"));
+    const getIssue = vi.fn().mockRejectedValue(new ApiError("forbidden", 403, "Forbidden"));
     const getIssueAccessRequestTarget = vi
       .fn()
       .mockRejectedValue(new ApiError("unavailable", 503, "Service Unavailable"));

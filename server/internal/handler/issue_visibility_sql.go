@@ -72,11 +72,13 @@ func issueVisibilityCTEs(workspaceRef, userRef string, includeWorkspaceOwned boo
 
 // 2026-09-14 coder(lq): Match issue_effective_status exactly: canonical keys
 // take precedence over catalog overrides, and unknown keys stay nonterminal.
+// The catalog's terminal categories are `done` and `closed`
+// (issue_effective_status maps `closed` onto the canonical `cancelled`).
 func terminalIssueStatusSetSQL(workspaceRef string) string {
 	return fmt.Sprintf(`SELECT key FROM (VALUES ('done'), ('cancelled')) canonical(key)
 		UNION
 		SELECT key FROM issue_status
-		WHERE workspace_id = %s AND category IN ('done', 'cancelled')
+		WHERE workspace_id = %s AND category IN ('done', 'closed')
 		  AND key NOT IN ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'blocked', 'cancelled')`, workspaceRef)
 }
 

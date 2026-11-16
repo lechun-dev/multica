@@ -168,6 +168,10 @@ func TestClaim_LeaderTaskWithMovedStepLeavesStatusUnchanged(t *testing.T) {
 				cols := testutil.Cols{
 					"runtime_id": fx.RuntimeID, "issue_id": fx.IssueID,
 					"is_leader_task": true, "squad_id": fx.SquadID,
+					// Delivery re-checks agent invocation for the task's
+					// principal; this leader run is attributed to the handler
+					// test user, who owns the fixture agent.
+					"originator_user_id": testUserID, "accountable_user_id": testUserID,
 				}
 				if bound != "" {
 					cols["workflow_step"] = bound

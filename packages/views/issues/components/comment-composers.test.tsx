@@ -448,7 +448,8 @@ describe("comment composers", () => {
 
     activateComposer("reply-composer-shell");
     expect(screen.getByPlaceholderText("Leave a reply...")).toBeInTheDocument();
-    expect(container.querySelectorAll("button")).toHaveLength(2);
+    // A default-size reply collapses its extra actions; only Send renders.
+    expect(container.querySelectorAll("button")).toHaveLength(1);
 
     const shell = screen.getByTestId("drop-zone");
     expect(shell.className).not.toMatch(/max-h-/);

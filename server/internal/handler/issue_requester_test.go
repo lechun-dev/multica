@@ -18,8 +18,16 @@ import (
 func TestIssueRequesterAttributionAndCreatedSurfaces(t *testing.T) {
 	ctx := context.Background()
 	other := dbfx.User(t, "Requester peer", fmt.Sprintf("requester-%d@example.test", time.Now().UnixNano()))
+	// Shared agent: visibility alone no longer grants invocation after the
+	// private-agents-by-default change, so share it with the workspace.
 	agent := dbfx.Agent(t, "Shared requester agent", handlerTestRuntimeID(t), testutil.Cols{
-		"owner_id": other, "visibility": "workspace",
+		"owner_id": other, "visibility": "workspace", "permission_mode": "public_to",
+	})
+	dbfx.Insert(t, "agent_invocation_target", testutil.Cols{
+		"agent_id":    agent,
+		"target_type": "workspace",
+		"target_id":   testWorkspaceID,
+		"created_by":  other,
 	})
 	foreignAgent := dbfx.Agent(t, "Different origin agent", handlerTestRuntimeID(t))
 	for _, tc := range []struct {

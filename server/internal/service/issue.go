@@ -394,13 +394,10 @@ func (s *IssueService) createOnce(ctx context.Context, p IssueCreateParams, opts
 		if parent.ArchivedAt.Valid {
 			return IssueCreateResult{}, ErrArchivedParentIssue
 		}
-		// Back-fill project from parent when the caller did not pin
-		// one explicitly. Matches the long-standing HTTP behavior: a
-		// sub-issue inherits its parent's project unless overridden.
+		// Private contract: a task may be projectless, and a sub-issue does
+		// not silently join its parent's project. Only the workflow used to
+		// validate a starting status follows the parent's project.
 		parentProjectID = parent.ProjectID
-		if !projectID.Valid {
-			projectID = parent.ProjectID
-		}
 		// A parent link and project ownership are independent dimensions. A
 		// child may target the same project, another project, or no project at
 		// all. Authorization for both resources is supplied by BeforeCommit;

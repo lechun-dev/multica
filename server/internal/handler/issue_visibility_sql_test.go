@@ -188,7 +188,22 @@ func TestTerminalIssueStatusSetMatchesEffectiveStatus(t *testing.T) {
 	WHERE (issue_effective_status($1, status) IN ('done', 'cancelled'))
 	IS DISTINCT FROM (status IN (%s))`, terminalIssueStatusSetSQL("$1"))
 	if n := fx.Count(t, query, ws); n != 0 {
-		t.Fatalf("terminal status set differs for %d keys", n)
+		var differing []string
+		rows, err := testPool.Query(t.Context(), `SELECT status || ':' || issue_effective_status($1, status) FROM (
+			VALUES ('backlog'), ('todo'), ('in_progress'), ('in_review'), ('done'), ('blocked'), ('cancelled'),
+			('custom_done'), ('custom_cancelled'), ('custom_active'), ('unknown')
+		) statuses(status)
+		WHERE (issue_effective_status($1, status) IN ('done', 'cancelled'))
+		IS DISTINCT FROM (status IN (`+terminalIssueStatusSetSQL("$1")+`))`, ws)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var key string
+				_ = rows.Scan(&key)
+				differing = append(differing, key)
+			}
+		}
+		t.Fatalf("terminal status set differs for %d keys (status:effective): %v", n, differing)
 	}
 }
 

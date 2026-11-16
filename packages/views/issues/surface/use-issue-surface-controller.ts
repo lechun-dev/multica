@@ -576,7 +576,8 @@ export function useIssueSurfaceController({
     ),
     // Ordinary surfaces get their chip count from the scoped facet. Only an
     // active working filter or Gantt's canvas count consumes the issue ids.
-    enabled: usesGantt || agentRunningFilter,
+    // Wait for the visibility scope so the request is keyed once, not twice.
+    enabled: visibilityReady && (usesGantt || agentRunningFilter),
   });
   const workspaceWorkingAgents = workingAgentsProjection.data ?? EMPTY_LIST;
   const idleTasksProjection = useQuery({

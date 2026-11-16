@@ -1885,6 +1885,31 @@ WHERE issue_id = $1 AND status IN ('queued', 'dispatched', 'running', 'waiting_l
 SELECT count(*) > 0 AS has_pending FROM agent_task_queue
 WHERE context->>'wakeup_id' IS NULL AND issue_id = $1 AND status IN ('queued', 'dispatched');
 
+-- name: HasAnyPendingTaskForIssueAndAgent :one
+-- Same pending window as HasPendingTaskForIssueAndAgent, without the
+-- wakeup-id exclusion. Child-done fanout uses it so a sub-issue wakeup task
+-- already queued for the parent counts as the parent's run.
+SELECT count(*) > 0 AS has_pending FROM agent_task_queue
+WHERE issue_id = $1 AND agent_id = $2
+  AND (
+    status IN ('queued', 'dispatched')
+    OR (status = 'deferred' AND context->>'channel_issue_media_pending' = 'true')
+  );
+
+-- name: FindPreWakeupPendingTask :one
+-- The pending run a sub-issue wakeup must join instead of queueing its own,
+-- whatever mechanism created it (child-done system comment, mention trigger,
+-- assignment). HasPendingTaskForIssueAndAgent deliberately ignores wakeup tasks
+-- for trigger dedup; wakeup dispatch needs the opposite question.
+SELECT * FROM agent_task_queue
+WHERE context->>'wakeup_id' IS NULL AND issue_id = $1 AND agent_id = $2
+  AND (
+    status IN ('queued', 'dispatched')
+    OR (status = 'deferred' AND context->>'channel_issue_media_pending' = 'true')
+  )
+ORDER BY created_at DESC
+LIMIT 1;
+
 -- name: HasPendingTaskForIssueAndAgent :one
 -- Returns true if a specific agent already has a queued or dispatched task
 -- for the given issue, or the explicitly-marked deferred task whose channel

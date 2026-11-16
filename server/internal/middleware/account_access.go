@@ -14,6 +14,11 @@ func enforceAccountAccess(queries *db.Queries, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if queries != nil {
 			token, _ := extractToken(r)
+			// Machine credentials are runtime authority, not a human session.
+			if auth.IsMachineCredential(token) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			err := auth.CheckAccountToken(r.Context(), queries, r.Header.Get("X-User-ID"), token)
 			if err != nil {
 				if errors.Is(err, auth.ErrTemporarilyDisabledUser) || errors.Is(err, auth.ErrSessionRevoked) {

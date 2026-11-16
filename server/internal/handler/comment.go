@@ -2057,7 +2057,11 @@ func (h *Handler) triggerTasksForComment(ctx context.Context, issue db.Issue, co
 		return nil
 	}
 	triggers, targets := h.computeCommentAgentTriggers(ctx, issue, comment.Content, parentComment, actorType, actorID, commentTriggerComputeOptions{
-		ExcludeTriggerCommentID:            comment.ID,
+		ExcludeTriggerCommentID: comment.ID,
+		// The persisted source task is the server-trusted authoring task (from
+		// X-Task-ID); it lets a worker result continue the exact guest
+		// squad-leader delegation instead of the issue's assigned squad.
+		AuthoringTaskID:                    comment.SourceTaskID,
 		OriginatorUserID:                   originatorUserID,
 		AutopilotDelegationAuthorityUserID: delegationAuthorityUserID,
 	})

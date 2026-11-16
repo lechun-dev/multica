@@ -3,9 +3,13 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // createPlainMember adds a fresh member-role user to the test workspace and
@@ -15,6 +19,10 @@ func createPlainMember(t *testing.T, email string) string {
 	t.Helper()
 	ctx := context.Background()
 
+	// The user table's email is globally unique and cleanup below can be
+	// blocked by rows that still reference the account, so a fixed address
+	// would make a rerun fail on the leftover from an earlier session.
+	email = strings.Replace(email, "@", fmt.Sprintf("+%s@", uuid.NewString()[:8]), 1)
 	var userID string
 	if err := testPool.QueryRow(ctx,
 		`INSERT INTO "user" (name, email) VALUES ('AP Perm Member', $1) RETURNING id`,

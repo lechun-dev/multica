@@ -126,3 +126,9 @@ SELECT r.id, a.project_id
 FROM autopilot_run r
 JOIN autopilot a ON a.id = r.autopilot_id
 WHERE r.id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: GetProjectAccessMemberRole :one
+-- Private project-membership overlay role (project_access_members), separate
+-- from the upstream project_member list. Manager and owner manage access.
+SELECT role FROM project_access_members
+WHERE project_id = sqlc.arg('project_id') AND user_id = sqlc.arg('user_id');

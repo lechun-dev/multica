@@ -170,6 +170,25 @@ func (q *Queries) GetProjectAccessManager(ctx context.Context, arg GetProjectAcc
 	return user_id, err
 }
 
+const getProjectAccessMemberRole = `-- name: GetProjectAccessMemberRole :one
+SELECT role FROM project_access_members
+WHERE project_id = $1 AND user_id = $2
+`
+
+type GetProjectAccessMemberRoleParams struct {
+	ProjectID pgtype.UUID `json:"project_id"`
+	UserID    pgtype.UUID `json:"user_id"`
+}
+
+// Private project-membership overlay role (project_access_members), separate
+// from the upstream project_member list. Manager and owner manage access.
+func (q *Queries) GetProjectAccessMemberRole(ctx context.Context, arg GetProjectAccessMemberRoleParams) (string, error) {
+	row := q.db.QueryRow(ctx, getProjectAccessMemberRole, arg.ProjectID, arg.UserID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
 const listAutopilotRunProjectIDs = `-- name: ListAutopilotRunProjectIDs :many
 SELECT r.id, a.project_id
 FROM autopilot_run r

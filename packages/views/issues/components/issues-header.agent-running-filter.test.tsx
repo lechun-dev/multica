@@ -90,7 +90,10 @@ describe("IssueFilterMenu agent status", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     await screen.findByRole("menuitem", { name: /^Status/ });
 
-    const rows = screen.getAllByRole("menuitem").map((el) => el.textContent?.trim());
+    // The private archive submenu precedes the filter dimensions.
+    const rows = screen.getAllByRole("menuitem")
+      .map((el) => el.textContent?.trim())
+      .filter((text) => text !== "Archive");
     expect(rows.slice(0, 4)).toEqual(["Status", "Agent status", "Read state", "Priority"]);
   });
 
@@ -112,7 +115,8 @@ describe("IssueFilterMenu agent status", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     await screen.findByText("Active");
 
-    expect(screen.getAllByRole("menuitem")[0]?.textContent).toBe("Agent statusisRunning");
+    const rows = screen.getAllByRole("menuitem").filter((el) => el.textContent?.trim() !== "Archive");
+    expect(rows[0]?.textContent).toBe("Agent statusisRunning");
     fireEvent.click(screen.getByRole("menuitem", { name: "Reset all filters" }));
     await waitFor(() => expect(store.getState().agentRunningFilter).toBe(false));
   });
@@ -168,7 +172,8 @@ describe("IssueFilterMenu read state", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     await screen.findByText("Active");
 
-    expect(screen.getAllByRole("menuitem")[0]?.textContent).toBe("Read stateisUnread");
+    const rows = screen.getAllByRole("menuitem").filter((el) => el.textContent?.trim() !== "Archive");
+    expect(rows[0]?.textContent).toBe("Read stateisUnread");
     fireEvent.click(screen.getByRole("menuitem", { name: "Reset all filters" }));
     await waitFor(() => expect(store.getState().unreadFilter).toBe(false));
   });

@@ -162,8 +162,11 @@ describe("IssueFilterMenu status section", () => {
 });
 
 describe("IssueFilterMenu active dimensions", () => {
+  // The private archive submenu precedes the filter dimensions.
   const dimensionRows = () =>
-    screen.getAllByRole("menuitem").map((el) => el.textContent?.trim() ?? "");
+    screen.getAllByRole("menuitem")
+      .map((el) => el.textContent?.trim() ?? "")
+      .filter((text) => text !== "Archive");
 
   it("lists the dimensions already filtering first, with their values", async () => {
     renderFilterMenu(BUILT_INS, { priorityFilters: ["high"] });

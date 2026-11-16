@@ -1335,6 +1335,13 @@ func (s *IssueWakeupService) dispatch(ctx context.Context, prev db.IssueWakeup) 
 	noteText, evidence := mergeWakeupEvidence(w, task, receipts)
 	if taskExists {
 		task, err = q.ReplaceWakeupEvidence(ctx, db.ReplaceWakeupEvidenceParams{ID: task.ID, HandoffNote: pgtype.Text{String: noteText, Valid: true}, WakeupEvidence: evidence})
+	} else if existing, findErr := q.FindPreWakeupPendingTask(ctx, db.FindPreWakeupPendingTaskParams{IssueID: issue.ID, AgentID: w.AgentID}); findErr == nil && w.SystemRule.Valid {
+		// The system child-done rule joins a run another fanout already queued
+		// (its system comment, a mention trigger, an assignment). A person's or
+		// agent's own rule keeps its own schedule and still enqueues.
+		task = existing
+	} else if findErr != nil && !errors.Is(findErr, pgx.ErrNoRows) {
+		return findErr
 	} else {
 		if err = guardIssueNotInTriage(ctx, q, issue.ID, OriginNamed); err != nil {
 			return err

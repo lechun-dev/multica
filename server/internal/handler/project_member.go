@@ -76,6 +76,16 @@ func (h *Handler) canManageProjectAccess(ctx context.Context, member db.Member, 
 	if projectaccess.IsManagerRole(member.Role) {
 		return true, nil
 	}
+	// Private project-membership overlay: a project manager may manage its
+	// access (migration 726). Workspace-visible projects keep the same rule.
+	if role, err := h.Queries.GetProjectAccessMemberRole(ctx, db.GetProjectAccessMemberRoleParams{
+		ProjectID: project.ID,
+		UserID:    member.UserID,
+	}); err == nil && (role == "manager" || role == "owner") {
+		return true, nil
+	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
 	manager, err := h.projectAccessManager(ctx, project)
 	if err != nil {
 		return false, err
@@ -459,7 +469,18 @@ func (h *Handler) ListProjectMembers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project access")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"members": resp, "total": len(resp), "manager_id": uuidToPtr(manager)})
+	// can_manage lets the private access dialog decide whether to offer its
+	// controls without repeating the rule client-side.
+	canManage := false
+	if caller, callerErr := h.getWorkspaceMember(r.Context(), requestUserID(r), uuidToString(project.WorkspaceID)); callerErr == nil {
+		canManage, _ = h.canManageProjectAccess(r.Context(), caller, project)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"members":    resp,
+		"total":      len(resp),
+		"manager_id": uuidToPtr(manager),
+		"can_manage": canManage,
+	})
 }
 
 // AddProjectMembers — POST /api/projects/{id}/members {"user_ids": [...]}

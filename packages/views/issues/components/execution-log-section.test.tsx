@@ -228,7 +228,7 @@ describe("subtree execution log", () => {
     const client = new ApiClient("https://api.example.test");
     setApiInstance(client);
     const retry = vi.spyOn(client, "rerunIssue").mockResolvedValue({} as never);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry run" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry task" })); });
     expect(retry).toHaveBeenCalledWith("child-issue", "child");
   });
 
@@ -238,7 +238,7 @@ describe("subtree execution log", () => {
     const client = new ApiClient("https://api.example.test");
     setApiInstance(client);
     const stop = vi.spyOn(client, "cancelTask").mockResolvedValue({} as never);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel task" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm stop" })); });
     expect(stop).toHaveBeenCalledWith("grandchild-issue", "deep-run");
   });
@@ -254,7 +254,7 @@ describe("subtree execution log", () => {
     const client = new ApiClient("https://api.example.test");
     setApiInstance(client);
     const stop = vi.spyOn(client, "cancelTask").mockResolvedValue({} as never);
-    fireEvent.click(within(row).getByRole("button", { name: "Cancel run" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Cancel task" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm stop" })); });
     expect(stop).toHaveBeenCalledWith("grandchild-issue", "deep-queued");
   });
@@ -314,11 +314,11 @@ describe("ActiveTaskRow", () => {
     const transcriptButton = screen.getByRole("button", { name: "View transcript" });
     const status = screen.getByText("5m 04s");
 
-    expect(status.parentElement?.className).toContain("flex h-7");
+    expect(status.parentElement?.className).toContain("h-6");
     expect(status.parentElement?.className).toContain(
       "[@media(hover:hover)]:group-hover/execution-log-row:hidden",
     );
-    expect(transcriptButton.parentElement?.className).toContain("flex h-7");
+    expect(transcriptButton.parentElement?.className).toContain("h-6");
     expect(transcriptButton.parentElement?.className).toContain("[@media(hover:hover)]:hidden");
     expect(transcriptButton.parentElement?.className).toContain(
       "[@media(hover:hover)]:group-hover/execution-log-row:flex",

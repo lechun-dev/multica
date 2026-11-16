@@ -44,7 +44,8 @@ vi.mock("@multica/core/issues", () => ({
   useDeleteIssueWakeup: () => ({ mutate: remove, isPending: false }),
   issueWakeupRunsOptions: () => ({ queryKey: ["runs"] }),
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tanstack/react-query")>(),
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
     isError: queryKey[0] === "system" && systemError,
     refetch,

@@ -158,14 +158,15 @@ describe("useCanonicalIssue", () => {
     expect(result.current.isResolving).toBe(false);
   });
 
-  it("reports a failed UUID detail read so the route can distinguish denied from deleted", async () => {
+  it("reports a transient UUID detail read as retryable rather than not-found", async () => {
     getIssue.mockRejectedValue(new Error("issue unavailable"));
 
     const { result } = renderHook(() => useCanonicalIssue("ws-1", ISSUE_UUID), {
       wrapper: createWrapper(qc),
     });
 
-    await waitFor(() => expect(result.current.notFound).toBe(true), { timeout: 5000 });
+    await waitFor(() => expect(result.current.loadFailed).toBe(true), { timeout: 5000 });
+    expect(result.current.notFound).toBe(false);
     expect(result.current.canonicalId).toBe(ISSUE_UUID);
     expect(result.current.issue).toBeUndefined();
     expect(result.current.isResolving).toBe(false);

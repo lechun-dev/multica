@@ -230,7 +230,13 @@ func TestClaimTasksByRuntime_ChatRecoversAfterRepeatedInputFailures(t *testing.T
 	}
 	ctx := context.Background()
 	runtimeID := createClaimReclaimRuntime(t, ctx, "Chat recovery runtime")
-	agentID := dbfx.Agent(t, "Chat recovery agent", runtimeID)
+	// Unattributed chat work is admitted for a workspace-shared agent only.
+	agentID := dbfx.Agent(t, "Chat recovery agent", runtimeID, testutil.Cols{
+		"visibility": "workspace", "permission_mode": "public_to",
+	})
+	dbfx.InsertNoID(t, "agent_invocation_target", testutil.Cols{
+		"agent_id": agentID, "target_type": "workspace", "target_id": testWorkspaceID,
+	}, "agent_id = $1", agentID)
 	chatID := dbfx.ChatSession(t, agentID, testutil.Cols{"runtime_id": runtimeID})
 	taskID := dbfx.Task(t, agentID, testutil.Cols{"runtime_id": runtimeID, "chat_session_id": chatID})
 	dbfx.Exec(t, `UPDATE agent_task_queue SET chat_input_task_id = id WHERE id = $1`, taskID)

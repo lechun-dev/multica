@@ -16,6 +16,10 @@ vi.mock("@multica/core/hooks", () => ({
   useWorkspaceId: () => "ws-1",
 }));
 
+vi.mock("../surface/visibility-context", () => ({
+  useWorkspaceTaskVisibility: () => ({ includeWorkspaceOwned: true, ready: true }),
+}));
+
 vi.mock("@multica/core/paths", async () => {
   const actual = await vi.importActual<typeof import("@multica/core/paths")>(
     "@multica/core/paths",

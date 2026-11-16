@@ -1881,7 +1881,12 @@ describe("useIssueSurfaceController", () => {
     expect(listIssueTableRows).toHaveBeenCalledWith(expect.objectContaining({
       query: expect.objectContaining({ filters: expect.objectContaining({ working_issue_ids: ["todo-1"] }) }),
     }));
-    expect(getWorkspaceWorkingAgents).toHaveBeenCalledWith("issue", undefined, undefined);
+    expect(getWorkspaceWorkingAgents).toHaveBeenCalledWith(
+      "issue",
+      undefined,
+      undefined,
+      expect.any(Boolean),
+    );
     act(() => store.getState().toggleAgentRunningFilter());
     act(() => store.getState().toggleAgentRunningFilter());
     expect(getWorkspaceWorkingAgents).toHaveBeenCalledTimes(1);
@@ -2317,7 +2322,12 @@ describe("useIssueSurfaceController", () => {
       { wrapper: makeWrapper(qc) },
     );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getWorkspaceWorkingAgents).toHaveBeenCalledWith("issue", undefined, undefined);
+    expect(getWorkspaceWorkingAgents).toHaveBeenCalledWith(
+      "issue",
+      undefined,
+      undefined,
+      expect.any(Boolean),
+    );
     expect(result.current.workingAgents).toBeUndefined();
     await act(async () => finish([makeWorkingAgent("agent-1", ["gantt-open"])]));
     await waitFor(() => expect(result.current.workingAgents).toEqual([{ id: "agent-1", running_task_count: 1 }]));

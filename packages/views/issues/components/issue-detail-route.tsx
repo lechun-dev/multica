@@ -71,7 +71,7 @@ export function parseAppRequestHighlightHash(hash: string): string | undefined {
 }
 
 function useHighlightHash(): { hash: string; commentId?: string; appRequestId?: string } {
-  const { hash } = useNavigation();
+  const { hash = "" } = useNavigation();
 
   return { hash, commentId: parseCommentHighlightHash(hash), appRequestId: parseAppRequestHighlightHash(hash) };
 }

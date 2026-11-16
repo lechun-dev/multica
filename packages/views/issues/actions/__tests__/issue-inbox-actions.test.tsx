@@ -157,7 +157,7 @@ describe("IssueInboxActions", () => {
   it("stays out of an issue that was not opened from the Inbox", () => {
     useInboxSelectionStore.setState({ sidebarIssueByWorkspace: { ws: "issue-2" } });
     setup();
-    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archive notification" })).toBeNull();
   });
 
   it("stays on the open issue until the next notification's issue arrives", async () => {
@@ -165,11 +165,11 @@ describe("IssueInboxActions", () => {
     act(() => {
       useInboxSelectionStore.getState().rememberSidebarIssue("ws", "issue-2");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     await waitFor(() => expect(state.archiveInbox).toHaveBeenLastCalledWith("n-1"));
 
     nav.arrive("issue-2");
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     await waitFor(() => expect(state.archiveInbox).toHaveBeenLastCalledWith("n-2"));
   });
 
@@ -179,7 +179,7 @@ describe("IssueInboxActions", () => {
       sidebarTabIssuesByWorkspace: { ws: ["issue-2"] },
     });
     setup({ issueId: "issue-2" });
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     await waitFor(() => expect(state.archiveInbox).toHaveBeenCalledWith("n-2"));
   });
 
@@ -188,12 +188,12 @@ describe("IssueInboxActions", () => {
     act(() => {
       useInboxSelectionStore.getState().rememberSidebarIssue("ws", null);
     });
-    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archive notification" })).toBeNull();
   });
 
   it("stays out once the issue has left the Inbox", () => {
     setup({ rows: [ROWS[1]!] });
-    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archive notification" })).toBeNull();
   });
 
   it("offers snooze in place of a read toggle", () => {
@@ -219,7 +219,7 @@ describe("IssueInboxActions", () => {
       snoozed: [{ issue_id: "issue-1", item_id: "n-1", snoozed_until: until, snoozed_at: SNOOZED_AT, updates: 0 }],
     });
     expect(screen.getByTitle(/^Back /)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archive notification" })).toBeNull();
 
     fireEvent.keyDown(document, { key: "h", code: "KeyH" });
     expect(state.unsnooze).toHaveBeenCalledWith({ id: "n-1" });
@@ -227,7 +227,7 @@ describe("IssueInboxActions", () => {
 
   it("archives and moves on to the next notification", async () => {
     const nav = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     expect(nav.push).toHaveBeenCalledWith("/acme/issues/issue-2#comment-c-9");
     expect(useInboxSelectionStore.getState().sidebarIssueByWorkspace.ws).toBe("issue-2");
     await waitFor(() => expect(state.archiveInbox).toHaveBeenCalledWith("n-1"));
@@ -236,7 +236,7 @@ describe("IssueInboxActions", () => {
   it("still confirms the archive after the next issue replaces this one", async () => {
     const archive = pendingArchive();
     const nav = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     await waitFor(() => expect(state.archiveInbox).toHaveBeenCalledWith("n-1"));
     nav.leave();
     await archive.resolve();
@@ -248,7 +248,7 @@ describe("IssueInboxActions", () => {
   it("still reports a failed archive after the next issue replaces this one", async () => {
     const archive = pendingArchive();
     const nav = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     await waitFor(() => expect(state.archiveInbox).toHaveBeenCalled());
     nav.leave();
     await archive.reject(new Error("Archive rejected"));
@@ -259,7 +259,7 @@ describe("IssueInboxActions", () => {
 
   it("stays on the issue when it was the last notification", async () => {
     const nav = setup({ rows: [ROWS[0]!] });
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     expect(nav.push).not.toHaveBeenCalled();
     await waitFor(() => expect(state.archiveInbox).toHaveBeenCalledWith("n-1"));
   });
@@ -273,7 +273,7 @@ describe("IssueInboxActions", () => {
         item({ id: "n-3", issue_id: "issue-3", read: false, created_at: "2026-11-10T08:00:00Z" }),
       ],
     });
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive notification" }));
     expect(nav.push).toHaveBeenCalledWith("/acme/issues/issue-3");
   });
 

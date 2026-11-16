@@ -4053,8 +4053,9 @@ func (h *Handler) CreateIssue(w http.ResponseWriter, r *http.Request) {
 	// Project workflow (MUL-7420). A new issue in a project on a named
 	// workflow must start on a status the workflow lists, and a column the
 	// project hands off gives the new issue to its handler unless the caller
-	// chose an assignee. A sub-issue without its own project inherits the
-	// parent's, as IssueService.Create does.
+	// chose an assignee. A projectless sub-issue still validates its starting
+	// status against the parent's project workflow; the issue itself stays
+	// projectless (private contract).
 	workflowProjectID := projectID
 	if !workflowProjectID.Valid && parentIssueID.Valid && parentIssue.ID.Valid {
 		workflowProjectID = parentIssue.ProjectID
@@ -5314,13 +5315,8 @@ func (h *Handler) DeleteIssue(w http.ResponseWriter, r *http.Request) {
 	actorType, actorID := h.resolveActor(r, userID, uuidToString(issue.WorkspaceID))
 	// 2026-09-11 coder(lq): A single delete must expose the same surviving-child
 	// detach updates as batch delete; relying on the FK only cleared parent_id
-	// and left both stage and connected clients stale.
-	prefix := h.getIssuePrefix(r.Context(), issue.WorkspaceID)
-	for _, child := range deleteResult.DetachedChildren {
-		h.publish(protocol.EventIssueUpdated, uuidToString(issue.WorkspaceID), actorType, actorID, map[string]any{
-			"issue": issueToResponse(child, prefix),
-		})
-	}
+	// and left both stage and connected clients stale. publishIssueSnapshots
+	// below emits exactly one update per detached child.
 	// Always emit the resolved UUID — frontend caches key by UUID, so an
 	// identifier-style payload ("MUL-123") would leave stale entries on
 	// other clients after an identifier-path delete.

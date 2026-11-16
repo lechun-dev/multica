@@ -892,10 +892,14 @@ func (q *Queries) MarkAllInboxRead(ctx context.Context, arg MarkAllInboxReadPara
 
 const markInboxRead = `-- name: MarkInboxRead :one
 WITH target AS (
-    SELECT t.workspace_id, t.recipient_type, t.recipient_id, t.issue_id
+    SELECT t.workspace_id, t.recipient_type, t.recipient_id, t.issue_id,
+           (t.type = 'task_access_request') AS is_request
     FROM inbox_item t
     WHERE t.id = $1 AND t.issue_id IS NOT NULL
 ), siblings AS (
+    -- 2026-11-16 coder(lq): An access request is an independent action, not
+    -- task activity. Reading or deciding it must not read the task's ordinary
+    -- notifications, and reading those must not mark pending requests read.
     UPDATE inbox_item s SET read = true
     FROM target
     WHERE s.workspace_id = target.workspace_id
@@ -904,6 +908,8 @@ WITH target AS (
       AND s.issue_id = target.issue_id
       AND s.archived = false AND s.read = false
       AND s.id <> $1
+      AND target.is_request = false
+      AND s.type <> 'task_access_request'
 )
 UPDATE inbox_item AS item SET read = true
 WHERE item.id = $1

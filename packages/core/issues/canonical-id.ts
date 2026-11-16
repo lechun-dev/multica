@@ -117,8 +117,9 @@ export function useCanonicalIssue(
   // a transient refresh error keeps the already-open route mounted.
   const detailUnavailable = detail.error instanceof ApiError &&
     (detail.error.status === 403 || detail.error.status === 404);
-  const uuidDetailSupersedes =
-    isUuid && detail.isError && (!detail.data || detailUnavailable);
+  // The private UUID override only applies to unavailable (403/404) reads;
+  // transient failures keep the retryable load-failure state instead.
+  const uuidDetailSupersedes = isUuid && detail.isError && detailUnavailable;
   const readState = uuidDetailSupersedes
     ? { ...baseReadState, notFound: true, loadFailed: false }
     : baseReadState;

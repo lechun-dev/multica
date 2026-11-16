@@ -339,7 +339,7 @@ function InlineStep({ row, formatText }: { row: TraceNarrativeRow; formatText: (
   const onToggle = (event: React.SyntheticEvent<HTMLDetailsElement>) => setOpen(event.currentTarget.open);
   const Icon = row.kind === "text" ? MessageSquare : Brain;
   const summary = row.kind === "text"
-    ? redactSecrets(formatText(row.item.content ?? "")) || t(($) => $.inline_run.message)
+    ? redactSecrets(formatText(row.item.content ?? "")).trim() || t(($) => $.inline_run.message)
     : thinkingPreview(row.item.content, formatText) || t(($) => $.inline_run.thinking);
   return <details className="min-w-0 text-caption" onToggle={onToggle}>
     <TruncatedTooltip content={summary}>
