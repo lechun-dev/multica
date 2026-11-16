@@ -102,27 +102,46 @@ func TestAgentTaskListsRedactForeignChatTaskContent(t *testing.T) {
 				for _, task := range list(t, viewer) {
 					byViewer[viewer][task.ID] = task
 				}
-				for _, id := range []string{f.chatTaskID, f.issueTaskID} {
-					if _, ok := byViewer[viewer][id]; !ok {
-						t.Fatalf("viewer %s: task %s missing; rows must stay listed for presence", viewer, id)
-					}
-				}
 			}
 
-			own := byViewer[f.ownerID][f.chatTaskID]
-			if own.Result == nil || own.Error == nil || *own.Error != "private chat error" {
-				t.Fatalf("owner sees chat task result=%v error=%v, want full content", own.Result, own.Error)
+			// The agent owner always sees both rows in full.
+			own := byViewer[f.ownerID]
+			for _, id := range []string{f.chatTaskID, f.issueTaskID} {
+				if _, ok := own[id]; !ok {
+					t.Fatalf("owner: task %s missing; rows must stay listed for presence", id)
+				}
 			}
-			foreign := byViewer[testUserID][f.chatTaskID]
-			if foreign.Result != nil || foreign.Error != nil {
-				t.Fatalf("non-owner sees chat task result=%v error=%v, want both redacted", foreign.Result, foreign.Error)
+			chat := own[f.chatTaskID]
+			if chat.Result == nil || chat.Error == nil || *chat.Error != "private chat error" {
+				t.Fatalf("owner sees chat task result=%v error=%v, want full content", chat.Result, chat.Error)
 			}
-			if foreign.ChatSessionID == "" || foreign.Status != "completed" {
-				t.Fatalf("non-owner chat row = %+v, want its metadata kept", foreign)
-			}
-			issue := byViewer[testUserID][f.issueTaskID]
+			issue := own[f.issueTaskID]
 			if issue.Result == nil || issue.Error == nil || *issue.Error != "issue error" {
-				t.Fatalf("issue task result=%v error=%v, want it untouched", issue.Result, issue.Error)
+				t.Fatalf("owner issue task result=%v error=%v, want it untouched", issue.Result, issue.Error)
+			}
+
+			// The workspace owner opening the agent profile read-only still gets
+			// the rows (redacted). The workspace-wide snapshot, however, lists
+			// only agents this actor may act for, and another member's private
+			// agent is not one of them (PRIVATE_FEATURES, agent privacy).
+			foreign := byViewer[testUserID]
+			if name == "workspace snapshot" {
+				for _, id := range []string{f.chatTaskID, f.issueTaskID} {
+					if _, ok := foreign[id]; ok {
+						t.Fatalf("snapshot: another member's private agent run %s must not be listed", id)
+					}
+				}
+				return
+			}
+			for _, id := range []string{f.chatTaskID, f.issueTaskID} {
+				if _, ok := foreign[id]; !ok {
+					t.Fatalf("read-only profile: task %s missing; rows must stay listed for presence", id)
+				}
+			}
+			if row := foreign[f.chatTaskID]; row.Result != nil || row.Error != nil {
+				t.Fatalf("non-owner sees chat task result=%v error=%v, want both redacted", row.Result, row.Error)
+			} else if row.ChatSessionID == "" || row.Status != "completed" {
+				t.Fatalf("non-owner chat row = %+v, want its metadata kept", row)
 			}
 		})
 	}

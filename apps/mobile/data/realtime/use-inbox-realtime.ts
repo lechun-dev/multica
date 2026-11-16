@@ -66,6 +66,12 @@ export function useInboxRealtime() {
 
         // Cross-cutting: issue events that need to patch inbox state.
         ws.on("issue:updated", (payload) => {
+          // Projections may carry only ids; without status there is nothing
+          // to patch, so refresh instead of guessing.
+          if (!payload.issue?.id || !payload.issue.status) {
+            void qc.invalidateQueries({ queryKey: ["inbox"] });
+            return;
+          }
           patchInboxIssueStatus(
             qc,
             wsId,

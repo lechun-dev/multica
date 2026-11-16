@@ -105,12 +105,19 @@ func TestPrivateProjectIssuelessRunsNeedVisibility(t *testing.T) {
 				t.Fatalf("run %s missing from %s's history", taskID, userID)
 				return AgentTaskResponse{}
 			}
-			if hidden := history(f.outsider); !hidden.Restricted || hidden.Result != nil || hidden.AutopilotRunID != "" {
-				t.Errorf("outsider run = restricted %v result %v autopilot run %q; want a redacted run",
-					hidden.Restricted, hidden.Result, hidden.AutopilotRunID)
+			// Private behavior (PRIVATE_FEATURES, agent privacy): plain members
+			// cannot open another member's agent, so they get the access error
+			// rather than a redacted row.
+			for _, viewer := range []string{f.outsider, f.insider} {
+				req := withURLParam(asUser(newRequest(http.MethodGet, "/api/agents/"+agentID+"/tasks", nil), viewer), "id", agentID)
+				testutil.Call(t, testHandler.ListAgentTasks, req).Want(http.StatusForbidden)
 			}
-			if visible := history(f.insider); visible.Restricted {
-				t.Errorf("insider run is restricted")
+			// A workspace owner outside the project may open the read-only
+			// profile; the hidden project's run still comes back redacted.
+			outsideOwner := createOutsideWorkspaceOwner(t, f.marker+"-scope-outside-owner@multica.test")
+			if hidden := history(outsideOwner); !hidden.Restricted || hidden.Result != nil || hidden.AutopilotRunID != "" {
+				t.Errorf("outside owner run = restricted %v result %v autopilot run %q; want a redacted run",
+					hidden.Restricted, hidden.Result, hidden.AutopilotRunID)
 			}
 
 			rec := httptest.NewRecorder()

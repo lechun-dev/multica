@@ -27,6 +27,8 @@
  */
 import { useQueryClient } from "@tanstack/react-query";
 import type {
+  Comment,
+  CommentEventSnapshot,
   TaskCancelledPayload,
   TaskCompletedPayload,
   TaskDispatchPayload,
@@ -63,6 +65,21 @@ type TaskEventPayload =
   | TaskFailedPayload
   | TaskCancelledPayload
   | TaskMessagePayload;
+
+type CommentSnapshot = CommentEventSnapshot;
+
+/**
+ * A websocket comment payload can be a full row or a projection that carries
+ * only ids. Patching the timeline from a projection would blank the body, so
+ * callers refetch instead.
+ */
+function isFullComment(comment: CommentSnapshot): comment is Comment {
+  return (
+    typeof comment.author_type === "string" &&
+    typeof comment.content === "string" &&
+    typeof comment.created_at === "string"
+  );
+}
 
 export function useIssueRealtime(
   issueId: string | undefined,
@@ -105,10 +122,15 @@ export function useIssueRealtime(
       return [
         // ----- Issue-level -----
         ws.on("issue:updated", (payload) => {
-          if (payload.issue.id !== issueId) return;
-          patchIssueDetail(qc, wsId, payload.issue);
-          patchMyIssuesList(qc, wsId, payload.issue);
-          patchIssuesList(qc, wsId, payload.issue);
+          const issue = payload.issue;
+          if (!issue?.id) {
+            invalidateThisIssue();
+            return;
+          }
+          if (issue.id !== issueId) return;
+          patchIssueDetail(qc, wsId, issue);
+          patchMyIssuesList(qc, wsId, issue);
+          patchIssuesList(qc, wsId, issue);
         }),
         ws.on("issue:deleted", (payload) => {
           if (payload.issue_id !== issueId) return;
@@ -130,18 +152,30 @@ export function useIssueRealtime(
 
         // ----- Comments / activity -----
         ws.on("comment:created", (payload) => {
-          if (payload.comment.issue_id !== issueId) return;
+          const comment = payload.comment;
+          if (comment.issue_id !== issueId) return;
+          // A projection carries only ids; patch nothing and refetch so the
+          // timeline never shows an empty body.
+          if (!isFullComment(comment)) {
+            invalidateThisIssue();
+            return;
+          }
           appendTimelineEntry(
             qc,
             wsId,
             issueId,
-            commentToTimelineEntry(payload.comment),
+            commentToTimelineEntry(comment),
           );
           onIssueAuxiliaryRevision(qc, wsId, issueId, payload.issue_revision);
         }),
         ws.on("comment:updated", (payload) => {
-          if (payload.comment.issue_id !== issueId) return;
-          const entry = commentToTimelineEntry(payload.comment);
+          const comment = payload.comment;
+          if (comment.issue_id !== issueId) return;
+          if (!isFullComment(comment)) {
+            invalidateThisIssue();
+            return;
+          }
+          const entry = commentToTimelineEntry(comment);
           replaceCommentTimelineEntry(qc, wsId, issueId, entry);
           // Edits and tombstoning deletes can advance the owner issue
           // (revision, last_activity_at). Mirrors web's comment handlers: apply
@@ -159,13 +193,23 @@ export function useIssueRealtime(
         // via the local mutation or via reconnect invalidate (the second
         // costs a full timeline refetch and busts every CommentCard memo).
         ws.on("comment:resolved", (payload) => {
-          if (payload.comment.issue_id !== issueId) return;
-          const entry = commentToTimelineEntry(payload.comment);
+          const comment = payload.comment;
+          if (comment.issue_id !== issueId) return;
+          if (!isFullComment(comment)) {
+            invalidateThisIssue();
+            return;
+          }
+          const entry = commentToTimelineEntry(comment);
           replaceCommentTimelineEntry(qc, wsId, issueId, entry);
         }),
         ws.on("comment:unresolved", (payload) => {
-          if (payload.comment.issue_id !== issueId) return;
-          const entry = commentToTimelineEntry(payload.comment);
+          const comment = payload.comment;
+          if (comment.issue_id !== issueId) return;
+          if (!isFullComment(comment)) {
+            invalidateThisIssue();
+            return;
+          }
+          const entry = commentToTimelineEntry(comment);
           replaceCommentTimelineEntry(qc, wsId, issueId, entry);
         }),
         ws.on("comment:deleted", (payload) => {

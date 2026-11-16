@@ -42,9 +42,15 @@ export function useIssuesRealtime() {
 
       return [
         ws.on("issue:created", (payload) => {
+          if (!payload.issue) return;
           prependToIssuesList(qc, wsId, payload.issue);
         }),
         ws.on("issue:updated", (payload) => {
+          // A projection with only ids cannot patch a row; refetch instead.
+          if (!payload.issue) {
+            void qc.invalidateQueries({ queryKey: issueKeys.list(wsId) });
+            return;
+          }
           patchIssuesList(qc, wsId, payload.issue);
         }),
         ws.on("issue:deleted", (payload) => {

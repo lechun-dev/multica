@@ -75,6 +75,11 @@ export function useProjectRealtime(
         // cache directly so the list stays fresh without a refetch.
         ws.on("issue:updated", (payload) => {
           const issue = payload.issue;
+          // A projection that carries only ids cannot patch the list.
+          if (!issue) {
+            void qc.invalidateQueries({ queryKey: issueListKey });
+            return;
+          }
           // Status / project_id changes both matter:
           //  - if it was in this project and still is: replace in place
           //  - if it just moved INTO this project: append (server is authority on order)
@@ -84,12 +89,16 @@ export function useProjectRealtime(
           ).some((i) => i.id === issue.id);
           const nowInProject = issue.project_id === projectId;
           if (!wasInList && !nowInProject) return;
+          // The payload may be a partial projection, so merge into the row we
+          // already hold; a row entering the list must come from a refetch.
+          if (nowInProject && !wasInList) {
+            void qc.invalidateQueries({ queryKey: issueListKey });
+            return;
+          }
           qc.setQueryData<Issue[]>(issueListKey, (old) => {
             if (!old) return old;
             if (nowInProject) {
-              return old.some((i) => i.id === issue.id)
-                ? old.map((i) => (i.id === issue.id ? issue : i))
-                : [...old, issue];
+              return old.map((i) => (i.id === issue.id ? { ...i, ...issue } : i));
             }
             return old.filter((i) => i.id !== issue.id);
           });

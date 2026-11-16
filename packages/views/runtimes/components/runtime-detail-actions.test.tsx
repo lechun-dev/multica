@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "@multica/core/i18n/react";
 import enCommon from "../../locales/en/common.json";
 import enRuntimes from "../../locales/en/runtimes.json";
@@ -67,12 +67,20 @@ function show(withSetup = true) {
 beforeEach(() => { state.current = true; state.placeholder = false; });
 
 describe("machine detail local setup actions", () => {
-  it("places desktop setup before Rename and existing lifecycle actions", () => {
+  it("places desktop setup before Rename and existing lifecycle actions", async () => {
     const { container } = show();
     const header = container.querySelector("header")!;
-    const buttons = within(header).getAllByRole("button").map((button) => button.textContent);
-    console.log("HEADER_BUTTONS", JSON.stringify(buttons), header.querySelectorAll("button")[3]?.outerHTML);
-    expect(buttons).toEqual(["DSH CLI", "Rename machine", "View logs"]);
+    // The object page adds its own panel toggle; ignore icon-only chrome.
+    const labels = within(header).getAllByRole("button")
+      .map((button) => button.textContent?.trim() || button.getAttribute("aria-label"))
+      // The object page adds its own panel toggle.
+      .filter((label) => label && label !== "object_page.toggle_panel");
+    expect(labels).toEqual(["DSH CLI", "More actions"]);
+    // Rename stays one step away in the overflow menu…
+    fireEvent.click(within(header).getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Rename machine" })).toBeInTheDocument();
+    // …and the lifecycle actions stay in the Daemon section.
+    expect(screen.getByRole("button", { name: "View logs" })).toBeInTheDocument();
   });
 
   it("never renders local setup or lifecycle controls on a remote machine", () => {
@@ -89,9 +97,10 @@ describe("machine detail local setup actions", () => {
     expect(screen.queryByRole("button", { name: "Rename machine" })).not.toBeInTheDocument();
   });
 
-  it("does not add desktop setup to consumers that omit the slot", () => {
+  it("does not add desktop setup to consumers that omit the slot", async () => {
     show(false);
     expect(screen.queryByRole("button", { name: "DSH CLI" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Rename machine" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Rename machine" })).toBeInTheDocument();
   });
 });

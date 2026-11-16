@@ -10,6 +10,7 @@ import { ApiClient, setApiInstance } from "@multica/core/api";
 import { useCanonicalIssue } from "@multica/core/issues/canonical-id";
 import { issueKeys } from "@multica/core/issues/queries";
 import { I18nProvider } from "@multica/core/i18n/react";
+import { WorkspaceSlugProvider } from "@multica/core/paths";
 import { NavigationProvider } from "../../navigation";
 import enIssues from "../../locales/en/issues.json";
 import enCommon from "../../locales/en/common.json";
@@ -40,9 +41,9 @@ const back = vi.fn();
 function surface(routeId: string, host: "route" | "inbox" | "peek" = "route") {
   return <I18nProvider resources={{ en: { issues: enIssues, common: enCommon } }} locale="en">
     <QueryClientProvider client={qc}>
-      <WSProvider wsUrl="ws://synthetic.invalid" authStore={auth} storage={defaultStorage}><TooltipProvider><NavigationProvider value={{ push: vi.fn(), replace, back, pathname: `/synthetic/issues/${routeId}`, searchParams: new URLSearchParams(), hash: "#comment-synthetic", getShareableUrl: (p) => p }}>
+      <WSProvider wsUrl="ws://synthetic.invalid" authStore={auth} storage={defaultStorage}><WorkspaceSlugProvider slug="synthetic"><TooltipProvider><NavigationProvider value={{ push: vi.fn(), replace, back, pathname: `/synthetic/issues/${routeId}`, searchParams: new URLSearchParams(), hash: "#comment-synthetic", getShareableUrl: (p) => p }}>
         {host === "route" ? <IssueDetailRoute routeId={routeId} /> : <IssueDetail issueId={routeId} variant={host === "peek" ? "peek" : "page"} leadingAction={<button onClick={back}>Inbox back</button>} trailingActions={<button onClick={back}>Close peek</button>} />}
-      </NavigationProvider></TooltipProvider></WSProvider>
+      </NavigationProvider></TooltipProvider></WorkspaceSlugProvider></WSProvider>
     </QueryClientProvider>
   </I18nProvider>;
 }
@@ -56,6 +57,12 @@ beforeEach(() => {
     const pathname = new URL(url).pathname;
     if (["SYN-1", uuid, "OTHER-2"].some((id) => pathname === `/api/issues/${id}`)) {
       return primary(url);
+    }
+    if (pathname === "/api/workspaces") {
+      return Promise.resolve(response(200, [{
+        id: scope.wsId, slug: "synthetic", name: "Synthetic",
+        role: "owner", created_at: "2026-01-01T00:00:00Z",
+      }]));
     }
     const body = /\/(members|agents|squads|assignee-frequency)$/.test(pathname)
       ? []

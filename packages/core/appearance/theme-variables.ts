@@ -350,7 +350,7 @@ const EDITOR: Entry[] = [
   ["link-decoration-color", "Link underline.", "color-mix(in srgb, var(--brand) 40%, transparent)"],
   ["link-decoration-color-hover", "Link underline on hover.", "var(--brand)"],
   ["link-underline-offset", "Gap between text and underline.", "2px"],
-  ["mention-color", "@mentions.", "var(--primary)"],
+  ["mention-color", "@mentions.", "var(--brand)"],
   ["mention-weight", "Weight of @mentions.", "600"],
   ["bold-weight", "Bold text.", "600"],
   ["bold-color", "Colour of bold text.", "currentColor"],

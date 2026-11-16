@@ -54,6 +54,19 @@ func newPrivateProjectFixture(t *testing.T) privateProjectFixture {
 	return f
 }
 
+// createOutsideWorkspaceOwner adds a second workspace owner who is a member of
+// no private project. Private behavior lets a workspace owner open another
+// member's agent profile read-only, while the run's project stays hidden.
+func createOutsideWorkspaceOwner(t *testing.T, email string) string {
+	t.Helper()
+	userID := createPlainMember(t, email)
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE member SET role = 'owner' WHERE workspace_id = $1 AND user_id = $2`, testWorkspaceID, userID); err != nil {
+		t.Fatalf("promote outside owner: %v", err)
+	}
+	return userID
+}
+
 // createWorkspaceAdmin adds a workspace admin who is a member of no private
 // project: the role must not let them see one.
 func createWorkspaceAdmin(t *testing.T, email string) string {
@@ -435,14 +448,26 @@ func TestPrivateProjectTaskTranscriptAndRunHistory(t *testing.T) {
 		t.Fatalf("run %s missing from %s's history", taskID, userID)
 		return AgentTaskResponse{}
 	}
-	hidden := history(f.outsider)
+	// Private behavior (PRIVATE_FEATURES, agent privacy): shared invocation
+	// access does not grant a member another agent's profile or run history, so
+	// plain members get the access error instead of a redacted row.
+	denied := func(userID string) {
+		req := withURLParam(asUser(newRequest(http.MethodGet, "/api/agents/"+agentID+"/tasks", nil), userID), "id", agentID)
+		testutil.Call(t, testHandler.ListAgentTasks, req).Want(http.StatusForbidden)
+	}
+	denied(f.outsider)
+	denied(f.insider)
+	// A workspace owner outside the project may open the profile read-only; the
+	// run on the hidden project must still be redacted.
+	outsideOwner := createOutsideWorkspaceOwner(t, f.marker+"-outside-owner@multica.test")
+	hidden := history(outsideOwner)
 	if !hidden.Restricted || hidden.IssueID != "" || hidden.Result != nil || hidden.Status != "completed" {
-		t.Errorf("outsider run = restricted %v issue %q result %v status %q; want a redacted completed run",
+		t.Errorf("outside owner run = restricted %v issue %q result %v status %q; want a redacted completed run",
 			hidden.Restricted, hidden.IssueID, hidden.Result, hidden.Status)
 	}
-	visible := history(f.insider)
+	visible := history(testUserID)
 	if visible.Restricted || visible.IssueID != f.secretIssue {
-		t.Errorf("insider run = restricted %v issue %q", visible.Restricted, visible.IssueID)
+		t.Errorf("project member owner run = restricted %v issue %q", visible.Restricted, visible.IssueID)
 	}
 }
 

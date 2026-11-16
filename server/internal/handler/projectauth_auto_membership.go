@@ -688,18 +688,10 @@ func (h *Handler) IssueAccessBeforeCommitForChannel() func(context.Context, pgx.
 // issue assignment/mention and its inherited project role cannot diverge.
 func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, subjects ...projectauth.Subject) (db.Issue, error) {
 	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
-		var issue db.Issue
-		err := h.runWithIssueStatusGuard(ctx, workspaceID, statusKey, func(q *db.Queries) error {
-			if params.DuplicateOfIssueID.Valid {
-				if err := lockAndCheckDuplicateMark(ctx, q, workspaceID, params.ID, params.DuplicateOfIssueID); err != nil {
-					return err
-				}
-			}
-			var updateErr error
-			issue, updateErr = q.UpdateIssue(ctx, params)
-			return updateErr
-		})
-		return issue, err
+		// The shared guard also stops an issue's wakeups in the same
+		// transaction when this write closes it, and re-checks a duplicate
+		// mark under the row locks.
+		return h.updateIssueWithStatusGuard(ctx, workspaceID, statusKey, params)
 	}
 	if h.TxStarter == nil {
 		return db.Issue{}, errors.New("project access issue update requires transaction starter")
@@ -723,7 +715,7 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 			return db.Issue{}, err
 		}
 	}
-	issue, err := qtx.UpdateIssue(ctx, params)
+	issue, cancelledWakeups, err := updateIssueStoppingWakeups(ctx, qtx, params)
 	if err != nil {
 		return db.Issue{}, err
 	}
@@ -740,6 +732,7 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 	if err := tx.Commit(ctx); err != nil {
 		return db.Issue{}, fmt.Errorf("commit project access issue update: %w", err)
 	}
+	h.broadcastCancelledWakeups(ctx, workspaceID, cancelledWakeups)
 	return issue, nil
 }
 

@@ -144,9 +144,12 @@ func TestClaimTask_IssueProjectInForeignWorkspace_CancelsTask(t *testing.T) {
 
 	req := newOwnerDaemonRequest("POST", "/api/daemon/runtimes/"+runtimeID+"/claim", nil)
 	req = withURLParam(req, "runtimeId", runtimeID)
-	w := testutil.Call(t, testHandler.ClaimTaskByRuntime, req).Want(http.StatusConflict)
-	if !strings.Contains(w.Text(), "invalid task authorization resource binding") {
-		t.Fatalf("claim error = %q, want invalid authorization binding message", w.Text())
+	// Private behavior (MUL-6813): a task settled during the claim build
+	// answers with an empty payload rather than an error status, so the
+	// daemon skips it and polls again. The refusal is asserted on the task row.
+	w := testutil.Call(t, testHandler.ClaimTaskByRuntime, req).Want(http.StatusOK)
+	if !strings.Contains(w.Text(), `"task":null`) {
+		t.Fatalf("claim payload = %q, want an empty task payload", w.Text())
 	}
 	assertNoForeignContext(t, w.Text(), foreignProjectID)
 
@@ -177,6 +180,9 @@ func TestClaimTask_ProjectlessIssueDoesNotUseWorkspaceRepos(t *testing.T) {
 	if agentID == "" || runtimeID == "" {
 		t.Fatal("setup: expected a workspace agent with a runtime")
 	}
+	// The daemon token below is scoped to this daemon id, and daemon-token
+	// requests may only act on the runtime bound to that daemon.
+	dbfx.Exec(t, `UPDATE agent_runtime SET daemon_id = $2 WHERE id = $1`, runtimeID, "test-claim-projectless-issue")
 
 	issueID := dbfx.Issue(t, "projectless issue can run", testutil.Cols{
 		"priority": "medium",
@@ -233,6 +239,9 @@ func TestClaimTask_TaskOnlyAccessDoesNotExposeProjectResources(t *testing.T) {
 
 	var agentID, runtimeID string
 	dbfx.QueryRow(t, `SELECT id, runtime_id FROM agent WHERE workspace_id = $1 LIMIT 1`, testWorkspaceID).Scan(&agentID, &runtimeID)
+	// The daemon token below is scoped to this daemon id, and daemon-token
+	// requests may only act on the runtime bound to that daemon.
+	dbfx.Exec(t, `UPDATE agent_runtime SET daemon_id = $2 WHERE id = $1`, runtimeID, "test-task-only-no-resource-leak")
 	dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id": runtimeID, "issue_id": issueID, "originator_user_id": originatorID, "accountable_user_id": originatorID,
 	})
@@ -268,6 +277,9 @@ func TestClaimTask_RevokedAgentUseFailsBeforeDeliveryAndAudits(t *testing.T) {
 
 	var agentID, runtimeID string
 	dbfx.QueryRow(t, `SELECT id, runtime_id FROM agent WHERE workspace_id = $1 LIMIT 1`, testWorkspaceID).Scan(&agentID, &runtimeID)
+	// The daemon token below is scoped to this daemon id, and daemon-token
+	// requests may only act on the runtime bound to that daemon.
+	dbfx.Exec(t, `UPDATE agent_runtime SET daemon_id = $2 WHERE id = $1`, runtimeID, "test-revoked-agent-use")
 	taskID := dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id": runtimeID, "issue_id": issueID, "originator_user_id": originatorID, "accountable_user_id": originatorID,
 	})

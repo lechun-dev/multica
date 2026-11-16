@@ -93,7 +93,9 @@ export function IssueDetailRoute({ routeId, onDelete, deliverable }: IssueDetail
     useWorkspaceTaskVisibility();
   const {
     canonicalId, issue, isResolving, notFound, loadFailed, isRetrying, retry, hasLoaded,
-  } = useCanonicalIssue(wsId, routeId, includeWorkspaceOwned);
+  } = useCanonicalIssue(wsId, routeId, includeWorkspaceOwned, {
+    enabled: visibilityReady,
+  });
   const highlight = useHighlightHash();
   const navigation = useNavigation();
   const { searchParams } = navigation;

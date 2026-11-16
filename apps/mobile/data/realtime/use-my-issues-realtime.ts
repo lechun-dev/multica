@@ -42,6 +42,10 @@ export function useMyIssuesRealtime() {
         // in — we don't need to read the payload, just refetch.
         ws.on("issue:created", () => invalidateMyAll()),
         ws.on("issue:updated", (payload) => {
+          if (!payload.issue) {
+            invalidateMyAll();
+            return;
+          }
           patchMyIssuesList(qc, wsId, payload.issue);
         }),
         ws.on("issue:deleted", (payload) => {

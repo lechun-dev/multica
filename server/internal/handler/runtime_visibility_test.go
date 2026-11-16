@@ -720,9 +720,11 @@ func TestUpdateAgentRuntime_AdminMayEchoUnchangedVisibility(t *testing.T) {
 	}
 }
 
-// A workspace admin may manage another member's agent, but cannot bind that
-// agent to the admin's private runtime: task claim uses the agent owner's
-// identity, not the identity of the member saving the update (#8980).
+// A runtime binding must match the agent owner: task claim uses the agent
+// owner's identity, not the identity of a member saving the update (#8980).
+// Private behavior (PRIVATE_FEATURES, agent privacy) additionally means that
+// only the agent's human owner may edit it at all: other members, admins and
+// workspace owners included, can open the profile read-only but never write it.
 func TestUpdateAgent_RuntimeBindingMatchesAgentOwner(t *testing.T) {
 	if testHandler == nil {
 		t.Skip("database not available")
@@ -733,12 +735,14 @@ func TestUpdateAgent_RuntimeBindingMatchesAgentOwner(t *testing.T) {
 		actorRole  string
 		actorOwner bool
 		visibility string
+		foreignTgt bool
 		wantStatus int
 	}{
-		{"admin private runtime on foreign agent", "admin", false, "private", http.StatusForbidden},
-		{"workspace owner private runtime on foreign agent", "owner", false, "private", http.StatusForbidden},
-		{"agent owner private runtime", "member", true, "private", http.StatusOK},
-		{"admin public runtime on foreign agent", "admin", false, "public", http.StatusOK},
+		{"admin private runtime on foreign agent", "admin", false, "private", false, http.StatusForbidden},
+		{"workspace owner private runtime on foreign agent", "owner", false, "private", false, http.StatusForbidden},
+		{"agent owner private runtime", "member", true, "private", false, http.StatusOK},
+		{"admin public runtime on foreign agent", "admin", false, "public", false, http.StatusForbidden},
+		{"agent owner binding a foreign private runtime", "member", true, "private", true, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			agentOwnerID := dbfx.User(t, "Agent binding owner", "binding-owner@multica.test")
@@ -748,9 +752,15 @@ func TestUpdateAgent_RuntimeBindingMatchesAgentOwner(t *testing.T) {
 				actorID = dbfx.User(t, "Agent binding manager", "binding-manager@multica.test")
 				dbfx.Member(t, testWorkspaceID, actorID, tc.actorRole)
 			}
+			targetOwnerID := actorID
+			if tc.foreignTgt {
+				other := dbfx.User(t, "Agent binding runtime owner", "binding-runtime-owner@multica.test")
+				dbfx.Member(t, testWorkspaceID, other, "member")
+				targetOwnerID = other
+			}
 			originalRuntimeID := dbfx.Runtime(t, "Original binding runtime", testutil.Cols{"owner_id": agentOwnerID})
 			targetRuntimeID := dbfx.Runtime(t, "Target binding runtime", testutil.Cols{
-				"owner_id": actorID, "visibility": tc.visibility,
+				"owner_id": targetOwnerID, "visibility": tc.visibility,
 			})
 			agentID := dbfx.Agent(t, "runtime-binding-regression", originalRuntimeID, testutil.Cols{
 				"owner_id": agentOwnerID,
@@ -759,8 +769,14 @@ func TestUpdateAgent_RuntimeBindingMatchesAgentOwner(t *testing.T) {
 			req := withURLParam(newRequestAs(actorID, http.MethodPatch, "/api/agents/"+agentID,
 				map[string]any{"runtime_id": targetRuntimeID, "description": "updated binding"}), "id", agentID)
 			response := testutil.Call(t, testHandler.UpdateAgent, req).Want(tc.wantStatus)
-			if tc.wantStatus == http.StatusForbidden && !strings.Contains(response.Text(), "agent owner") {
-				t.Fatalf("expected agent-owner binding rejection, got %s", response.Text())
+			if tc.wantStatus == http.StatusForbidden {
+				wantMsg := "you do not have access to this agent"
+				if tc.foreignTgt {
+					wantMsg = "this runtime is private"
+				}
+				if !strings.Contains(response.Text(), wantMsg) {
+					t.Fatalf("expected %q in rejection, got %s", wantMsg, response.Text())
+				}
 			}
 
 			var savedRuntimeID, savedDescription string

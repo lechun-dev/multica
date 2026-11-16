@@ -34,6 +34,9 @@ func TestAgentRuntimeLookupSourcesAreDistinct(t *testing.T) {
 	runtimeID := dbfx.Runtime(t, "Lookup source runtime", testutil.Cols{
 		"workspace_id": testWorkspaceID,
 		"device_info":  "lookup source runtime",
+		// The HTTP heartbeat below authenticates as this daemon, and a daemon
+		// token may only act on the runtime bound to its own daemon_id.
+		"daemon_id": "lookup-source-daemon",
 	})
 
 	before := lookupSnapshot(t, m)

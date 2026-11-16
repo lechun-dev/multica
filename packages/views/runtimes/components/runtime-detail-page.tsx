@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Pencil, Plus, Server } from "@multica/ui/icons";
+import { AlertCircle, MoreHorizontal, Pencil, Plus, Server } from "@multica/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@multica/core/auth";
 import { useWorkspaceId } from "@multica/core/hooks";
@@ -16,6 +16,13 @@ import {
 } from "@multica/core/workspace/queries";
 import type { MemberWithUser } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
+import { IconButton } from "@multica/ui/components/common/icon-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@multica/ui/components/ui/dropdown-menu";
 import { Skeleton } from "@multica/ui/components/ui/skeleton";
 import { cn } from "@multica/ui/lib/utils";
 import { ActorAvatar } from "../../common/actor-avatar";
@@ -265,6 +272,7 @@ export function RuntimeDetailPage({
 
   const Icon = machineIcon(machine);
   const updateRuntime = machineUpdateRuntime(machine, currentUserId, isAdmin);
+  const daemonActions = machine.isCurrent ? localMachineActions : null;
   const hasCliInfo = machineHasCliInfo(machine, updateRuntime);
   const summary = [
     machine.subtitle,
@@ -287,22 +295,13 @@ export function RuntimeDetailPage({
           </span>
         }
         actions={
-          (machine.isCurrent && (localMachineLeadingActions || localMachineActions)) || renameTarget ? (
+          (machine.isCurrent && localMachineLeadingActions) || renameTarget ? (
             <>
               {/* 2026-10-08 coder(lq): Local setup must not repair this desktop while viewing a remote machine. */}
               {machine.isCurrent && localMachineLeadingActions}
               {renameTarget && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRenameOpen(true)}
-                >
-                  <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                  {t(($) => $.machine.rename)}
-                </Button>
+                <MachineActionsMenu onRename={() => setRenameOpen(true)} />
               )}
-              {machine.isCurrent && localMachineActions}
             </>
           ) : undefined
         }
@@ -322,15 +321,20 @@ export function RuntimeDetailPage({
             description={summary}
           />
 
-          {hasCliInfo && (
-            <ObjectSection title={t(($) => $.machine.daemon_title)}>
-              <ObjectSectionCard className="px-3 py-2.5 text-caption">
-                <MachineCliSection
-                  machine={machine}
-                  currentUserId={currentUserId}
-                  canManagePublicRuntimes={isAdmin}
-                />
-              </ObjectSectionCard>
+          {(hasCliInfo || daemonActions) && (
+            <ObjectSection
+              title={t(($) => $.machine.daemon_title)}
+              action={daemonActions}
+            >
+              {hasCliInfo && (
+                <ObjectSectionCard className="px-3 py-2.5 text-caption">
+                  <MachineCliSection
+                    machine={machine}
+                    currentUserId={currentUserId}
+                    canManagePublicRuntimes={isAdmin}
+                  />
+                </ObjectSectionCard>
+              )}
             </ObjectSection>
           )}
 
@@ -396,6 +400,32 @@ export function RuntimeDetailPage({
         />
       )}
     </>
+  );
+}
+
+function MachineActionsMenu({ onRename }: { onRename: () => void }) {
+  const { t } = useT("runtimes");
+  const { t: tCommon } = useT("common");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <IconButton
+            label={tCommon(($) => $.more_actions)}
+            tooltipSide="bottom"
+            className="text-muted-foreground"
+          >
+            <MoreHorizontal />
+          </IconButton>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-auto">
+        <DropdownMenuItem onClick={onRename}>
+          <Pencil className="size-3.5" />
+          {t(($) => $.machine.rename)}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

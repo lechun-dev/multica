@@ -13,6 +13,14 @@
  *   3. X-Request-ID per request + structured logger (debug + tracing)
  *   4. Bearer auth + X-Workspace-Slug — NOT cookie auth (no CSRF, no credentials)
  */
+import {
+  AppConfigSchema,
+  EMPTY_APP_CONFIG,
+  EMPTY_REFRESH_SESSION_RESPONSE,
+  RefreshSessionResponseSchema,
+  type AppConfigResponse,
+  type RefreshSessionResponse,
+} from "@multica/core/api/schemas";
 import type {
   Agent,
   AgentTask,
@@ -536,6 +544,19 @@ class ApiClient {
   }
 
   // --- Members & Agents (for actor name/avatar lookup) ---
+  /**
+   * Deployment capabilities the server advertises at runtime. Older servers
+   * omit newer flags, so the schema fallback fails closed for them.
+   */
+  async getConfig(opts?: { signal?: AbortSignal }): Promise<AppConfigResponse> {
+    return this.fetchValidated<AppConfigResponse>(
+      "/api/config",
+      AppConfigSchema,
+      EMPTY_APP_CONFIG,
+      { ...opts, endpoint: "getConfig" },
+    );
+  }
+
   async listMembers(
     workspaceId: string,
     opts?: { signal?: AbortSignal },

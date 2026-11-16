@@ -894,7 +894,7 @@ and dark differ, both defaults are given.
 | `--link-decoration-color` | `color-mix(in srgb, var(--brand) 40%, transparent)` | Link underline. |
 | `--link-decoration-color-hover` | `var(--brand)` | Link underline on hover. |
 | `--link-underline-offset` | `2px` | Gap between text and underline. |
-| `--mention-color` | `var(--primary)` | @mentions. |
+| `--mention-color` | `var(--brand)` | @mentions. |
 | `--mention-weight` | `600` | Weight of @mentions. |
 | `--bold-weight` | `600` | Bold text. |
 | `--bold-color` | `currentColor` | Colour of bold text. |
