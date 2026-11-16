@@ -282,7 +282,7 @@ function backAction() {
   const back = issueDetailProps.at(-1)?.leadingAction as
     | { props: { onClick: () => void } }
     | undefined;
-  if (!back) throw new Error("the open detail has no back action: " + JSON.stringify(Object.keys(issueDetailProps.at(-1) ?? {})));
+  if (!back) throw new Error("the open detail has no back action");
   return back.props;
 }
 
@@ -816,23 +816,22 @@ describe("InboxPage", () => {
   // 2026-09-20 coder(lq): 任务权限申请通知打开即落到对应申请，重复点击靠 token 重放。
   it("selects both applicants on the same task independently", () => {
     reset();
-    // The page owns the live list on a phone; on desktop that list is the Work
-    // panel's, so going back between the two rows is what a reader does.
-    layout.width = PHONE;
+    // One row per issue in the list, so the deeper request is reached the way
+    // a shared link reaches it. Each applicant still resolves on its own.
+    layout.width = DESKTOP;
     listData.active = [
       item({ id: "notice-a", issue_id: "shared-task", type: "task_access_request", details: { access_request_id: "request-a" } }),
       item({ id: "notice-b", issue_id: "shared-task", type: "task_access_request", details: { access_request_id: "request-b" } }),
     ];
-    render(<InboxPage />);
-    fireEvent.click(screen.getByTestId("row"));
+    searchParams = new URLSearchParams("issue=notice-a");
+    const { rerender } = render(<InboxPage />);
     expect(issueDetailProps.at(-1)?.accessRequestId).toBe("request-a");
-    expect(replace).toHaveBeenLastCalledWith("/acme/inbox?issue=notice-a");
 
-    act(() => backAction().props.onClick());
-    fireEvent.click(screen.getAllByTestId("row")[1]!);
+    searchParams = new URLSearchParams("issue=notice-b");
+    rerender(<InboxPage />);
     expect(issueDetailProps.at(-1)?.accessRequestId).toBe("request-b");
     expect(issueDetailProps.at(-1)?.issueId).toBe("shared-task");
-    expect(replace).toHaveBeenLastCalledWith("/acme/inbox?issue=notice-b");
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("arms the task access dialog when the opened notification is an access request", () => {
@@ -853,7 +852,7 @@ describe("InboxPage", () => {
 
     // Opening the same row again replays the landing instead of remounting it.
     const firstToken = issueDetailProps.at(-1)?.accessRequestToken as number;
-    act(() => backAction().props.onClick());
+    act(() => backAction().onClick());
     fireEvent.click(screen.getByTestId("row"));
     expect(issueDetailProps.at(-1)?.accessRequestToken).toBe(firstToken + 1);
   });

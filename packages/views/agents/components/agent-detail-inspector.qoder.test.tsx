@@ -17,6 +17,11 @@ vi.mock("@multica/core/api", () => ({
     getListModelsResult: vi.fn(),
   },
 }));
+// ModelPicker reads the active workspace id; this unit test renders the
+// inspector without a workspace route.
+vi.mock("@multica/core/hooks", () => ({
+  useWorkspaceId: () => "workspace-1",
+}));
 vi.mock("../../common/avatar-upload-control", () => ({
   AvatarUploadControl: () => <div data-testid="avatar-upload" />,
 }));

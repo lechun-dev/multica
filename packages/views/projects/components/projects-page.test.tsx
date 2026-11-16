@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   projectViewState: {
     layout: "table",
     groupBy: "none",
-    search: "",
     sortField: "name",
     sortDirection: "asc",
     hiddenColumns: [] as string[],
@@ -32,7 +31,6 @@ const mocks = vi.hoisted(() => ({
     setViewMode: vi.fn(),
     setLayout: vi.fn(),
     setGroupBy: vi.fn(),
-    setSearch: vi.fn(),
     toggleSort: vi.fn(),
     setSortField: vi.fn(),
     setSortDirection: vi.fn(),
@@ -336,11 +334,9 @@ beforeEach(() => {
   mocks.savePrefs.mockClear();
   mocks.projectViewState.setLayout.mockClear();
   mocks.projectViewState.setGroupBy.mockClear();
-  mocks.projectViewState.setSearch.mockClear();
   mocks.projectViewState.clearFilters.mockClear();
   mocks.projectViewState.layout = "table";
   mocks.projectViewState.groupBy = "none";
-  mocks.projectViewState.search = "";
   mocks.projectViewState.sortField = "name";
   mocks.projectViewState.sortDirection = "asc";
   mocks.projectViewState.hiddenColumns = [];
@@ -357,6 +353,19 @@ describe("ProjectsPage deletion permissions", () => {
     ];
     renderProjects();
     expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+  });
+
+  // The server's can_delete decision is authoritative: even a workspace admin
+  // does not get the row action when the project denies it.
+  it("hides deletion when the server denies it, even for a workspace admin", () => {
+    mocks.members[0]!.role = "admin";
+    mocks.projects = [
+      { ...PROJECT, creator_type: "member", creator_id: "user-1", can_delete: false },
+    ];
+    renderProjects();
+    expect(
+      screen.queryByRole("button", { name: "Delete" }),
+    ).not.toBeInTheDocument();
   });
 
   it("uses current agent ownership for row deletion", () => {
@@ -774,6 +783,20 @@ describe("ProjectsPage grouping and board", () => {
       "href",
       "/test-workspace/projects/project-1",
     );
+  });
+
+  // The private authorization entry stays on every list surface: the table
+  // has its Access column, the board card has this menu item.
+  it("opens the project authorization dialog from a board card", async () => {
+    mocks.projectViewState.layout = "board";
+    const user = userEvent.setup();
+    renderProjects();
+
+    await user.click(screen.getByRole("button", { name: "Access" }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Project access" }),
+    ).toBeInTheDocument();
   });
 });
 

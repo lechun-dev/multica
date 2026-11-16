@@ -29,6 +29,9 @@ export function useDesktopUnreadBadge(wsId: string | null | undefined): void {
     wsId,
     includeWorkspaceOwned,
     visibilityReady,
+    // The dock/taskbar badge is visible while the window is minimized, so the
+    // summary has to keep refreshing with the page hidden.
+    { whileHidden: true },
   );
   const { data: sessions } = useQuery({
     ...chatSessionsOptions(wsId ?? ""),

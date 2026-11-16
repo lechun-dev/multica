@@ -35,7 +35,10 @@ let discovery: () => Promise<RuntimeModelsResult> = async () => CODEX_MODELS;
 
 let configuredModels: WorkspaceRuntimeModel[] = [];
 let configurationFails = false;
-vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "ws" }));
+vi.mock("@multica/core/paths", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/paths")>()),
+  useCurrentWorkspace: () => ({ id: "ws" }),
+}));
 vi.mock("@multica/core/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@multica/core/api")>(),
   api: {

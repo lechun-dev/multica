@@ -336,8 +336,11 @@ describe("ReadonlyContent people mention styling", () => {
     const proseCss = readFileSync("editor/styles/prose.css", "utf8");
     const mentionRule = proseCss.match(/\.rich-text-editor \.mention\s*\{([^}]+)\}/)?.[1];
 
-    expect(mentionRule).toContain("color: var(--brand);");
-    expect(mentionRule).toContain("font-weight: 600;");
+    // The appearance settings expose `--mention-color` / `--mention-weight`;
+    // both fall back to the theme's brand blue and bold weight, so the
+    // selected-mention highlight survives themes that do not override them.
+    expect(mentionRule).toContain("color: var(--mention-color, var(--brand));");
+    expect(mentionRule).toContain("font-weight: var(--mention-weight, 600);");
   });
 });
 

@@ -36,7 +36,7 @@ import { useAuthStore } from "@multica/core/auth";
 import { useCurrentWorkspace, useWorkspacePaths } from "@multica/core/paths";
 import { memberListOptions, agentListOptions } from "@multica/core/workspace/queries";
 import { useActorName } from "@multica/core/workspace/hooks";
-import type { ProjectStatus, ProjectPriority, ProjectVisibility } from "@multica/core/types";
+import type { ProjectStatus, ProjectPriority } from "@multica/core/types";
 import { cn } from "@multica/ui/lib/utils";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@multica/ui/components/ui/dialog";
@@ -63,7 +63,6 @@ import {
 } from "../projects/components/labels";
 import { ProjectStartDatePicker } from "../projects/components/project-start-date-picker";
 import { ProjectDueDatePicker } from "../projects/components/project-due-date-picker";
-import { ProjectAccessDraftPicker } from "../projects/components/project-access";
 import { PillButton } from "../common/pill-button";
 import { WorkflowPill } from "../workflows/workflow-pill";
 import { githubShortLabel } from "../common/github-url";
@@ -183,8 +182,6 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   const [icon, setIcon] = useState<string | undefined>(draft.icon);
   const [startDate, setStartDate] = useState<string>(draft.startDate ?? "");
   const [dueDate, setDueDate] = useState<string>(draft.dueDate ?? "");
-  const [visibility, setVisibility] = useState<ProjectVisibility>(draft.visibility ?? "workspace");
-  const [memberIds, setMemberIds] = useState<string[]>(draft.memberIds ?? []);
   // Optional properties stay in the ⋯ menu until selected or opened.
   const [startDatePickerOpen, setStartDatePickerOpen] = useState(false);
   const [dueDatePickerOpen, setDueDatePickerOpen] = useState(false);
@@ -439,7 +436,6 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
           ...(selection.role ? { role: selection.role } : {}),
           ...(selection.permission ? { permission: selection.permission } : {}),
         })),
-        ...(visibility === "private" ? { visibility, member_ids: memberIds } : {}),
       });
       clearDraft();
       onClose();
@@ -667,9 +663,6 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
           </DropdownMenu>
 
           <WorkflowPill value={workflowId} onChange={setWorkflowId} />
-          {<ProjectAccessDraftPicker visibility={visibility} memberIds={memberIds} members={members}
-            leadId={leadType === "member" ? leadId : undefined}
-            onChange={(value, ids) => { setVisibility(value); setMemberIds(ids); setDraft({ visibility: value, memberIds: ids }); }} />}
 
           <Popover
             open={leadOpen}

@@ -126,7 +126,11 @@ func TestIssueTableWorkingAgentsFacetVisibility(t *testing.T) {
 		want    map[string]int64
 	}{
 		{"member", memberID, false, map[string]int64{ownedID: 1, workspaceID: 1, allowedID: 1}},
-		{"workspace owner", testUserID, false, all},
+		// Private behavior (PRIVATE_FEATURES, agent privacy): workspace
+		// ownership grants no access to another member's private agent, so the
+		// owner's facet rows exclude the member-owned private agent while still
+		// covering their own and the shared/allow-listed ones.
+		{"workspace owner", testUserID, false, map[string]int64{privateID: 1, workspaceID: 1, allowedID: 1, deniedID: 1}},
 		{"agent actor", memberID, true, all},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -164,8 +168,11 @@ func TestIssueTableWorkingAgentsFacetMyRelations(t *testing.T) {
 	}{
 		{testUserID, "assigned", 1}, {testUserID, "created", 1},
 		{testUserID, "involved", 1}, {testUserID, "any", 3}, {testUserID, "", 3},
-		{otherID, "assigned", 1}, {otherID, "created", 3},
-		{otherID, "involved", 0}, {otherID, "any", 3},
+		// Private behavior (PRIVATE_FEATURES, agent privacy): the admin does not
+		// own this private agent and cannot open another member's agent, so the
+		// agent's runs are not attributable facet rows for them.
+		{otherID, "assigned", 0}, {otherID, "created", 0},
+		{otherID, "involved", 0}, {otherID, "any", 0},
 	} {
 		req := workingAgentsFacetRequest(map[string]any{"kind": "my", "relation": tc.relation}, nil)
 		req.Header.Set("X-User-ID", tc.userID)

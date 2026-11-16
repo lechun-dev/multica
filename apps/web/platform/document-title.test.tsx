@@ -54,10 +54,10 @@ describe("formatDocumentTitle", () => {
 
   it("normalizes HTML ASCII whitespace before clipping the page name", () => {
     expect(formatDocumentTitle("  Chat\t\n\f\r  question  ")).toBe(
-      "Chat question | Multica",
+      "Chat question | MissionOS",
     );
     expect(formatDocumentTitle(`Chat${"\n".repeat(MAX_PAGE_TITLE_LENGTH)}question`)).toBe(
-      "Chat question | Multica",
+      "Chat question | MissionOS",
     );
   });
 
@@ -70,7 +70,7 @@ describe("formatDocumentTitle", () => {
 
   it("preserves non-ASCII spaces within the page name", () => {
     expect(formatDocumentTitle("Chat\u00a0\u2003question")).toBe(
-      "Chat\u00a0\u2003question | Multica",
+      "Chat\u00a0\u2003question | MissionOS",
     );
   });
 
@@ -168,20 +168,20 @@ describe("WorkspaceDocumentTitle", () => {
     document.title = SITE_TITLE;
 
     await waitFor(() => {
-      expect(document.title).toBe("MUL-123: Fix login | Multica");
+      expect(document.title).toBe("MUL-123: Fix login | MissionOS");
     });
   });
   it("updates when navigating from one issue to another", () => {
     open("/acme/issues/HIBE-63");
     presentation.title = "HIBE-63: First issue";
     const view = render(<WorkspaceDocumentTitle />);
-    expect(document.title).toBe("HIBE-63: First issue | Multica");
+    expect(document.title).toBe("HIBE-63: First issue | MissionOS");
 
     open("/acme/issues/HIBE-64");
     presentation.title = "HIBE-64: Second issue";
     view.rerender(<WorkspaceDocumentTitle />);
 
-    expect(document.title).toBe("HIBE-64: Second issue | Multica");
+    expect(document.title).toBe("HIBE-64: Second issue | MissionOS");
   });
 
   it("restores the latest issue after metadata overwrites a later navigation", async () => {
@@ -195,7 +195,7 @@ describe("WorkspaceDocumentTitle", () => {
     document.title = SITE_TITLE;
 
     await waitFor(() => {
-      expect(document.title).toBe("HIBE-64: Second issue | Multica");
+      expect(document.title).toBe("HIBE-64: Second issue | MissionOS");
     });
   });
 });

@@ -15,8 +15,9 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { Calendar } from "@multica/ui/icons";
+import { Calendar, ShieldCheck } from "@multica/ui/icons";
 import { Skeleton } from "@multica/ui/components/ui/skeleton";
+import { DropdownMenuItem } from "@multica/ui/components/ui/dropdown-menu";
 import { cn } from "@multica/ui/lib/utils";
 import { useWorkspacePaths } from "@multica/core/paths";
 import type { Project, UpdateProjectRequest } from "@multica/core/types";
@@ -30,6 +31,7 @@ import { ProjectIcon } from "./project-icon";
 import { ProjectLeadPicker } from "./project-lead-picker";
 import { ProjectRowActions } from "./project-row-actions";
 import { ProjectDate, projectDueState } from "./project-date";
+import { ProjectPermissionsDialog } from "./project-permissions-dialog";
 
 const COLUMN_WIDTH = 280;
 const CARD_WIDTH = COLUMN_WIDTH - 16 - 8;
@@ -189,6 +191,10 @@ function ProjectBoardCard({
   onUpdate: (data: UpdateProjectRequest) => void;
 }) {
   const paths = useWorkspacePaths();
+  const { t } = useT("projects");
+  // 2026-08-29 coder(lq): The card menu keeps the private authorization entry
+  // the table offers in its Access column.
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: project.id,
     data: { project, columnKey } satisfies DragData,
@@ -213,8 +219,26 @@ function ProjectBoardCard({
         className="absolute top-2 right-2"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <ProjectRowActions project={project} pinned={pinned} canDelete={canDelete} />
+        <ProjectRowActions
+          project={project}
+          pinned={pinned}
+          canDelete={canDelete}
+          leading={
+            <DropdownMenuItem onClick={() => setPermissionsOpen(true)}>
+              <ShieldCheck className="size-3.5" />
+              {t(($) => $.permissions.authorize)}
+            </DropdownMenuItem>
+          }
+        />
       </div>
+      {permissionsOpen && (
+        <ProjectPermissionsDialog
+          projectId={project.id}
+          open={permissionsOpen}
+          onOpenChange={setPermissionsOpen}
+          hideTrigger
+        />
+      )}
     </div>
   );
 }

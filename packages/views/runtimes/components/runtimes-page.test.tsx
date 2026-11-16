@@ -34,6 +34,7 @@ vi.mock("@multica/core/paths", () => ({
     runtimeDetail: (id: string) => `/runtimes/${id}`,
   }),
   useRequiredWorkspaceSlug: () => "workspace-test",
+  useWorkspaceSlug: () => "workspace-test",
 }));
 vi.mock("@multica/core/realtime", () => ({ useWSEvent: () => {} }));
 vi.mock("@multica/core/onboarding", () => ({

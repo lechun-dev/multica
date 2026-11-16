@@ -70,7 +70,7 @@ const wsEventState = vi.hoisted(() => ({
 }));
 
 const WINDOWS_CMD =
-  "irm https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.ps1 | iex";
+  "irm https://raw.githubusercontent.com/lechun-dev/multica/main/scripts/install.ps1 | iex";
 
 vi.mock("@multica/core/realtime", () => ({
   useWSEvent: (_event: string, handler: (payload: unknown) => void) => {
@@ -285,7 +285,7 @@ describe("ConnectRemoteDialog", () => {
     await refreshRuntimes(qc, { runtimes: [runtime] });
 
     await waitFor(() => {
-      expect(screen.getByText("Machine connected")).toBeInTheDocument();
+      expect(screen.getByText("Computer connected")).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "Create an agent" }),
       ).toBeInTheDocument();
@@ -308,14 +308,14 @@ describe("ConnectRemoteDialog", () => {
   ])("keeps instructions for an event without a new verified machine: %j", async (payload) => {
     const { qc } = await renderListeningDialog();
     await refreshRuntimes(qc, payload);
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     expect(screen.getByText("multica setup")).toBeInTheDocument();
   });
 
   it("does not report success from an offline notification alone", async () => {
     renderDialog();
     await act(async () => { wsEventState.handler?.({ action: "stale_sweep" }); });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 
   it("does not treat an existing machine's recovery or new provider as a new connection", async () => {
@@ -326,7 +326,7 @@ describe("ConnectRemoteDialog", () => {
       makeRuntime({ id: "rt-another-provider", provider: "codex" }),
     ]);
     await refreshRuntimes(qc, { runtimes: [runtime] });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -343,7 +343,7 @@ describe("ConnectRemoteDialog", () => {
     const runtime = makeRuntime(overrides);
     runtimeApi.listRuntimes.mockResolvedValue([runtime]);
     await refreshRuntimes(qc, { runtimes: [runtime] });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 
   it("refreshes after reconnect to detect a registration whose event was missed", async () => {
@@ -353,7 +353,7 @@ describe("ConnectRemoteDialog", () => {
       await wsEventState.reconnect?.();
     });
     await waitFor(() => expect(qc.isFetching()).toBe(0));
-    expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+    expect(await screen.findByText("Computer connected")).toBeInTheDocument();
   });
 
   it.each(["registration", "reconnect"] as const)(
@@ -379,10 +379,10 @@ describe("ConnectRemoteDialog", () => {
       // The in-flight request captured the list before the machine registered.
       await act(async () => { finishInitialFetch([]); });
       await waitFor(() => expect(runtimeApi.listRuntimes).toHaveBeenCalledTimes(2));
-      expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+      expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
 
       await act(async () => { finishRefresh([makeRuntime()]); });
-      expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+      expect(await screen.findByText("Computer connected")).toBeInTheDocument();
       expect(runtimeApi.listRuntimes).toHaveBeenCalledTimes(2);
       await userEvent.setup().click(screen.getByRole("button", { name: "View runtime" }));
       expect(navigationState.push).toHaveBeenCalledWith("/runtimes/rt-new");
@@ -402,10 +402,10 @@ describe("ConnectRemoteDialog", () => {
 
     await waitFor(() => expect(runtimeApi.listRuntimes).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(qc.isFetching()).toBe(0));
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     runtimeApi.listRuntimes.mockResolvedValue([existing, makeRuntime()]);
     await refreshRuntimes(qc, { action: "update" });
-    expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+    expect(await screen.findByText("Computer connected")).toBeInTheDocument();
     expect(runtimeApi.listRuntimes).toHaveBeenCalledTimes(3);
   });
 
@@ -417,20 +417,20 @@ describe("ConnectRemoteDialog", () => {
     renderDialog(undefined, "ready", qc);
     await act(async () => { finishFetch([makeRuntime()]); });
     await waitFor(() => expect(qc.isFetching()).toBe(0));
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime()]);
     await refreshRuntimes(qc, { action: "update" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 
   it("does not report success when the runtime refresh fails and recovers on a later refresh", async () => {
     const { qc } = await renderListeningDialog();
     runtimeApi.listRuntimes.mockRejectedValue(new Error("runtime query failed"));
     await refreshRuntimes(qc, { runtime_id: "unverified-runtime" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime()]);
     await refreshRuntimes(qc, { action: "update" });
-    expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+    expect(await screen.findByText("Computer connected")).toBeInTheDocument();
   });
 
   it("establishes its baseline only after the initial query recovers", async () => {
@@ -439,19 +439,19 @@ describe("ConnectRemoteDialog", () => {
     await waitFor(() => expect(qc.getQueryState(runtimeKeys.listMine(WS_ID))?.status).toBe("error"));
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime()]);
     await refreshRuntimes(qc, { action: "update" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     await refreshRuntimes(qc, { action: "heartbeat_recovery" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 
   it("completes when a new offline machine is subsequently confirmed online", async () => {
     const { qc } = await renderListeningDialog();
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime({ status: "offline" })]);
     await refreshRuntimes(qc, { action: "update" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime()]);
     await refreshRuntimes(qc, { action: "heartbeat_recovery" });
-    expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+    expect(await screen.findByText("Computer connected")).toBeInTheDocument();
   });
 
   it("keeps an empty workspace waiting through repeated background updates", async () => {
@@ -465,7 +465,7 @@ describe("ConnectRemoteDialog", () => {
       { runtimes: [makeRuntime({ owner_id: "another-member" })] },
     ]) {
       await refreshRuntimes(qc, payload);
-      expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+      expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     }
   });
 
@@ -478,18 +478,18 @@ describe("ConnectRemoteDialog", () => {
     workspaceState.slug = "another-workspace";
     view.rerenderDialog();
     await waitFor(() => expect(view.qc.getQueryData(runtimeKeys.listMine(nextWorkspace))).toEqual([existing]));
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     expect(runtimeApi.listRuntimes).toHaveBeenLastCalledWith({ workspace_id: nextWorkspace, owner: "me" }, "another-workspace");
 
     await refreshRuntimes(view.qc, { action: "update" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 
   it("clears a previous workspace's success when switching to an unregistered workspace", async () => {
     const view = await renderListeningDialog();
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime()]);
     await refreshRuntimes(view.qc, { runtimes: [makeRuntime()] });
-    expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+    expect(await screen.findByText("Computer connected")).toBeInTheDocument();
 
     const nextWorkspace = "22222222-2222-4222-8222-222222222222";
     runtimeApi.listRuntimes.mockResolvedValue([]);
@@ -498,7 +498,7 @@ describe("ConnectRemoteDialog", () => {
     view.rerenderDialog();
     await waitFor(() => expect(view.qc.getQueryData(runtimeKeys.listMine(nextWorkspace))).toEqual([]));
     await refreshRuntimes(view.qc, { runtime_profile_id: "existing-profile" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
     expect(screen.getByText("multica setup")).toBeInTheDocument();
   });
 
@@ -507,7 +507,7 @@ describe("ConnectRemoteDialog", () => {
     const view = await renderListeningDialog();
     runtimeApi.listRuntimes.mockResolvedValue([makeRuntime()]);
     await refreshRuntimes(view.qc, { action: "update" });
-    expect(await screen.findByText("Machine connected")).toBeInTheDocument();
+    expect(await screen.findByText("Computer connected")).toBeInTheDocument();
 
     authState.user = { id: "another-user" };
     const existing = makeRuntime({ id: "rt-other-account", daemon_id: "daemon-other-account", owner_id: "another-user" });
@@ -515,6 +515,6 @@ describe("ConnectRemoteDialog", () => {
     view.rerenderDialog();
     await waitFor(() => expect(view.qc.getQueryData(runtimeKeys.listMine(WS_ID))).toEqual([existing]));
     await refreshRuntimes(view.qc, { runtime_profile_id: "existing-profile" });
-    expect(screen.queryByText("Machine connected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Computer connected")).not.toBeInTheDocument();
   });
 });

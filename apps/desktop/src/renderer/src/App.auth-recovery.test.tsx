@@ -22,9 +22,32 @@ const tabStore = vi.hoisted(() => ({
   validateWorkspaceSlugs: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ setQueryData: vi.fn() }),
-}));
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-query")>();
+  return {
+    ...actual,
+    useQueryClient: () => ({
+      setQueryData: vi.fn(),
+      getQueryData: () => undefined,
+      invalidateQueries: vi.fn(),
+      prefetchQuery: vi.fn(),
+      ensureQueryData: vi.fn(),
+    }),
+    // The shell renders auth recovery first; child panels still mount their
+    // queries, which stay idle in this suite.
+    useQuery: () => ({
+      data: undefined,
+      error: null,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      isSuccess: false,
+      refetch: vi.fn(),
+    }),
+    useQueries: () => [],
+  };
+});
 
 vi.mock("@multica/core/platform", () => ({
   CoreProvider: ({ children }: { children: ReactNode }) => <>{children}</>,

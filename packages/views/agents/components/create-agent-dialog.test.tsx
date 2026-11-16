@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import type { Agent, MemberWithUser, RuntimeDevice } from "@multica/core/types";
 import { I18nProvider } from "@multica/core/i18n/react";
 import { WorkspaceSlugProvider } from "@multica/core/paths";
@@ -175,17 +175,24 @@ describe("CreateAgentDialog runtime visibility gate", () => {
 
     // Flip to "All" so other-owned runtimes show.
     fireEvent.click(screen.getByText("All"));
-    // Open the picker.
-    fireEvent.click(
-      screen.getByText("My Runtime", { selector: "span.truncate" }),
-    );
+    // Open the picker. Capture the trigger before the row with the same name
+    // appears, so the post-click assertion reads the trigger's label.
+    const trigger = screen
+      .getByText("My Runtime", { selector: "span.truncate" })
+      .closest("button")!;
+    fireEvent.click(trigger);
 
     const disabledRow = screen
       .getByText("Others Private")
       .closest("button") as HTMLButtonElement;
     expect(disabledRow).not.toBeNull();
-    expect(disabledRow.disabled).toBe(true);
-    expect(disabledRow.title).toMatch(/Private runtime/i);
+    // The row stays focusable so its tooltip can explain the lock; the guard
+    // is aria-disabled plus the click handler, not the HTML disabled attribute.
+    expect(disabledRow).toHaveAttribute("aria-disabled", "true");
+    expect(within(disabledRow).getByText("Private")).toBeInTheDocument();
+    fireEvent.click(disabledRow);
+    // Clicking the locked row must not change the selected runtime.
+    expect(trigger).toHaveTextContent("My Runtime");
   });
 
   it("lets a plain member pick another member's public runtime", () => {

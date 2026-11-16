@@ -7,6 +7,7 @@ import { createChatStore, registerChatStore, useChatStore } from "@multica/core/
 import { chatSessionsOptions } from "@multica/core/chat/queries";
 import type { ChatSession } from "@multica/core/types";
 import { I18nProvider } from "@multica/core/i18n/react";
+import { IssueSurfaceVisibilityProvider } from "../../issues/surface/visibility-context";
 import enCommon from "../../locales/en/common.json";
 import enChat from "../../locales/en/chat.json";
 
@@ -100,7 +101,11 @@ function renderWindow() {
   return render(
     <QueryClientProvider client={qc}>
       <I18nProvider locale="en" resources={TEST_RESOURCES}>
-        <ChatWindow />
+        {/* The controller only loads chat sessions once the shared visibility
+         *  gate resolves; mount it open so the header sees the open session. */}
+        <IssueSurfaceVisibilityProvider includeWorkspaceOwned>
+          <ChatWindow />
+        </IssueSurfaceVisibilityProvider>
       </I18nProvider>
     </QueryClientProvider>,
   );

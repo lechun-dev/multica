@@ -15,7 +15,11 @@ const mocks = vi.hoisted(() => ({
   skills: [] as SkillSummary[],
 }));
 
-vi.mock("@tanstack/react-query", () => ({
+// Partial mock: the module-scope fallback QueryClient in
+// issues/surface/visibility-context needs the real exports, while this suite
+// drives the list from a fixed query result.
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQuery: (options: { queryKey?: readonly unknown[] }) => ({
     data: options.queryKey?.[0] === "skills" ? mocks.skills : [],
     isLoading: false,

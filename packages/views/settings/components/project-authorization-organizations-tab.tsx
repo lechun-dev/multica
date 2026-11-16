@@ -178,7 +178,7 @@ export function ProjectAuthorizationOrganizationsTab() {
       </SettingsTab>
 
       <Dialog open={importDialogOpen} onOpenChange={closeImportDialog}>
-        <DialogContent className="max-h-[min(90vh,52rem)] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[min(90%,52rem)] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{t(($) => $.project_authorization_organizations.file_import_title)}</DialogTitle>
             <DialogDescription>{t(($) => $.project_authorization_organizations.file_import_description)}</DialogDescription>
@@ -286,7 +286,7 @@ export function ProjectAuthorizationOrganizationsTab() {
       </Dialog>
 
       <Dialog open={syncDialogOpen} onOpenChange={closeSyncDialog}>
-        <DialogContent className="max-h-[min(90vh,52rem)] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="max-h-[min(90%,52rem)] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{t(($) => $.project_authorization_organizations.sync_dingtalk_title)}</DialogTitle>
             <DialogDescription>{t(($) => $.project_authorization_organizations.sync_dingtalk_description)}</DialogDescription>

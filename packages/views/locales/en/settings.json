@@ -1737,7 +1737,7 @@
     "status_disabled": "Disabled",
     "search_count": "Showing {{count}} of {{total}} members",
     "no_matching_members": "No matching members",
-    "member_actions": "Member actions",
+    "member_actions": "Actions for {{name}}",
     "disable_action": "Disable account",
     "enable_action": "Enable account",
     "disable_title": "Disable {{name}}?",

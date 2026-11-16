@@ -11,6 +11,9 @@ const searchIssues = vi.fn();
 vi.mock("@multica/core/api", () => ({
   api: { searchIssues: (params: unknown) => searchIssues(params) },
 }));
+vi.mock("../issues/surface/visibility-context", () => ({
+  useWorkspaceTaskVisibility: () => ({ includeWorkspaceOwned: false, ready: true }),
+}));
 vi.mock("@multica/core/hooks", () => ({
   useWorkspaceId: () => "workspace-1",
 }));

@@ -8,7 +8,11 @@ const state = vi.hoisted(() => ({
   error: null as Error | null,
   calls: [] as { enabled?: boolean }[],
 }));
+// The component chain reaches the shared task-visibility context, which
+// instantiates a fallback QueryClient at module scope; the partial mock has to
+// expose it even though these tests never run a real query.
 vi.mock("@tanstack/react-query", () => ({
+  QueryClient: class {},
   queryOptions: <T,>(opts: T) => opts,
   useQuery: (opts: { enabled?: boolean }) => {
     state.calls.push(opts);

@@ -2,14 +2,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pageSource = readFileSync(
-  "autopilots/components/autopilots-page.tsx",
+// Built-in templates moved out of the page into their own module; the prompt
+// contract below belongs to the template definition, not the page shell.
+const templateSource = readFileSync(
+  "autopilots/components/autopilot-templates.ts",
   "utf8",
 );
 
 describe("built-in Autopilot templates", () => {
   it("queries only backlog issues in the bug triage template", () => {
-    const prompt = pageSource.match(/id: "bug_triage",\s*prompt: `([^`]*)`/s)?.[1];
+    const prompt = templateSource.match(/id: "bug_triage",\s*prompt: `([^`]*)`/s)?.[1];
 
     expect(prompt).toBeDefined();
     expect(prompt?.split("\n", 1)[0]?.trimEnd()).toBe(

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Blocks,
+  BrainCircuit,
   CreditCard,
   FolderGit2,
   Keyboard,
@@ -16,7 +17,6 @@ import {
   Plug,
   Search,
   Server,
-  CircleDot,
   RotateCcw,
   Settings,
   ShieldCheck,
@@ -28,7 +28,6 @@ import {
   X,
   Zap,
 } from "@multica/ui/icons";
-import { BrainCircuit, FlaskConical } from "@multica/ui/icons";
 import { useCurrentWorkspace, useWorkspacePaths } from "@multica/core/paths";
 import { useCurrentMember } from "@multica/core/permissions";
 import { useFeatureEnabled, useProjectPermissionsEnabled } from "@multica/core/config";
@@ -49,7 +48,6 @@ import { MembersTab } from "./members-tab";
 import { CodeTab } from "./code-tab";
 import { ChannelsTab } from "./channels-tab";
 import { ConnectedAppsTab, useComposioAvailable } from "./connected-apps-tab";
-import { LabsTab } from "./labs-tab";
 import { NotificationsTab } from "./notifications-tab";
 import { LabelsTab } from "./labels-tab";
 import { WorkflowsTab } from "../../workflows/workflows-tab";
@@ -79,7 +77,6 @@ import { CollapsedNavTrigger, PageHeader } from "../../layout/page-header";
 import { PanelHeader } from "../../layout/panel-nav";
 import { useListColumnCollapsed } from "../../layout/app-shell-context";
 import { ListColumn } from "../../layout/list-column";
-import { IssueStatusesTab } from "./issue-statuses-tab";
 import { useT } from "../../i18n";
 
 export interface ExtraSettingsTab {
@@ -275,13 +272,6 @@ export function SettingsPage({ extraDeviceTabs = [] }: SettingsPageProps = {}) {
           key: "issues",
           label: t(($) => $.page.groups.issues),
           entries: [
-            entry(
-              "issue-statuses",
-              t(($) => $.page.tabs.issue_statuses),
-              CircleDot,
-              <IssueStatusesTab />,
-              { wide: true },
-            ),
             entry("workflows", t(($) => $.page.tabs.workflows), Workflow, <WorkflowsTab />, {
               wide: true,
             }),
@@ -320,7 +310,6 @@ export function SettingsPage({ extraDeviceTabs = [] }: SettingsPageProps = {}) {
             ...(appsAvailable
               ? [entry("apps", t(($) => $.page.tabs.apps), Plug, <ConnectedAppsTab />)]
               : []),
-            entry("labs", t(($) => $.page.tabs.labs), FlaskConical, <LabsTab />),
             entry("mcp", t(($) => $.page.tabs.mcp), Server, <McpTab />, {
               adminOnly: true,
             }),

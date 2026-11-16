@@ -1,15 +1,20 @@
 import type { InboxItem } from "../types";
+import { inboxItemKey } from "./grouping";
 import { inboxRowTime } from "./snooze";
 
 function byNewest(a: InboxItem, b: InboxItem): number {
   return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
 }
 
-/** Notifications grouped by issue (`issue_id ?? id`), each group newest first. */
+/**
+ * Notifications grouped by {@link inboxItemKey}: ordinary activity groups by
+ * issue, while an access request is its own independent action. Grouping by
+ * `issue_id` alone collapsed several requests on one task into a single row.
+ */
 export function groupInboxRows(items: readonly InboxItem[]): InboxItem[][] {
   const groups = new Map<string, InboxItem[]>();
   for (const item of items) {
-    const key = item.issue_id ?? item.id;
+    const key = inboxItemKey(item);
     const group = groups.get(key);
     if (group) group.push(item);
     else groups.set(key, [item]);

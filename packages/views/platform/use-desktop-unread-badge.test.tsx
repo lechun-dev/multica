@@ -6,6 +6,7 @@ import { setApiInstance } from "@multica/core/api";
 import type { ApiClient } from "@multica/core/api/client";
 import { chatKeys } from "@multica/core/chat/queries";
 import type { ChatSession } from "@multica/core/types";
+import { IssueSurfaceVisibilityProvider } from "../issues/surface/visibility-context";
 import { useDesktopUnreadBadge } from "./use-desktop-unread-badge";
 
 afterEach(() => {
@@ -25,7 +26,13 @@ it("adds Chat messages to Inbox unread while backgrounded and clears read/logout
   Object.defineProperty(window, "desktopAPI", { configurable: true, value: { setUnreadBadge } });
   focusManager.setFocused(false);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  // The badge shares the Inbox visibility scope: it only counts once the
+  // surface's visibility gate has resolved, so the test mounts that gate open.
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <IssueSurfaceVisibilityProvider includeWorkspaceOwned>
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    </IssueSurfaceVisibilityProvider>
+  );
   const view = renderHook(({ wsId }: { wsId: string | null }) => useDesktopUnreadBadge(wsId), {
     wrapper, initialProps: { wsId: "ws-a" as string | null },
   });

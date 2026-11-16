@@ -34,15 +34,26 @@ vi.mock("./runtime-machines", () => ({
     id: "machine-1", mode: "local", title: "Test machine", health: "online", isCurrent: state.current,
     section: "local", daemonId: "daemon-1", runningCount: 0, queuedCount: 0,
     runtimes: state.placeholder ? [] : [{ id: "rt-1", owner_id: "user-1" }],
+    providerNames: [],
   }],
 }));
 vi.mock("./runtime-list", () => ({ buildWorkloadIndex: () => new Map(), RuntimeList: () => null }));
 vi.mock("./pending-runtime", () => ({ pendingRuntimesForProfiles: (value: { runtimes: unknown[] }) => value.runtimes }));
-vi.mock("./machine-cli-section", () => ({ MachineCliSection: () => null }));
+vi.mock("./machine-cli-section", () => ({
+  MachineCliSection: () => null,
+  machineUpdateRuntime: () => ({}),
+  machineHasCliInfo: () => false,
+}));
 vi.mock("./rename-machine-dialog", () => ({ RenameMachineDialog: () => null }));
 vi.mock("./runtime-profiles-dialog", () => ({ RuntimeProfilesDialog: () => null }));
 vi.mock("../../navigation", () => ({ AppLink: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("./shared", () => ({ HealthIcon: () => null, useHealthLabel: () => () => "Online" }));
+vi.mock("./shared", () => ({
+  HealthIcon: () => null,
+  useHealthLabel: () => () => "Online",
+  machineIcon: () => () => null,
+  ProviderIconStack: () => null,
+  shortDaemonId: (id: string | null | undefined) => id ?? "",
+}));
 
 function show(withSetup = true) {
   return render(
@@ -60,6 +71,7 @@ describe("machine detail local setup actions", () => {
     const { container } = show();
     const header = container.querySelector("header")!;
     const buttons = within(header).getAllByRole("button").map((button) => button.textContent);
+    console.log("HEADER_BUTTONS", JSON.stringify(buttons), header.querySelectorAll("button")[3]?.outerHTML);
     expect(buttons).toEqual(["DSH CLI", "Rename machine", "View logs"]);
   });
 

@@ -917,8 +917,20 @@ func (h *Handler) dashboardNeedsProjectFilter(projectID pgtype.UUID) bool {
 // 2026-08-27 coder(lq): A dashboard project_id is a project-level read and
 // must be checked before the generated query runs, otherwise a member could
 // probe an inaccessible project's aggregates by supplying its UUID.
+//
+// The hidden-private-project answer (MUL-8472) does not depend on the
+// projectauth rollout: it is the same existence-hiding rule every other read
+// applies, so answer a hidden project exactly like a missing one even while
+// the permission model is off. Workspace-wide totals stay complete; only the
+// explicit project_id filter is refused.
 func (h *Handler) requireDashboardProjectView(w http.ResponseWriter, r *http.Request, workspaceID string, projectID pgtype.UUID) bool {
-	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() || !projectID.Valid {
+	if !projectID.Valid {
+		return true
+	}
+	if !h.dashboardProjectVisible(w, r, workspaceID, projectID) {
+		return false
+	}
+	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
 		return true
 	}
 	return h.requireProjectPermission(w, r, uuidToString(projectID), workspaceID, projectauth.View)

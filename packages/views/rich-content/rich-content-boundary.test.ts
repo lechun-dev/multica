@@ -119,6 +119,15 @@ describe("RichContent import boundary", () => {
   it("Tiptap reuses the leaf components but never imports RichContent", () => {
     // Constraint 6: the editor keeps its own parser/lifecycle. Pulling the
     // readonly renderer into the editor is the classic way this collapses.
+    //
+    // The table NodeView is the one sanctioned exception: a markdown table cell
+    // holds markdown, and the NodeView renders the cell body through the
+    // canonical readonly renderer (compact density) rather than growing a
+    // second pipeline. ProseMirror still owns the rows and the editing
+    // lifecycle; only the cell's readonly text goes through RichContent, which
+    // is reuse, not a fork. Keep the exception to this single file.
+    const TIPTAP_TABLE_NODEVIEW = "editor/extensions/table-view.tsx";
+
     const offenders = walk(join(VIEWS_ROOT, "editor"))
       .filter((p) => !/readonly-content\.tsx$/.test(p))
       .map((path) => ({
@@ -128,10 +137,17 @@ describe("RichContent import boundary", () => {
         // shaped the way it is). Only real code references are violations.
         text: stripComments(readFileSync(path, "utf8")),
       }))
+      .filter(({ path }) => path !== TIPTAP_TABLE_NODEVIEW)
       .filter(({ text }) => /\bRichContent\b/.test(text))
       .map(({ path }) => path);
 
     expect(offenders).toEqual([]);
+    // The carve-out must stay a reuse: if the table NodeView stops rendering
+    // through the canonical renderer, remove the exception instead of leaving
+    // a silent hole in this guard.
+    expect(
+      stripComments(readFileSync(join(VIEWS_ROOT, TIPTAP_TABLE_NODEVIEW), "utf8")),
+    ).toMatch(/\bRichContent\b/);
   });
 
   it("the canonical renderer stays in views, not ui", () => {

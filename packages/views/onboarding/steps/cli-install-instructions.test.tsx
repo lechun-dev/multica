@@ -5,6 +5,7 @@ import { I18nProvider } from "@multica/core/i18n/react";
 import { configStore } from "@multica/core/config";
 import enCommon from "../../locales/en/common.json";
 import enOnboarding from "../../locales/en/onboarding.json";
+import { CLI_INSTALL_COMMANDS } from "../../common/cli-install-command";
 import { CliInstallInstructions } from "./cli-install-instructions";
 
 const TEST_RESOURCES = { en: { common: enCommon, onboarding: enOnboarding } };
@@ -13,9 +14,6 @@ const ligatureClasses = [
   "[font-variant-ligatures:none]",
   "[font-feature-settings:'liga'_0]",
 ];
-
-const WINDOWS_CMD =
-  "irm https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.ps1 | iex";
 
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
 vi.mock("@multica/ui/lib/clipboard", () => ({ copyText: clipboard.copyText }));
@@ -94,7 +92,7 @@ describe("CliInstallInstructions", () => {
 
     await user.click(screen.getByRole("tab", { name: "Windows" }));
 
-    expect(screen.getByText(WINDOWS_CMD)).toBeInTheDocument();
+    expect(screen.getByText(CLI_INSTALL_COMMANDS.windows)).toBeInTheDocument();
     expect(screen.getByText("multica setup")).toBeInTheDocument();
   });
 
@@ -117,13 +115,15 @@ describe("CliInstallInstructions", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("multica setup")).not.toBeInTheDocument();
+  });
 
   // 2026-09-19 coder(lq): Code samples must read as code: ligatures turn
   // shell flags and placeholders into glyphs that cannot be copied by eye.
   it("disables font ligatures in CLI command code", () => {
     renderInstructions();
 
-    expect(screen.getByText("multica setup")).toHaveClass(...ligatureClasses);
-  });
+    expect(screen.getByText(CLI_INSTALL_COMMANDS.macosLinux)).toHaveClass(
+      ...ligatureClasses,
+    );
   });
 });

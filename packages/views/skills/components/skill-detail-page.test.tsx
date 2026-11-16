@@ -339,10 +339,12 @@ describe("SkillDetailPage files view", () => {
     expect(await screen.findByTestId("labels")).toBeTruthy();
   });
 
-  it("mirrors the active tab into ?view= so the pane survives a reload", async () => {
-    const { replace } = renderPage();
-    fireEvent.click(await screen.findByRole("tab", { name: "Files 2" }));
-    expect(replace).toHaveBeenCalledWith("/acme/skills/skill-1?view=files");
+  it("mirrors the opened pane into ?view= so the pane survives a reload", async () => {
+    // Files and versions are panes rather than tabs now; opening one records it
+    // in the URL so a reload restores the same pane.
+    const { push } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(push).toHaveBeenCalledWith("/acme/skills/skill-1?view=files");
   });
 
   it("Files › Add opens the editor on the new-file field", async () => {

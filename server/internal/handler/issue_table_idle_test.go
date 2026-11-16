@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"testing"
@@ -96,14 +97,23 @@ func TestIssueTableIdleRespectsAgentVisibilityAndWorkspace(t *testing.T) {
 	if got := idleTableIDs(t, req); !slices.Equal(got, want) {
 		t.Fatalf("member idle rows = %v, want %v", got, want)
 	}
-	if got := idleTableIDs(t, idleTableRowsRequest(projectID, nil)); !slices.Equal(got, []string{foreignIssue}) {
-		t.Fatalf("owner idle rows = %v, want only foreign-linked issue", got)
+	// Private behavior (PRIVATE_FEATURES, task authorization): workspace
+	// ownership grants no invocation access to another member's private agent,
+	// so that agent's run does not count as activity for the owner either.
+	// The owner's own private agent still does, which is why privateIssue is
+	// absent while the member's visibleIssue is present.
+	ownerWant := []string{visibleIssue, foreignIssue}
+	slices.Sort(ownerWant)
+	if got := idleTableIDs(t, idleTableRowsRequest(projectID, nil)); !slices.Equal(got, ownerWant) {
+		t.Fatalf("owner idle rows = %v, want %v", got, ownerWant)
 	}
-	// The header count is independent of the chosen activity filter.
+	// The header count is independent of the chosen activity filter. Private
+	// agent privacy scopes the owner's visible roster to their own agent, so
+	// both maps are one entry; equality is what this pins.
 	scope := map[string]any{"kind": "workspace"}
 	all := workingAgentsFacetCounts(t, workingAgentsFacetRequest(scope, map[string]any{"project_ids": []string{projectID}}))
 	idle := workingAgentsFacetCounts(t, workingAgentsFacetRequest(scope, map[string]any{"project_ids": []string{projectID}, "idle_only": true}))
-	if len(all) != 2 || len(idle) != 2 {
+	if len(all) != 1 || !maps.Equal(all, idle) {
 		t.Fatalf("working facet changed under Idle: all=%v idle=%v", all, idle)
 	}
 }

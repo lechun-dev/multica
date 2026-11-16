@@ -554,9 +554,11 @@ describe("IntegrationsTab", () => {
     // neither platform, so the read-only note replaces both sections.
     membersRef.current = [{ user_id: "user-1", role: "member" }];
     renderTab(<IntegrationsTab agent={{ ...agent, owner_id: "user-2" }} />);
+    // A member who can manage no platform gets the shared read-only note once,
+    // in place of the per-platform sections.
     expect(
-      screen.getAllByText(/Only workspace owners and admins can manage this connection/i).length,
-    ).toBeGreaterThanOrEqual(1);
+      screen.getByText(enAgents.tab_body.integrations.members_note),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("lark-bind-button")).toBeNull();
     expect(screen.queryByTestId("slack-bind-button")).toBeNull();
     expect(screen.queryByTestId("wecom-bind-button")).toBeNull();
@@ -578,7 +580,7 @@ describe("IntegrationsTab", () => {
     expect(screen.queryByTestId("telegram-bind-button")).toBeNull();
     // The Slack, WeCom and Telegram sections fall back to the shared members note.
     expect(
-      screen.getAllByText(/Only workspace owners and admins can manage this connection/i),
+      screen.getAllByText(enAgents.tab_body.integrations.members_note),
     ).toHaveLength(3);
   });
 

@@ -665,6 +665,17 @@ function AssistantMessage({
     );
   }, [message?.content, timeline, transformContent]);
 
+  // A workspace-safe realtime projection keeps the timeline's identity but
+  // drops its private text, leaving a trailing text stub with no content.
+  // That stub is not the answer being replaced: the narration above it is the
+  // reader's only record of the run, so it stays visible and the persisted
+  // reply renders below it. A tail that does carry text is the transcript's
+  // answer, which the canonical reply replaces and folds away.
+  const projectedTail = useMemo(() => {
+    const { final } = splitTimeline(timeline);
+    return final.length > 0 && final.every((item) => !(item.content ?? "").trim());
+  }, [timeline]);
+
   // Content is settled once the persisted message exists; until then text is
   // still arriving and a trailing fence may be half-written.
   const phase: "streaming" | "settled" = message ? "settled" : "streaming";
@@ -697,6 +708,11 @@ function AssistantMessage({
   const canonicalAnswer =
     !isNoResponse && settledContent?.trim() ? settledContent : undefined;
 
+  // Whether TimelineView itself renders the canonical answer. When it does not
+  // (no timeline, or a projected tail), the block below must render it.
+  const answerInTimeline =
+    timeline.length > 0 && canonicalAnswer !== undefined && !projectedTail;
+
   return (
     <div className="w-full space-y-1.5">
       {timeline.length > 0 && (
@@ -705,13 +721,13 @@ function AssistantMessage({
           attachments={message?.attachments}
           phase={phase}
           isStreaming={!message}
-          settledContent={canonicalAnswer}
+          settledContent={answerInTimeline ? canonicalAnswer : undefined}
           sourceId={sourceId}
         />
       )}
       {isNoResponse ? (
         <NoResponseNotice />
-      ) : message && !timelineContainsPersistedReply ? (
+      ) : message && !answerInTimeline && !timelineContainsPersistedReply ? (
         // 2026-09-10 coder(lq): Workspace-safe realtime projections retain
         // timeline identity but omit private text. Never let those empty stubs
         // suppress the authoritative reply persisted on chat_message.

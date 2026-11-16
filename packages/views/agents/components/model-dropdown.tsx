@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useWorkspaceId } from "@multica/core/hooks";
+import { useCurrentWorkspace } from "@multica/core/paths";
 import { Check, ChevronDown, Cpu, Info, Loader2, Plus } from "@multica/ui/icons";
-import { useRuntimeModelCatalog } from "@multica/core/runtimes";
 import type { RuntimeModel } from "@multica/core/types";
 import {
   Popover,
@@ -13,6 +12,7 @@ import {
 import { Input } from "@multica/ui/components/ui/input";
 import { Label } from "@multica/ui/components/ui/label";
 import { useT } from "../../i18n";
+import { useAgentModelCatalog } from "./use-agent-model-catalog";
 
 // ModelDropdown renders a searchable, creatable model picker for an agent.
 // It fetches the supported-model catalog from the selected runtime — the
@@ -51,13 +51,17 @@ export function ModelDropdown({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
-  const workspaceId = useWorkspaceId();
-  // The private catalog hook resolves both the runtime's CLI catalog and the
-  // workspace's configured models from the active workspace. Pre-workspace
-  // callers still pass the target slug for the upstream daemon request; it
-  // does not change the list rendered here.
-  void workspaceSlug;
-  const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline);
+  const workspaceId = useCurrentWorkspace()?.id ?? null;
+  // The catalog hook resolves both the runtime's CLI catalog and the
+  // workspace's configured models. Pre-workspace callers have no route
+  // workspace, so they pass the target slug for the discovery request and
+  // fall back to the CLI catalog alone.
+  const modelsQuery = useAgentModelCatalog({
+    workspaceId,
+    workspaceSlug,
+    runtimeId,
+    runtimeOnline,
+  });
 
   const supported = modelsQuery.supported;
   const models = modelsQuery.models;

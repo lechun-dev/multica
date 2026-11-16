@@ -57,7 +57,10 @@ describe("chat column geometry", () => {
     for (const cls of GUTTER_CLASSES) {
       expect(COLUMN_CLASSES).not.toContain(cls);
     }
-    expect(COLUMN_CLASSES).toContain("max-w-4xl");
+    // READING_COLUMN carries the cap as a clamp (56rem..70rem) instead of the
+    // old flat `max-w-4xl`; either way it must live on the column, never the
+    // gutter.
+    expect(COLUMN_CLASSES.some((c) => c.startsWith("max-w-"))).toBe(true);
     expect(GUTTER_CLASSES.some((c) => c.includes("max-w"))).toBe(false);
   });
 

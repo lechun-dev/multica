@@ -363,7 +363,11 @@ describe("SettingsPage project permissions switch", () => {
 
     renderWithI18n(<SettingsPage />);
 
-    expect(screen.getByTestId("settings-content").className).toContain("max-w-5xl");
+    // The wide tier is the `--settings-column` the content column publishes
+    // (64rem, what `max-w-5xl` used to hard-code); the column itself caps its
+    // children with `max-w-(--settings-column)`.
+    const column = document.querySelector<HTMLElement>("[style*='--settings-column']")!;
+    expect(column.style.getPropertyValue("--settings-column")).toBe("64rem");
   });
 });
 

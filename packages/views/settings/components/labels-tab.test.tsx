@@ -83,6 +83,7 @@ describe("Label catalogs", () => {
   it("describes the tab without promising an agent catalog", () => {
     renderWithI18n(<LabelsTab />);
 
-    expect(screen.getByText(/organize issues and skills/i)).toBeInTheDocument();
+    // The copy names both catalogs (issues, skills) and no agent one.
+    expect(screen.getByText(/issue labels and skill labels/i)).toBeInTheDocument();
   });
 });

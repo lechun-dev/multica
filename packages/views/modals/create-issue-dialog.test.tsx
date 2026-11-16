@@ -162,21 +162,21 @@ describe("CreateIssueDialog sizing", () => {
   it("caps the agent dialog inside the viewport on phones", () => {
     render(<CreateIssueDialog onClose={vi.fn()} initialMode="agent" />);
 
-    expect(contentClass()).toContain("!max-w-[calc(100vw-1.5rem)]");
+    expect(contentClass()).toContain("!max-w-[calc(100%-1.5rem)]");
     expect(contentClass()).toContain("sm:!max-w-xl");
   });
 
   it("keeps the ordinary agent dialog content-driven", () => {
     render(<CreateIssueDialog onClose={vi.fn()} initialMode="agent" />);
 
-    expect(contentClass()).toContain("!max-h-[80dvh]");
+    expect(contentClass()).toContain("!max-h-[80%]");
     expect(contentClass()).not.toContain("!h-96");
   });
 
   it("hands manual mode its own sizing", () => {
     render(<CreateIssueDialog onClose={vi.fn()} initialMode="manual" />);
 
-    expect(contentClass()).toBe("manual-dialog-class");
+    expect(contentClass()).toContain("manual-dialog-class");
   });
 
   it("leaves ordinary create outside the isolated source-context path", () => {

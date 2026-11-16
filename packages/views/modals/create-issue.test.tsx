@@ -369,6 +369,10 @@ vi.mock("@multica/core/api", async () => {
   return {
     api: {
       createCommentSubIssue: mockCreateCommentSubIssue,
+      listWorkspaces: async () => [
+        { id: "ws-test", slug: "ws-test", name: "Test Workspace" },
+      ],
+      listMembers: async () => [],
       listProperties: mockListProperties,
       setIssueProperty: mockSetIssueProperty,
       uploadFile: mockApiUploadFile,
@@ -2366,7 +2370,7 @@ describe("CreateIssueModal", () => {
         // Without this the `!important` widths below also override
         // DialogContent's own `max-w-[calc(100%-2rem)]` and the card runs
         // edge to edge on a phone.
-        expect(className).toContain("!max-w-[calc(100vw-1.5rem)]");
+        expect(className).toContain("!max-w-[calc(100%-1.5rem)]");
         expect(className).toContain(isExpanded ? "sm:!max-w-4xl" : "sm:!max-w-2xl");
       }
     });

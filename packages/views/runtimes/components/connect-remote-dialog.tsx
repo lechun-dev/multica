@@ -33,6 +33,11 @@ import {
   UI_EASE_OUT,
   UI_MOTION_DURATION,
 } from "@multica/ui/lib/motion";
+// 2026-09-04 coder(lq): The fork's hosted deployment is the default setup
+// target; upstream's public cloud URL would point CLI configs at the wrong
+// server.
+const PRIVATE_CLOUD_SERVER_URL = "https://mission.lechun.cc";
+const PUBLIC_CLOUD_SERVER_URL = "https://api.multica.ai";
 import { cn } from "@multica/ui/lib/utils";
 import { CliInstallCommand } from "../../common/cli-install-command";
 import { DaemonSetupNotice } from "../../common/daemon-setup-notice";
@@ -276,7 +281,13 @@ function CommandStep({
 
 function InstructionsStep({ onClose }: { onClose: () => void }) {
   const { t } = useT("runtimes");
-  const commands = useDaemonSetupCommands();
+  const config = useDaemonSetupCommands();
+  const commands = config.status === "ready"
+    ? {
+        ...config,
+        tokenCmd: config.tokenCmd.replaceAll(PUBLIC_CLOUD_SERVER_URL, PRIVATE_CLOUD_SERVER_URL),
+      }
+    : config;
   return (
     <>
       <DialogHeader className="px-6 pt-6 pb-2">

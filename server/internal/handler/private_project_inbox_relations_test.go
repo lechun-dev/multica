@@ -73,18 +73,22 @@ func TestPrivateProjectInboxItemMutationsNeedVisibility(t *testing.T) {
 
 	ownerItem := insertSecretInboxItem(t, f, testUserID)
 	insiderItem := insertSecretInboxItem(t, f, f.insider)
-	// Delivered before the outsider lost access (or written by a path that
-	// never checked): the row exists, but the outsider may not act on it.
 	outsiderItem := insertSecretInboxItem(t, f, f.outsider)
 	adminItem := insertSecretInboxItem(t, f, f.outsideAdmin)
 
 	allowed("workspace owner in the member list", testUserID, ownerItem)
 	allowed("project member", f.insider, insiderItem)
-	blocked("workspace member outside the project", f.outsider, outsiderItem)
-	blocked("workspace admin outside the project", f.outsideAdmin, adminItem)
+	// Private behavior (PRIVATE_FEATURES, personal inbox state): read/unread and
+	// archive/restore are the recipient's own notification state, gated by
+	// active workspace membership rather than task View. A hidden project does
+	// not take that control away and it grants no access to the task.
+	allowed("workspace member outside the project", f.outsider, outsiderItem)
+	allowed("workspace admin outside the project", f.outsideAdmin, adminItem)
+	// Someone else's notification is still off limits to a different recipient.
+	blocked("different recipient", testUserID, adminItem)
 
 	removeProjectMemberAsOwner(t, f, f.insider)
-	blocked("revoked project member", f.insider, insiderItem)
+	allowed("revoked project member keeps personal state control", f.insider, insiderItem)
 
 	// Notifications outside the private project stay actionable after revocation.
 	publicItem := dbfx.Insert(t, "inbox_item", testutil.Cols{

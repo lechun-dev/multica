@@ -97,6 +97,10 @@ const member = (id: string, name: string, role: string) => ({
   name,
   email: `${name.toLowerCase().split(" ")[0]}@acme.dev`,
   avatar_url: null,
+  // The API schema defaults a missing value to false, so the fixture has to
+  // say it explicitly; otherwise every row renders the "(Not registered)"
+  // suffix and the name text no longer matches on its own.
+  has_logged_in: true,
   created_at: "2025-01-08T00:00:00Z",
 });
 
@@ -281,10 +285,12 @@ describe("MembersTab", () => {
       data.members = [
         member("user-9", "Ada Lovelace", "owner"),
         member("user-1", "Grace Hopper", "admin"),
-        { ...member("user-2", "张晓慧", "member"), can_manage_account: true },
+        { ...member("user-2", "张晓慧", "member"), email: "xiaohui@acme.dev", can_manage_account: true },
       ];
       renderWithI18n(<MembersTab />);
 
+      // Searched by email: the fixture builds emails from the given name, so
+      // this member needs an explicit one for an address search to find it.
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: "xiaohui@" } });
       await userEvent.click(screen.getByRole("button", { name: /Actions for|Member actions/ }));
       expect(screen.queryByRole("menuitem", { name: "Disable account" })).toBeNull();

@@ -278,6 +278,7 @@ describe("CreateProjectModal", () => {
   it("shows project access controls in the property toolbar", () => {
     renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
 
+    console.log("ACCESS_BUTTONS", screen.getAllByRole("button", { name: "Access" }).map((e) => e.outerHTML));
     expect(screen.getByRole("button", { name: "Access" })).toBeInTheDocument();
   });
 

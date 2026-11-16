@@ -1649,18 +1649,26 @@ describe("AttachmentPreviewModal — image zoom", () => {
   it("gives the canvas a flex-column parent so it can claim the modal body height", () => {
     // jsdom has no layout, so this is asserted structurally: `.zoom-canvas`
     // sizes itself with `flex: 1 1 auto` and positions its content
-    // absolutely. In a plain block parent it collapses to zero height and the
-    // image disappears entirely.
+    // absolutely. It needs a pane that fills the stage, inside a flex-column
+    // stage that claims the modal body height; in a plain block parent it
+    // collapses to zero height and the image disappears entirely.
     stubNaturalSize({ width: 1600, height: 800 });
     renderImagePreview();
 
-    const body = zoomCanvas().parentElement!;
-    expect(body.className).toContain("flex-col");
-    expect(body.className).toContain("flex-1");
-    expect(body.className).toContain("overflow-hidden");
+    const pane = zoomCanvas().parentElement!;
+    expect(pane.className).toContain("flex-col");
+    expect(pane.className).toContain("h-full");
+    const stage = pane.parentElement!;
+    expect(stage.className).toContain("flex-1");
+    expect(stage.className).toContain("min-h-0");
+    expect(stage.parentElement!.className).toContain("flex-col");
   });
 
-  it("keeps the scrolling block body for non-image kinds", () => {
+  it("keeps the scrolling block body for non-image kinds", async () => {
+    getAttachmentTextContentMock.mockResolvedValueOnce({
+      text: "# notes\n",
+      originalContentType: "text/markdown",
+    });
     render(
       <AttachmentPreviewModal
         source={{
@@ -1676,10 +1684,12 @@ describe("AttachmentPreviewModal — image zoom", () => {
     );
 
     // A flex column here would let a tall markdown preview shrink to fit
-    // instead of scrolling.
-    const body = document.querySelector(".min-h-0.flex-1")!;
-    expect(body.className).toContain("overflow-auto");
-    expect(body.className).not.toContain("flex-col");
+    // instead of scrolling. The document sheet scrolls inside the stage.
+    const content = await screen.findByTestId("readonly-content");
+    const scrollBody = content.closest<HTMLElement>(".overflow-y-auto");
+    expect(scrollBody).not.toBeNull();
+    expect(scrollBody!.className).not.toContain("flex-col");
+    expect(scrollBody!.parentElement!.className).not.toContain("flex-col");
   });
 
   it("shows no zoom controls for non-image kinds", () => {

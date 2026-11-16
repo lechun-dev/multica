@@ -78,7 +78,7 @@ export function MemberHandoverDialog({ workspaceId, member, members, onClose }: 
         : t(($) => $.project_authorization_organizations.manager_not_synced);
 
   return <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-    <AlertDialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
+    <AlertDialogContent className="flex max-h-[90%] flex-col sm:max-w-2xl">
       <AlertDialogHeader>
         <AlertDialogTitle>{t(($) => $.member_handover.title, { name: member.name || member.email })}</AlertDialogTitle>
         <AlertDialogDescription>{t(($) => $.member_handover.scope)}</AlertDialogDescription>
