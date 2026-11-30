@@ -1364,7 +1364,7 @@ func (h *Handler) loadAgentForProfile(w http.ResponseWriter, r *http.Request, id
 		return db.Agent{}, false
 	}
 	wsID, userID := uuidToString(agent.WorkspaceID), requestUserID(r)
-	actorType, _ := h.resolveActor(r, userID, wsID)
+	actorType, actorID := h.resolveActor(r, userID, wsID)
 	if actorType == "member" {
 		if isAgentOwner(agent, userID) {
 			return agent, true
@@ -1375,6 +1375,11 @@ func (h *Handler) loadAgentForProfile(w http.ResponseWriter, r *http.Request, id
 			}
 		}
 	} else if h.canAccessAgentRequest(r, agent, wsID) {
+		return agent, true
+	} else if originator := h.invokeOriginatorFromRequest(r, actorType, actorID); originator != "" && isAgentOwner(agent, originator) {
+		// A run acting for the agent's owner reads the agent it belongs to even
+		// when the invocation directory would not list it (a public_to agent
+		// without a workspace target, for example).
 		return agent, true
 	}
 	writeError(w, http.StatusForbidden, "you do not have access to this agent")
