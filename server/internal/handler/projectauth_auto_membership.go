@@ -708,7 +708,9 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 	if err := assertIssueStatusStillActive(ctx, qtx, workspaceID, statusKey); err != nil {
 		return db.Issue{}, err
 	}
-	previous, err := qtx.GetIssueInWorkspace(ctx, db.GetIssueInWorkspaceParams{ID: params.ID, WorkspaceID: workspaceID})
+	// Lock the row and refresh the nullable params this write did not name, so
+	// a concurrent writer's start/due/parent/stage/project values are kept.
+	previous, err := lockIssueForFieldUpdate(ctx, qtx, workspaceID, &params, rawFields, false)
 	if err != nil {
 		return db.Issue{}, err
 	}
