@@ -2805,6 +2805,23 @@ func (h *Handler) enqueueSingleCommentTrigger(ctx context.Context, issue db.Issu
 // @squad mention (MUL-4525 §2). Targets come only from the explicit-mention path
 // — the implicit routing fallbacks (assignee, thread parent, conversation) were
 // never named by the user, so a no-route there is not a silent no-op.
+
+// latestTaskIDOnIssueForAgent backs the replay-time self-mention guard when a
+// persisted comment no longer carries its source task. It only scopes the
+// decision to this issue, so cross-issue handoffs remain explicit mentions.
+func (h *Handler) latestTaskIDOnIssueForAgent(ctx context.Context, issueID, agentID pgtype.UUID) pgtype.UUID {
+	var id pgtype.UUID
+	if err := h.DB.QueryRow(ctx, `
+		SELECT id FROM agent_task_queue
+		WHERE issue_id = $1 AND agent_id = $2
+		ORDER BY created_at DESC
+		LIMIT 1
+	`, issueID, agentID).Scan(&id); err != nil {
+		return pgtype.UUID{}
+	}
+	return id
+}
+
 func (h *Handler) computeCommentAgentTriggers(ctx context.Context, issue db.Issue, content string, parentComment *db.Comment, actorType, actorID string, opts commentTriggerComputeOptions) ([]commentAgentTrigger, []commentMentionTarget) {
 	// A persisted comment determines its thread; previews use the parent.
 	// A new top-level preview has no thread yet and cannot merge with a queue.
@@ -3493,36 +3510,50 @@ func (h *Handler) resolveMentionedAgentCommentTriggers(ctx context.Context, issu
 			blockUnusableTarget("agent", m.ID, agent, verdict)
 			continue
 		}
-		if authorType == "agent" && authorID == uuidToString(agent.ID) && opts.AuthoringTaskID.Valid {
-			sourceTask, err := h.Queries.GetAgentTask(ctx, opts.AuthoringTaskID)
-			if err != nil {
-				blockTarget("agent", m.ID, ReasonInternalError)
-				continue
+		if authorType == "agent" && authorID == uuidToString(agent.ID) {
+			// The replay of a persisted comment may not carry its source task.
+			// Fall back to the agent's latest run on this issue: a same-issue
+			// self-mention is still suppressed (or deferred to that run), while
+			// a cross-issue handoff names a different issue and stays explicit.
+			authoringID := opts.AuthoringTaskID
+			if !authoringID.Valid {
+				authoringID = h.latestTaskIDOnIssueForAgent(ctx, issue.ID, agent.ID)
 			}
-			// Compare the exact authoring task, never the assignee or latest
-			// run: the same agent may be notifying this issue from another.
-			// Terminal source tasks still match when completion replays a comment.
-			if sourceTask.AgentID == agent.ID && sourceTask.IssueID == issue.ID {
-				active, activeErr := h.hasActiveTaskForIssueAndAgent(ctx, issue.ID, agent.ID, opts.ThreadCommentID)
-				status, reason := decideSuppressedLeaderOutcome(active, activeErr)
-				addTarget(commentMentionTarget{TargetType: "agent", TargetID: m.ID, Status: status, ReasonCode: reason})
-				continue
+			if authoringID.Valid {
+				sourceTask, err := h.Queries.GetAgentTask(ctx, authoringID)
+				if err != nil {
+					blockTarget("agent", m.ID, ReasonInternalError)
+					continue
+				}
+				if sourceTask.AgentID == agent.ID && sourceTask.IssueID == issue.ID {
+					active, activeErr := h.hasActiveTaskForIssueAndAgent(ctx, issue.ID, agent.ID, opts.ThreadCommentID)
+					status, reason := decideSuppressedLeaderOutcome(active, activeErr)
+					addTarget(commentMentionTarget{TargetType: "agent", TargetID: m.ID, Status: status, ReasonCode: reason})
+					continue
+				}
 			}
 		}
-		if authorType == "agent" && authorID == uuidToString(agent.ID) && opts.AuthoringTaskID.Valid {
-			sourceTask, err := h.Queries.GetAgentTask(ctx, opts.AuthoringTaskID)
-			if err != nil {
-				blockTarget("agent", m.ID, ReasonInternalError)
-				continue
+		if authorType == "agent" && authorID == uuidToString(agent.ID) {
+			// The replay of a persisted comment may not carry its source task.
+			// Fall back to the agent's latest run on this issue: a same-issue
+			// self-mention is still suppressed (or deferred to that run), while
+			// a cross-issue handoff names a different issue and stays explicit.
+			authoringID := opts.AuthoringTaskID
+			if !authoringID.Valid {
+				authoringID = h.latestTaskIDOnIssueForAgent(ctx, issue.ID, agent.ID)
 			}
-			// Compare the exact authoring task, never the assignee or latest
-			// run: the same agent may be notifying this issue from another.
-			// Terminal source tasks still match when completion replays a comment.
-			if sourceTask.AgentID == agent.ID && sourceTask.IssueID == issue.ID {
-				active, activeErr := h.hasActiveTaskForIssueAndAgent(ctx, issue.ID, agent.ID, opts.ThreadCommentID)
-				status, reason := decideSuppressedLeaderOutcome(active, activeErr)
-				addTarget(commentMentionTarget{TargetType: "agent", TargetID: m.ID, Status: status, ReasonCode: reason})
-				continue
+			if authoringID.Valid {
+				sourceTask, err := h.Queries.GetAgentTask(ctx, authoringID)
+				if err != nil {
+					blockTarget("agent", m.ID, ReasonInternalError)
+					continue
+				}
+				if sourceTask.AgentID == agent.ID && sourceTask.IssueID == issue.ID {
+					active, activeErr := h.hasActiveTaskForIssueAndAgent(ctx, issue.ID, agent.ID, opts.ThreadCommentID)
+					status, reason := decideSuppressedLeaderOutcome(active, activeErr)
+					addTarget(commentMentionTarget{TargetType: "agent", TargetID: m.ID, Status: status, ReasonCode: reason})
+					continue
+				}
 			}
 		}
 		hasPending, err := h.hasPendingTaskForIssueAndAgent(ctx, issue.ID, agentUUID, opts)
