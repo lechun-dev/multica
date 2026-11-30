@@ -3647,6 +3647,16 @@ func (h *Handler) QuickCreateIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Agent quick create is still an issue create: enforce the workspace issue
+	// limit before any task is queued, then let the create transaction
+	// re-check under the workspace lock.
+	if err := service.CheckIssueCreateCapacity(r.Context(), h.Queries, h.Entitlements, wsUUID); err != nil {
+		if writeIssueLimitReached(w, err) {
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to check issue capacity")
+		return
+	}
 	task, err := h.TaskService.EnqueueQuickCreateTask(r.Context(), wsUUID, requesterUUID, agentUUID, squadUUID, prompt, priority, dueDate, projectUUID, parentIssueUUID, attachmentIDs)
 	if err != nil {
 		if writeIssueBlockerError(w, err) {

@@ -979,6 +979,15 @@ func (h *Handler) createAgentCommentSubIssue(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "source_context_quick_create_unsupported", "error": "selected agent runtime must be updated before using captured context"})
 		return errSourceContextResponseWritten
 	}
+	// A captured-context quick create still creates an issue; enforce the
+	// workspace issue limit before queueing the run.
+	if err := service.CheckIssueCreateCapacity(r.Context(), h.Queries, h.Entitlements, workspaceID); err != nil {
+		if writeIssueLimitReached(w, err) {
+			return errSourceContextResponseWritten
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"code": "source_context_capacity_failed", "error": "failed to check issue capacity"})
+		return errSourceContextResponseWritten
+	}
 	task, err := h.TaskService.EnqueueQuickCreateTaskWithSourceContext(r.Context(), workspaceID, userID, prepared.agentID, prepared.squadID, prepared.prompt, prepared.priority, prepared.dueDate, prepared.projectID, capture.SourceIssueID, prepared.attachmentIDs, capture)
 	if err != nil {
 		return err

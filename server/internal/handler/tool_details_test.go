@@ -189,9 +189,14 @@ func TestUpdateAgentToolDetailsVisibility(t *testing.T) {
 		t.Fatalf("response=%q stored=%q, want restricted", resp.ToolDetailsVisibility, visibility())
 	}
 
+	// Private contract: a workspace admin cannot edit another member's agent,
+	// so only the owner flips the setting back.
 	admin := createTestUserAndMember(t, "admin")
-	if rec := updateToolDetails(t, agentID, admin, map[string]any{"tool_details_visibility": "everyone"}, nil); rec.Code != http.StatusOK {
-		t.Fatalf("admin update = %d %s", rec.Code, rec.Body.String())
+	if rec := updateToolDetails(t, agentID, admin, map[string]any{"tool_details_visibility": "everyone"}, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("admin update = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+	if rec := updateToolDetails(t, agentID, agentOwner, map[string]any{"tool_details_visibility": "everyone"}, nil); rec.Code != http.StatusOK {
+		t.Fatalf("owner reset = %d %s", rec.Code, rec.Body.String())
 	}
 
 	for _, tc := range []struct {
