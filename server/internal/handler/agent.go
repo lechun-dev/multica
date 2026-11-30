@@ -2166,6 +2166,13 @@ func (h *Handler) requireAgentIntegrationManager(w http.ResponseWriter, r *http.
 }
 
 func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
+	// A cloud-node credential may run agents but cannot change what they run.
+	// A task token still acts for its human originator and keeps the ordinary
+	// owner checks (a run of the owner's own agent may edit it).
+	if r.Header.Get("X-Actor-Source") == "cloud_pat" {
+		writeError(w, http.StatusForbidden, humanActorOnlyMessage)
+		return
+	}
 	id := chi.URLParam(r, "id")
 	existing, ok := h.loadAgentForUser(w, r, id)
 	if !ok {

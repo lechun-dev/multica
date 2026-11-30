@@ -82,7 +82,6 @@ var workspaceSafeProjectionEvents = map[string]bool{
 	protocol.EventTaskCompleted:             true,
 	protocol.EventTaskFailed:                true,
 	protocol.EventTaskCancelled:             true,
-	protocol.EventTaskMessage:               true,
 	protocol.EventChatMessage:               true,
 	protocol.EventChatDone:                  true,
 	protocol.EventChatCancelFinalized:       true,
