@@ -898,18 +898,20 @@ func notifyMentionedMembers(
 ) map[string]bool {
 	notified := map[string]bool{}
 	// Collect the set of member IDs to notify, each with how the mention
-	// reached them. Naming someone outranks reaching them through @all.
+	// reached them. Naming someone outranks reaching them through a squad,
+	// which outranks @all.
 	recipientIDs := map[string]bool{}
 	via := map[string]string{}
 	reach := func(id, how string) {
 		recipientIDs[id] = true
-		if via[id] == inbox.MentionViaMember {
+		if via[id] == inbox.MentionViaMember || (via[id] == inbox.MentionViaSquad && how == inbox.MentionViaAll) {
 			return
 		}
 		via[id] = how
 	}
 
 	hasAll := false
+	var squadIDs []string
 	for _, m := range mentions {
 		if m.Type == "all" {
 			hasAll = true
@@ -920,6 +922,29 @@ func notifyMentionedMembers(
 				continue
 			}
 			reach(m.ID, inbox.MentionViaMember)
+		}
+		if m.Type == "squad" {
+			squadIDs = append(squadIDs, m.ID)
+		}
+	}
+
+	// Expand each @squad mention to its human members. Agent members of a
+	// squad are reached via comment-trigger / assignment paths, not the
+	// mention-inbox path, so only member-typed recipients are seeded here.
+	for _, sid := range squadIDs {
+		squadUUID, err := util.ParseUUID(sid)
+		if err != nil {
+			continue
+		}
+		members, err := queries.ListSquadMembers(context.Background(), squadUUID)
+		if err != nil {
+			slog.Error("failed to list squad members for @squad mention", "squad_id", sid, "error", err)
+			continue
+		}
+		for _, sm := range members {
+			if sm.MemberType == "member" {
+				reach(util.UUIDToString(sm.MemberID), inbox.MentionViaSquad)
+			}
 		}
 	}
 

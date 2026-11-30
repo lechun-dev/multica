@@ -28,6 +28,9 @@ func TestAgentAssignmentInbox_NotifiesAndSubscribesHumanOwner(t *testing.T) {
 	fixture := testutil.New(testPool, testWorkspaceID, testUserID)
 	owner := fixture.User(t, "Agent owner", "agent-assignment-owner@multica.test")
 	fixture.Member(t, testWorkspaceID, owner, "member")
+	// Status changes are muted by default since MUL-9449; this test asserts the
+	// owner follows its agent's ordinary progress, so opt that group in.
+	setNotificationPref(t, owner, "status_changes", "all")
 	source := fixture.Agent(t, "Delegating agent", "")
 	target := fixture.Agent(t, "Assigned agent", "", testutil.Cols{"owner_id": owner})
 	id := fixture.Issue(t, "Agent assignment inbox", testutil.Cols{

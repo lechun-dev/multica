@@ -1356,6 +1356,9 @@ func TestNotification_ParentBubble_InaccessibleTargetSuppressed(t *testing.T) {
 
 	addTestSubscriber(t, childID, "member", directSubID, "manual")
 	addTestSubscriber(t, parentID, "member", parentSubID, "manual")
+	// Status changes are muted by default since MUL-9449; this test is about
+	// the parent bubble's access filter, so opt the child subscriber in.
+	setNotificationPref(t, directSubID, "status_changes", "all")
 
 	registerNotificationListeners(bus, queries, testPool, func(_ context.Context, workspaceID, userID, issueID string) (bool, error) {
 		if workspaceID != testWorkspaceID {
