@@ -5042,7 +5042,7 @@ func (h *Handler) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var lockedPrev db.Issue
-		issue, lockedPrev, err = h.updateIssueWithProjectAccess(writeCtx, prevIssue.WorkspaceID, statusKeyForGuard, params, rawFields, relationshipSubjects...)
+		issue, lockedPrev, err = h.updateIssueWithProjectAccess(writeCtx, prevIssue.WorkspaceID, statusKeyForGuard, params, rawFields, handoff != nil, relationshipSubjects...)
 		if lockedPrev.ID.Valid {
 			prevIssue = lockedPrev
 		}
@@ -6065,7 +6065,7 @@ func (h *Handler) BatchUpdateIssues(w http.ResponseWriter, r *http.Request) {
 			}
 		case labelPlan == nil && propertyPlan == nil:
 			var lockedPrev db.Issue
-			issue, lockedPrev, err = h.updateIssueWithProjectAccess(writeCtx, wsUUID, issueStatusGuard, params, rawUpdates, relationshipSubjects...)
+			issue, lockedPrev, err = h.updateIssueWithProjectAccess(writeCtx, wsUUID, issueStatusGuard, params, rawUpdates, handoff != nil, relationshipSubjects...)
 			if err == nil && lockedPrev.ID.Valid {
 				prevIssue = lockedPrev
 			}

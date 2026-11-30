@@ -687,7 +687,7 @@ func (h *Handler) IssueAccessBeforeCommitForChannel() func(context.Context, pgx.
 // 2026-08-27 coder(lq): Ordinary issue updates do not otherwise need a
 // transaction. Open one only while project authorization is enabled so the
 // issue assignment/mention and its inherited project role cannot diverge.
-func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, rawFields map[string]json.RawMessage, subjects ...projectauth.Subject) (db.Issue, db.Issue, error) {
+func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, rawFields map[string]json.RawMessage, workflowAssignee bool, subjects ...projectauth.Subject) (db.Issue, db.Issue, error) {
 	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
 		// The shared guard also stops an issue's wakeups in the same
 		// transaction when this write closes it, and re-checks a duplicate
@@ -709,7 +709,7 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 	}
 	// Lock the row and refresh the nullable params this write did not name, so
 	// a concurrent writer's start/due/parent/stage/project values are kept.
-	previous, err := lockIssueForFieldUpdate(ctx, qtx, workspaceID, &params, rawFields, false)
+	previous, err := lockIssueForFieldUpdate(ctx, qtx, workspaceID, &params, rawFields, workflowAssignee)
 	if err != nil {
 		return db.Issue{}, db.Issue{}, err
 	}

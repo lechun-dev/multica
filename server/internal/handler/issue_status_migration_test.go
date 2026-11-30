@@ -135,7 +135,7 @@ func TestIssueStatusLifecycleMigrationPreservesIdentity(t *testing.T) {
 	if _, err := tx.Exec(ctx, "ALTER TABLE issue_status DROP COLUMN icon"); err != nil {
 		t.Fatal(err)
 	}
-	repairMigration, err := os.ReadFile("../../migrations/729_issue_status_icon_schema_repair.up.sql")
+	repairMigration, err := os.ReadFile("../../migrations/830_issue_status_icon_schema_repair.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
