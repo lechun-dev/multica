@@ -399,19 +399,8 @@ export function issueListOptions(
   });
 }
 
-/**
- * Page size for the scheduled-issue fetch. The Gantt view always pulls every
- * scheduled issue (no client pagination), so this is just the chunk size we
- * use to walk the server's `(limit, offset)` window until we hit `total`.
- */
-export const PROJECT_GANTT_PAGE_LIMIT = 500;
-
-/**
- * Paranoia cap on the loop in {@link fetchProjectGanttIssues}. Real projects
- * shouldn't come close to this — a single project carrying 50k scheduled
- * issues is already a product problem, not a Gantt-rendering one — but the
- * guard prevents a buggy server `total` from spinning the loop forever.
- */
+// 2026-11-30 coder(lq): Match ListIssues' 100-row clamp so a full server page is not mistaken for the last page.
+export const PROJECT_GANTT_PAGE_LIMIT = 100;
 export const PROJECT_GANTT_MAX_ISSUES = 10_000;
 
 async function fetchProjectGanttIssues(
@@ -426,6 +415,7 @@ async function fetchProjectGanttIssues(
     const res = await api.listIssues({
       project_id: projectId,
       scheduled: true,
+      include_total: false,
       archive_state: archiveState,
       ...(assigneeTypes?.length ? { assignee_types: assigneeTypes } : {}),
       ...(includeWorkspaceOwned ? {} : { include_workspace_owned: false }),
@@ -434,7 +424,6 @@ async function fetchProjectGanttIssues(
     });
     issues.push(...res.issues);
     if (res.issues.length < PROJECT_GANTT_PAGE_LIMIT) break;
-    if (issues.length >= res.total) break;
     offset += PROJECT_GANTT_PAGE_LIMIT;
   }
   return issues;
@@ -449,9 +438,7 @@ async function fetchProjectGanttIssues(
  *
  * Backed by `GET /api/issues?scheduled=true&project_id=…`; the SQL filter
  * mirrors the same `(start_date IS NOT NULL OR due_date IS NOT NULL)`
- * predicate the Gantt view applies on the client. Pages are walked until
- * `total` is reached so an oversized project can't silently lose bars past
- * the first page.
+ * predicate the Gantt view applies on the client.
  */
 export function projectGanttIssuesOptions(
   wsId: string,

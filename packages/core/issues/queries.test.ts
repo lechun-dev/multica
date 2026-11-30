@@ -14,7 +14,6 @@ import type {
 import {
   CHILDREN_BY_PARENTS_CHUNK_SIZE,
   PROJECT_GANTT_MAX_ISSUES,
-  PROJECT_GANTT_PAGE_LIMIT,
   childrenByParentsOptions,
   childIssuesOptions,
   issueIdentifierOptions,
@@ -329,72 +328,37 @@ describe("projectGanttIssuesOptions", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns the first page directly when it fits under PROJECT_GANTT_PAGE_LIMIT", async () => {
-    const listIssues = vi
-      .fn<(params?: ListIssuesParams) => Promise<ListIssuesResponse>>()
-      .mockResolvedValue({
-        issues: [makeIssue(1), makeIssue(2)],
-        total: 2,
-      });
-    installFakeApi(listIssues);
-
-    const data = await qc.fetchQuery(projectGanttIssuesOptions(WS_ID, PROJECT_ID));
-
-    expect(listIssues).toHaveBeenCalledTimes(1);
-    expect(listIssues).toHaveBeenCalledWith({
-      project_id: PROJECT_ID,
-      scheduled: true,
-      archive_state: "active",
-      limit: PROJECT_GANTT_PAGE_LIMIT,
-      offset: 0,
-    });
-    expect(data).toHaveLength(2);
-  });
-
-  it("loops through pages until total is satisfied (no silent truncation)", async () => {
-    const total = PROJECT_GANTT_PAGE_LIMIT + 7;
-    const firstPage = Array.from({ length: PROJECT_GANTT_PAGE_LIMIT }, (_, i) =>
-      makeIssue(i),
-    );
-    const secondPage = Array.from({ length: 7 }, (_, i) =>
-      makeIssue(PROJECT_GANTT_PAGE_LIMIT + i),
-    );
-
-    const listIssues = vi
-      .fn<(params?: ListIssuesParams) => Promise<ListIssuesResponse>>()
-      .mockImplementation(async (params) => {
-        if (!params) throw new Error("expected params");
+  it.each([0, 7, 100, 101, 235, PROJECT_GANTT_MAX_ISSUES + 1])(
+    "returns the ordered visible rows without exact counts for %i scheduled issues",
+    async (available) => {
+      // 2026-11-30 coder(lq): Model the ListIssues server clamp independently of the client page size.
+      const serverLimit = 100;
+      const rows = Array.from({ length: available }, (_, i) => makeIssue(i));
+      const listIssues = vi.fn(async (params: ListIssuesParams = {}) => {
         const offset = params.offset ?? 0;
-        if (offset === 0)
-          return { issues: firstPage, total };
-        if (offset === PROJECT_GANTT_PAGE_LIMIT)
-          return { issues: secondPage, total };
-        throw new Error(`unexpected offset ${offset}`);
+        const limit = Math.min(params.limit ?? serverLimit, serverLimit);
+        return { issues: rows.slice(offset, offset + limit), total: params.include_total === false ? 0 : available };
       });
-    installFakeApi(listIssues);
+      installFakeApi(listIssues);
 
-    const data = await qc.fetchQuery(projectGanttIssuesOptions(WS_ID, PROJECT_ID));
-
-    expect(listIssues).toHaveBeenCalledTimes(2);
-    expect(data).toHaveLength(total);
-  });
-
-  it("stops looping when the server reports a smaller-than-limit page (safety net for total drift)", async () => {
-    // Server says `total` is huge but only ever returns short pages — the
-    // loop must terminate on the first short page to avoid an infinite fetch.
-    const listIssues = vi
-      .fn<(params?: ListIssuesParams) => Promise<ListIssuesResponse>>()
-      .mockResolvedValue({
-        issues: [makeIssue(1)],
-        total: PROJECT_GANTT_MAX_ISSUES,
-      });
-    installFakeApi(listIssues);
-
-    const data = await qc.fetchQuery(projectGanttIssuesOptions(WS_ID, PROJECT_ID));
-
-    expect(listIssues).toHaveBeenCalledTimes(1);
-    expect(data).toHaveLength(1);
-  });
+      const data = await qc.fetchQuery(projectGanttIssuesOptions(WS_ID, PROJECT_ID, ["agent"], false, "archived"));
+      const expected = rows.slice(0, PROJECT_GANTT_MAX_ISSUES);
+      expect(data.map((issue) => issue.id)).toEqual(expected.map((issue) => issue.id));
+      const pageCount = Math.min(Math.floor(available / serverLimit) + 1, PROJECT_GANTT_MAX_ISSUES / serverLimit);
+      expect(listIssues.mock.calls.map(([params]) => params)).toEqual(
+        Array.from({ length: pageCount }, (_, page) => ({
+          project_id: PROJECT_ID,
+          scheduled: true,
+          archive_state: "archived",
+          assignee_types: ["agent"],
+          include_workspace_owned: false,
+          include_total: false,
+          limit: serverLimit,
+          offset: page * serverLimit,
+        })),
+      );
+    },
+  );
 
   it("uses the project-scoped Gantt cache key", () => {
     const options = projectGanttIssuesOptions(WS_ID, PROJECT_ID);
