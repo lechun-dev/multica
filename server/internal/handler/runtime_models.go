@@ -331,7 +331,7 @@ func (h *Handler) InitiateListModels(w http.ResponseWriter, r *http.Request) {
 	// 2026-10-09 coder(lq): Explicit discovery must await a daemon result, not treat configured candidates or a snapshot as fresh CLI discovery.
 	force := r.URL.Query().Get("force") == "true"
 
-	if cached := h.cachedModelCatalog(r.Context(), resolvedRuntimeID); !force && cached != nil {
+	if cached, _ := h.currentModelCatalog(r.Context(), resolvedRuntimeID, rt.Provider); !force && cached != nil {
 		age := cached.Age(time.Now())
 		if rt.Status == "online" && age >= modelCatalogRevalidateAfter {
 			h.revalidateModelCatalog(r.Context(), resolvedRuntimeID)

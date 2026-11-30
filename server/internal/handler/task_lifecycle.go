@@ -307,6 +307,15 @@ func (h *Handler) RetrySourceContextQuickCreate(w http.ResponseWriter, r *http.R
 	canInvoke := func(agent db.Agent) bool {
 		return h.canInvokeAgent(r.Context(), agent, "member", userID, userID, uuidToString(workspaceID))
 	}
+	// The retry creates a new issue; a full workspace must answer the
+	// issue-limit recovery instead of queueing a run that cannot land.
+	if err := service.CheckIssueCreateCapacity(r.Context(), h.Queries, h.Entitlements, workspaceID); err != nil {
+		if writeIssueLimitReached(w, err) {
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to check issue capacity")
+		return
+	}
 	var task *db.AgentTaskQueue
 	hidden, err := h.taskInHiddenProject(r, workspaceID, taskID)
 	if err == nil {

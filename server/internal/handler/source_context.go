@@ -563,6 +563,16 @@ func (h *Handler) CreateCommentSubIssue(w http.ResponseWriter, r *http.Request) 
 		h.writeSourceContextError(w, service.ErrSourceContextChanged, build.Limits)
 		return
 	}
+	// Both modes create a sub-issue, and the agent mode copies source
+	// attachments before the run is queued: check the workspace issue limit
+	// before either side effect (the create transaction re-checks under lock).
+	if err := service.CheckIssueCreateCapacity(r.Context(), h.Queries, h.Entitlements, wsUUID); err != nil {
+		if writeIssueLimitReached(w, err) {
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to check issue capacity")
+		return
+	}
 	var preparedAgent *preparedAgentCommentSubIssue
 	switch req.Mode {
 	case "manual":

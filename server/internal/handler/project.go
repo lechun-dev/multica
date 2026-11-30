@@ -934,6 +934,8 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "failed to commit project create")
 			return
 		}
+		admission.admitted(r.Context())
+		guestAdmission.admitted(r.Context())
 		resp := projectToResponse(project)
 		h.annotateCreatedProjectAccess(r.Context(), workspaceID, userID, &resp)
 		h.publish(protocol.EventProjectCreated, workspaceID, "member", userID, map[string]any{"project": resp})
