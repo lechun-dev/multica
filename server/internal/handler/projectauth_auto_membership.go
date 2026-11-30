@@ -692,7 +692,7 @@ func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID 
 		// The shared guard also stops an issue's wakeups in the same
 		// transaction when this write closes it, and re-checks a duplicate
 		// mark under the row locks.
-		return h.updateIssueWithStatusGuardFields(ctx, workspaceID, statusKey, params, rawFields, false)
+		return h.updateIssueWithStatusGuardFields(ctx, workspaceID, statusKey, params, rawFields, workflowAssignee)
 	}
 	if h.TxStarter == nil {
 		return db.Issue{}, db.Issue{}, errors.New("project access issue update requires transaction starter")
