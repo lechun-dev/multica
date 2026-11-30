@@ -345,7 +345,7 @@ describe("IssueAccessGrantsDialog", () => {
     renderDialog("project-1", { focusRequestId: pendingRequest.id });
     const dialog = await screen.findByRole("dialog", { name: "Share task" });
     const row = (await within(dialog).findByText(pendingRequest.reason)).closest("[data-request-id]");
-    expect(row).toHaveTextContent("Loading…");
+    expect(row).toHaveTextContent("Loading...");
     expect(row).not.toHaveTextContent(pendingRequest.requester_user_id);
     await act(async () => resolveMembers([workspaceMember]));
     await waitFor(() => expect(row).toHaveTextContent("李四"));

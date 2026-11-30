@@ -936,7 +936,27 @@ func TestPrepareLocalWorktreeDoesNotReplayCleanHEADAdvance(t *testing.T) {
 	}
 }
 
+// requireGitMergeBase skips tests whose subject is `git merge-tree
+// --merge-base`; that option needs Git 2.40 or later, and the product already
+// reports the requirement when it is missing.
+func requireGitMergeBase(t *testing.T) {
+	t.Helper()
+	out, err := exec.Command("git", "version").Output()
+	if err != nil {
+		t.Skipf("git unavailable: %v", err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) < 3 {
+		return
+	}
+	var major, minor int
+	if _, err := fmt.Sscanf(fields[2], "%d.%d", &major, &minor); err == nil && (major < 2 || (major == 2 && minor < 40)) {
+		t.Skipf("git %s lacks merge-tree --merge-base (needs 2.40+)", fields[2])
+	}
+}
+
 func TestPrepareLocalWorktreeExcludesHEADAdvanceWithExistingUserEdits(t *testing.T) {
+	requireGitMergeBase(t)
 	for _, kind := range []string{"untracked", "tracked", "deleted"} {
 		for _, newEdits := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/new_edits_%t", kind, newEdits), func(t *testing.T) {
@@ -1024,6 +1044,7 @@ func TestPrepareLocalWorktreeExcludesHEADAdvanceWithExistingUserEdits(t *testing
 }
 
 func TestPrepareLocalWorktreeNormalizesEditsAcrossChangesInTheSameFile(t *testing.T) {
+	requireGitMergeBase(t)
 	repo := newTestRepo(t)
 	base := "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n"
 	writeFile(t, filepath.Join(repo, "tracked.txt"), base)
@@ -1053,6 +1074,7 @@ func TestPrepareLocalWorktreeNormalizesEditsAcrossChangesInTheSameFile(t *testin
 }
 
 func TestPrepareLocalWorktreeExcludesHEADAdvanceAfterUncommittedConflictResolution(t *testing.T) {
+	requireGitMergeBase(t)
 	repo := newTestRepo(t)
 	writeFile(t, filepath.Join(repo, "tracked.txt"), "user A\n")
 	first := prepareTurn(t, repo, "MUL-7488", turnOneTask)
@@ -1093,6 +1115,7 @@ func TestPrepareLocalWorktreeExcludesHEADAdvanceAfterUncommittedConflictResoluti
 }
 
 func TestPrepareLocalWorktreeContinuesAfterUserCommitsConflictingDraft(t *testing.T) {
+	requireGitMergeBase(t)
 	for _, kind := range []string{"untracked", "tracked"} {
 		for _, newEdits := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/new_edits_%t", kind, newEdits), func(t *testing.T) {
@@ -1163,6 +1186,7 @@ func TestPrepareLocalWorktreeContinuesAfterUserCommitsConflictingDraft(t *testin
 }
 
 func TestPrepareLocalWorktreeHandsCurrentEditsToAgentAfterHEADNormalizationConflict(t *testing.T) {
+	requireGitMergeBase(t)
 	repo := newTestRepo(t)
 	writeFile(t, filepath.Join(repo, "tracked.txt"), "previous user draft\n")
 	first := prepareTurn(t, repo, "MUL-7488", turnOneTask)
@@ -1198,6 +1222,7 @@ func TestPrepareLocalWorktreeHandsCurrentEditsToAgentAfterHEADNormalizationConfl
 }
 
 func TestPrepareLocalWorktreePreservesOtherDraftsWhenNormalizationConflicts(t *testing.T) {
+	requireGitMergeBase(t)
 	for _, committedChange := range []string{"finish", "delete", "directory"} {
 		for _, newEdit := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/new_edit_%t", committedChange, newEdit), func(t *testing.T) {
@@ -1269,6 +1294,7 @@ func TestPrepareLocalWorktreePreservesOtherDraftsWhenNormalizationConflicts(t *t
 }
 
 func TestPrepareLocalWorktreeNormalizesConflictPathsLiterally(t *testing.T) {
+	requireGitMergeBase(t)
 	repo := newTestRepo(t)
 	// Brackets are valid filenames on every platform but are also Git glob
 	// syntax. Restoring the first path must not reset the second draft's WIP.

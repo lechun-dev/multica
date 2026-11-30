@@ -67,7 +67,7 @@ describe("InstructionsTab", () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     renderWithI18n(tab(baseAgent, onSave, false));
 
-    const instructions = screen.getByLabelText("System prompt");
+    const instructions = screen.getByLabelText("Instructions");
     await userEvent.setup().type(instructions, "Do not save this.");
     expect(instructions).toHaveValue(baseAgent.instructions);
     const save = screen.getByRole("button", { name: "Save" });

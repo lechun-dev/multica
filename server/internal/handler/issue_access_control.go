@@ -234,6 +234,11 @@ func (h *Handler) GetIssueAccessRequestTarget(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusNotFound, "task not found")
 		return
 	}
+	// The screen exists to request access to a task the caller cannot open,
+	// so it must still answer a hidden task exactly like a missing one.
+	if !h.requireIssueIDVisible(w, r, workspaceID, parseUUID(id), http.StatusNotFound, "task not found") {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": id, "identifier": identifier})
 }
 

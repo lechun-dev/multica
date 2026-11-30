@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,6 +54,11 @@ func TestListListenersFindsAServerAndItsDirectory(t *testing.T) {
 }
 
 func TestInspectProcessesReadsArgumentsOfAProcessWithoutWindows(t *testing.T) {
+	// The inspection shells out to ps, which a restricted sandbox may refuse
+	// (setuid execution); the production path then simply finds nothing.
+	if out, err := exec.Command("ps", "-axo", "pid=").Output(); err != nil || len(strings.TrimSpace(string(out))) == 0 {
+		t.Skipf("ps unavailable in this environment: %v", err)
+	}
 	// The trailing `:` keeps the shell from exec'ing sleep in its place.
 	cmd := exec.Command("/bin/sh", "-c", "sleep 30; :", "sh", "--remote-debugging-port=9333")
 	if err := cmd.Start(); err != nil {

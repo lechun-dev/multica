@@ -7,8 +7,12 @@ vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "ws-1" }));
 vi.mock("@multica/core/issues/canonical-id", () => ({
   useCanonicalIssue: () => ({ canonicalId: "issue-1", issue: { identifier: "LC-71" }, isResolving: false, notFound: false }),
 }));
-vi.mock("@multica/core/paths", () => ({
-  useWorkspacePaths: () => ({ issueDetail: (id: string) => `/lechun/issues/${id}` }),
+vi.mock("@multica/core/paths", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/paths")>()),
+  useWorkspacePaths: () => ({
+    issueDetail: (id: string) => `/lechun/issues/${id}`,
+    issueDeliverable: (id: string, name: string) => `/lechun/issues/${id}/deliverables/${name}`,
+  }),
 }));
 vi.mock("../../navigation", () => ({ useNavigation: () => state }));
 vi.mock("../surface/visibility-context", () => ({

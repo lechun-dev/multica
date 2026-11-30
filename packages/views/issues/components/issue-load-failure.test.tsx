@@ -62,6 +62,11 @@ beforeEach(() => {
     if (pathname.startsWith("/api/issues/access-request-target/")) {
       return Promise.resolve(response(404));
     }
+    // The snapshot is a bare array, not the `{ tasks: [...] }` envelope the
+    // generic fallback below returns.
+    if (pathname === "/api/agent-task-snapshot") {
+      return Promise.resolve(response(200, []));
+    }
     if (pathname === "/api/workspaces") {
       return Promise.resolve(response(200, [{
         id: scope.wsId, slug: "synthetic", name: "Synthetic",

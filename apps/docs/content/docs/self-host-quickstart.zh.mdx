@@ -92,9 +92,9 @@ Backend 容器每次启动时都会先运行数据库 migration，再启动服�
 
 ### 本机访问
 
-直接打开 [http://localhost:3000P172。后面运行 `multica setup self-host` 时也不需要传 URL。
+直接打开 [http://localhost:3000](http://localhost:3000)。后面运行 `multica setup self-host` 时也不需要传 URL。
 
-### 远程访问
+### 远程访问 [#remote-access]
 
 Docker Compose 默认只把 `3000` 和 `8080` 绑定到 `127.0.0.1`。不要直接改成 `0.0.0.0` 暴露到公网；使用带 HTTPS 的反向代理。
 
@@ -245,7 +245,7 @@ multica setup self-host \
  --app-url https://app.example.com
 ```
 
-这条命令会先检查 `<server-url>/health`，再打开浏览器完成登录。登录完成后，它会保存本机凭据并启动守护进程。这一步报 `Server not reachable`，说明 `/health` 没有通过探测拿到 200：可能是代理把所有流量转给了不转发该路径的旧版 frontend，可能是代理根本没把 `/health` 路由到 backend，也可能是更底层的问题（DNS、TLS、防火墙、超时、backend 返回 5xx）——见[故障排查](/troubleshooting#multica-setup-报告服务器不可达)。
+这条命令会先检查 `<server-url>/health`，再打开浏览器完成登录。登录完成后，它会保存本机凭据并启动守护进程。这一步报 `Server not reachable`，说明 `/health` 没有通过探测拿到 200：可能是代理把所有流量转给了不转发该路径的旧版 frontend，可能是代理根本没把 `/health` 路由到 backend，也可能是更底层的问题（DNS、TLS、防火墙、超时、backend 返回 5xx）——见[故障排查](/troubleshooting#multica-setup-reports-the-server-is-not-reachable)。
 
 确认连接状态：
 
@@ -349,7 +349,7 @@ docker compose -f docker-compose.selfhost.yml exec -T postgres \
 docker compose -f docker-compose.selfhost.yml logs -f backend
 ```
 
-Migration 在 backend 启动时自动运行；需要回填历史数据的 migration（如 103）也会自动完成回填。自动回填极少数情况下失败，报 `refusing to drop legacy daily rollups`，处理见[故障排查](/troubleshooting#升级时-migration-103-拒绝执行)。
+Migration 在 backend 启动时自动运行；需要回填历史数据的 migration（如 103）也会自动完成回填。自动回填极少数情况下失败，报 `refusing to drop legacy daily rollups`，处理见[故障排查](/troubleshooting#migration-103-blocks-an-upgrade)。
 
 ### 用 `/readyz` 验证，不要用 `/health`
 
@@ -378,7 +378,7 @@ Helm 有自己的升级路径：在 values 文件里把 `images.backend.tag` / `
 |---|---|
 | `/readyz` 没有返回 `ok` | 运行 `docker compose -f docker-compose.selfhost.yml logs backend postgres`。 |
 | 收不到验证码 | 请求一次验证码，再从 backend 日志中查找 `Verification code`。 |
-| `setup self-host` 提示 server 不可达 | 在执行电脑上请求 `https://api.example.com/health`，确认 DNS、TLS 和反向代理都可达。返回 404 说明代理把 `/health` 转给了不转发该路径的旧版 frontend——改为直通 backend（见[故障排查](/troubleshooting#multica-setup-报告服务器不可达)）。 |
+| `setup self-host` 提示 server 不可达 | 在执行电脑上请求 `https://api.example.com/health`，确认 DNS、TLS 和反向代理都可达。返回 404 说明代理把 `/health` 转给了不转发该路径的旧版 frontend——改为直通 backend（见[故障排查](/troubleshooting#multica-setup-reports-the-server-is-not-reachable)）。 |
 | 守护进程没有列出 `Agents` | 确认 AI 编程工具在 `PATH` 中并已登录，然后运行 `multica daemon restart`。 |
 | 任务一直排队 | 运行 `multica daemon status`，确认守护进程正在运行并连接了工作区。 |
 

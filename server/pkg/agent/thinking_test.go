@@ -1580,7 +1580,11 @@ func TestValidateThinkingLevel_ClaudeFallbackPassesSavedLevelThrough(t *testing.
 	defer resetThinkingCacheForTests()
 
 	ctx := context.Background()
-	for _, model := range []string{"claude-fable-5-1", "claude-opus-5-5", ""} {
+	// The private fork keeps an authoritative static Claude catalog, so a
+	// model it names (claude-opus-5-5) validates against that catalog; a model
+	// it does not name passes through with a lookup error, and only a level
+	// outside the installed CLI's --effort vocabulary is dropped.
+	for _, model := range []string{"claude-fable-5-1"} {
 		for _, level := range []string{"low", "medium", "high", "xhigh", "max"} {
 			ok, err := ValidateThinkingLevel(ctx, "claude", Command{Path: fakeClaude}, model, level)
 			if ok || !errors.Is(err, errUnverifiedCatalog) {
@@ -1590,6 +1594,16 @@ func TestValidateThinkingLevel_ClaudeFallbackPassesSavedLevelThrough(t *testing.
 		ok, err := ValidateThinkingLevel(ctx, "claude", Command{Path: fakeClaude}, model, "ultra")
 		if ok || err != nil {
 			t.Errorf("model %q, level outside --help: got (%v, %v), want (false, nil)", model, ok, err)
+		}
+	}
+	for _, model := range []string{"claude-opus-5-5", ""} {
+		for _, level := range []string{"low", "medium", "high", "xhigh", "max"} {
+			if ok, err := ValidateThinkingLevel(ctx, "claude", Command{Path: fakeClaude}, model, level); !ok || err != nil {
+				t.Errorf("static catalog model %q, level %q: got (%v, %v), want (true, nil)", model, level, ok, err)
+			}
+		}
+		if ok, err := ValidateThinkingLevel(ctx, "claude", Command{Path: fakeClaude}, model, "ultra"); ok || err != nil {
+			t.Errorf("static catalog model %q, level outside --help: got (%v, %v), want (false, nil)", model, ok, err)
 		}
 	}
 }

@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithI18n } from "../test/i18n";
+import enModals from "../locales/en/modals.json";
 import enProjects from "../locales/en/projects.json";
 
 // 2026-09-20 coder(lq): The sharing step renamed this action from "Add
 // members" to "Grant access"; read the label from the bundle so the next copy
 // change cannot silently stale these clicks again.
 const GRANT_ACCESS_LABEL = enProjects.permissions.add_members;
+const CREATE_PROJECT_LABEL = enModals.create_project.submit;
 
 const longRepoUrl =
   "https://github.com/multica-ai/a-very-long-repository-name-that-needs-a-tooltip";
@@ -58,6 +60,20 @@ vi.mock("@multica/core/projects/mutations", () => ({
 vi.mock("@multica/core/api", () => ({
   api: {
     listProjectPermissionRoles: listProjectPermissionRolesMock,
+  },
+  // The modal routes failures through `usePaidFeatureErrorMessage`, which
+  // narrows with `error instanceof ApiError`. A partial mock still has to
+  // export the class or that check throws before the toast runs.
+  ApiError: class ApiError extends Error {
+    readonly status: number;
+    readonly body?: unknown;
+
+    constructor(message: string, status: number, _statusText?: string, body?: unknown) {
+      super(message);
+      this.name = "ApiError";
+      this.status = status;
+      this.body = body;
+    }
   },
   errorCode: (error: unknown) =>
     error && typeof error === "object" && "code" in error
@@ -278,7 +294,6 @@ describe("CreateProjectModal", () => {
   it("shows project access controls in the property toolbar", () => {
     renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
 
-    console.log("ACCESS_BUTTONS", screen.getAllByRole("button", { name: "Access" }).map((e) => e.outerHTML));
     expect(screen.getByRole("button", { name: "Access" })).toBeInTheDocument();
   });
 
@@ -287,7 +302,7 @@ describe("CreateProjectModal", () => {
     renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
 
     await user.type(screen.getByPlaceholderText("Project title"), "Owned project");
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: CREATE_PROJECT_LABEL }));
 
     await waitFor(() => {
       expect(createProjectMock).toHaveBeenCalledWith(
@@ -315,7 +330,7 @@ describe("CreateProjectModal", () => {
     await user.click(screen.getByRole("button", { name: GRANT_ACCESS_LABEL }));
     expect(screen.getAllByText("Alice Owner").length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: CREATE_PROJECT_LABEL }));
 
     await waitFor(() => {
       expect(createProjectMock).toHaveBeenCalledWith(
@@ -343,7 +358,7 @@ describe("CreateProjectModal", () => {
     await user.click(screen.getByRole("button", { name: "Search by name or email" }));
     await user.click(screen.getByRole("checkbox", { name: /Alice Owner/ }));
     await user.click(screen.getByRole("button", { name: GRANT_ACCESS_LABEL }));
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: CREATE_PROJECT_LABEL }));
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith("permission denied");
@@ -360,7 +375,7 @@ describe("CreateProjectModal", () => {
     renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
 
     await user.type(screen.getByPlaceholderText("Project title"), "Needs migration");
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: CREATE_PROJECT_LABEL }));
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith(

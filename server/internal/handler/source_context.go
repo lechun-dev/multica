@@ -461,13 +461,13 @@ func (h *Handler) PreviewCommentSubIssue(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	// MUL-8472: a comment in a private project the caller cannot see reads as
-	// a missing one, here as on every other comment route.
-	if hiddenComment, err := h.commentInHiddenProject(r, workspaceID, anchorCommentID); err != nil || hiddenComment {
-		if err == nil {
-			err = service.ErrAnchorCommentDeleted
-		}
+	// MUL-8472: a comment in a private project the caller cannot see answers
+	// exactly like a missing one, as on every other comment route.
+	if hiddenComment, err := h.commentInHiddenProject(r, workspaceID, anchorCommentID); err != nil {
 		h.writeSourceContextError(w, err, service.SourceContextLimitUsage{})
+		return
+	} else if hiddenComment {
+		writeError(w, http.StatusNotFound, "comment not found")
 		return
 	}
 	if !h.requireSourceContextProjectView(w, r, wsUUID, anchorCommentID) {
@@ -518,6 +518,15 @@ func (h *Handler) CreateCommentSubIssue(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	// MUL-8472: a comment in a private project the caller cannot see answers
+	// exactly like a missing one, as on every other comment route.
+	if hiddenComment, err := h.commentInHiddenProject(r, workspaceID, anchorCommentID); err != nil {
+		h.writeSourceContextError(w, err, service.SourceContextLimitUsage{})
+		return
+	} else if hiddenComment {
+		writeError(w, http.StatusNotFound, "comment not found")
+		return
+	}
 	// 2026-08-27 coder(lq): Source-context previews expose the full comment
 	// thread, so they must enforce the anchor task's project View permission.
 	if !h.requireSourceContextProjectView(w, r, wsUUID, anchorCommentID) {
@@ -528,18 +537,7 @@ func (h *Handler) CreateCommentSubIssue(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusConflict, map[string]any{"code": "source_context_changed", "error": "source context preview is invalid; refresh and try again"})
 		return
 	}
-	// MUL-8472: a comment in a private project the caller cannot see reads as
-	// a missing one, here as on every other comment route, so it takes the
-	// deleted-anchor path below.
-	var build service.SourceContextBuild
-	hiddenComment, err := h.commentInHiddenProject(r, workspaceID, anchorCommentID)
-	if err == nil {
-		if hiddenComment {
-			err = service.ErrAnchorCommentDeleted
-		} else {
-			build, err = service.BuildSourceContext(r.Context(), h.Queries, wsUUID, anchorCommentID)
-		}
-	}
+	build, err := service.BuildSourceContext(r.Context(), h.Queries, wsUUID, anchorCommentID)
 	if errors.Is(err, service.ErrAnchorCommentDeleted) {
 		// The token's issue id comes from the client; one in a project the
 		// caller cannot see answers like a deleted one.

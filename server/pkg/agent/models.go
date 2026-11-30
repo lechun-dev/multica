@@ -234,10 +234,12 @@ func ListModels(ctx context.Context, providerType string, runtimeCmd Command) (C
 	switch providerType {
 	case "claude":
 		models := claudeStaticModels()
-		annotateClaudeThinking(ctx, models, runtimeCmd)
+		cliLevels := annotateClaudeThinking(ctx, models, runtimeCmd)
 		// Claude's catalog is static by design, not by failure: there is no
-		// discovery step to fall back from, so this is authoritative.
-		return Catalog{Models: models}, nil
+		// discovery step to fall back from, so this is authoritative. The
+		// binary's own effort vocabulary still has to travel with it so a
+		// level the installed CLI does not accept is dropped, not injected.
+		return Catalog{Models: models, CLIThinkingLevels: cliLevels}, nil
 	case "codex":
 		return cachedDiscoveryWithContext(ctx, discoveryCacheKey(providerType, runtimeCmd), func(callCtx context.Context) (Catalog, error) {
 			return discoverCodexCatalog(callCtx, runtimeCmd), nil

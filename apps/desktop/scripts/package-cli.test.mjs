@@ -20,7 +20,10 @@ beforeEach(() => {
   mkdirSync(bin);
   writeFileSync(marker, "");
   writeFileSync(voiceMarker, "");
-  for (const script of ["bundle-cli.mjs", "package.mjs"]) {
+  // Copy every local module the two entry points import: package.mjs applies
+  // the private prerelease runtime config, and bundle-cli.mjs imports
+  // deriveVersion from it.
+  for (const script of ["bundle-cli.mjs", "package.mjs", "release-runtime-config.mjs"]) {
     copyFileSync(fileURLToPath(new URL(script, import.meta.url)), join(scripts, script));
   }
   // Record staging without loading the native engine or fetching packages.

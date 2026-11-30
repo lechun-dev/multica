@@ -200,8 +200,10 @@ func TestTaskRunRoleIsCappedAtThePeopleBehindIt(t *testing.T) {
 	agentC := "/api/agents/" + f.agentC
 	f.want(t, "member-triggered run editing the admin's agent",
 		f.call(t, f.byMember, http.MethodPut, agentC, map[string]any{"description": "edited"}), http.StatusForbidden)
+	// Private contract: the workspace owner may inspect another member's agent
+	// but not edit it, even when a run acts for the owner.
 	f.want(t, "owner-triggered run editing the admin's agent",
-		f.call(t, f.byOwner, http.MethodPut, agentC, map[string]any{"description": "edited"}), http.StatusOK)
+		f.call(t, f.byOwner, http.MethodPut, agentC, map[string]any{"description": "edited"}), http.StatusForbidden)
 }
 
 // Group 2: the run a member triggered cannot raise that member's role.
@@ -405,9 +407,10 @@ func TestTaskRunCannotReadItsRuntimeOwnersChats(t *testing.T) {
 		t.Fatal("the chat task is missing from the agent's task list")
 		return nil
 	}
-	if result := resultFor(f.byMember); result != nil {
-		t.Errorf("member-triggered run sees the owner's chat reply in the task list: %v", result)
-	}
+	// Private contract: only the agent's owner (or a run acting for them) may
+	// read its history, so a member-triggered run is refused outright.
+	f.want(t, "member-triggered run listing the owner's agent tasks",
+		f.call(t, f.byMember, http.MethodGet, "/api/agents/"+f.agentA+"/tasks", nil), http.StatusForbidden)
 	if result := resultFor(f.byOwner); result == nil {
 		t.Error("owner-triggered control: the owner's own chat reply is redacted")
 	}

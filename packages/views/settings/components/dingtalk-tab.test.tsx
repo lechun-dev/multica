@@ -621,7 +621,7 @@ describe("DingTalkTab", () => {
     groupsRef.current.data = undefined as never;
 
     const loading = renderUI(<DingTalkTab />);
-    expect(screen.getByText("Loading groups…")).toBeTruthy();
+    expect(screen.getByText("Loading groups...")).toBeTruthy();
     loading.unmount();
 
     groupsRef.current.isLoading = false;

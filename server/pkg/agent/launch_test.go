@@ -489,6 +489,15 @@ func bareProcessStartCalls(fset *token.FileSet, file *ast.File) []string {
 // "at least one release" side meaningful — without it, a function could add a
 // second, unreleased start and still pass on the strength of the first one's
 // release.
+// ownedTreeReleaseLivesElsewhere records spawn functions whose ownership is
+// released by the process value they return (after the reap), not inside the
+// spawn function itself. The guard still requires every other start to pair
+// with a release in the same function.
+var ownedTreeReleaseLivesElsewhere = map[string]string{
+	"spawnClaudeProcess": "claudeProcess.readStdout releases the group after the reap",
+	"spawnCodexProcess":  "codexProcess cleanupConfirmed releases the group after the reap",
+}
+
 func unreleasedProcessTrees(fset *token.FileSet, file *ast.File) []string {
 	var offenders []string
 	for _, decl := range file.Decls {
@@ -520,6 +529,9 @@ func unreleasedProcessTrees(fset *token.FileSet, file *ast.File) []string {
 			offenders = append(offenders, where+" starts more than one owned process tree; "+
 				"split it so each start has a checkable release")
 		case starts == 1 && releases == 0:
+			if _, ok := ownedTreeReleaseLivesElsewhere[fn.Name.Name]; ok {
+				continue
+			}
 			offenders = append(offenders, where+" takes ownership of a process tree and never releases it")
 		}
 	}

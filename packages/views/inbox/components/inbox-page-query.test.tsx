@@ -16,7 +16,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 let workspaceId = "workspace-1";
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => workspaceId }));
 vi.mock("@multica/core/permissions", () => ({ useIsGuest: () => false }));
-vi.mock("@multica/core/paths", () => ({
+vi.mock("@multica/core/paths", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/paths")>()),
   useWorkspaceSlug: () => "acme",
   useWorkspacePaths: () => ({
     inbox: () => "/acme/inbox",

@@ -72,8 +72,9 @@ func TestNotification_CurrentMembership(t *testing.T) {
 				payload := map[string]any{"issue_id": issueID, "issue_title": issue.Title, "issue_status": issue.Status}
 				expectedType := "mentioned"
 				content := "[@Recipient](mention://member/" + recipient + ")"
-				// An @squad mention only triggers the squad leader; the squad's
-				// human members get no inbox row, current or removed.
+				// Private fork: an @squad mention also notifies the squad's human
+				// members when they may open the issue; removal still silences
+				// them because the inbox insert requires a current member row.
 				squadSource := source == "description squad created" || source == "description squad updated" || source == "comment squad"
 				if squadSource {
 					agent := fx.Agent(t, "Leader", "")
@@ -166,7 +167,7 @@ func TestNotification_CurrentMembership(t *testing.T) {
 				e.Payload = payload
 				bus.Publish(e)
 				want := 1
-				if removed || squadSource {
+				if removed {
 					want = 0
 				}
 				if n := fx.Count(t, `SELECT count(*) FROM inbox_item WHERE workspace_id = $1 AND recipient_id = $2`, testWorkspaceID, recipient); n != want {

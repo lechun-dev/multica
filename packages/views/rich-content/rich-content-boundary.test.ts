@@ -103,11 +103,15 @@ describe("RichContent import boundary", () => {
     // EDITABLE code block owns its own preview-toggle lifecycle while the user
     // types, and reuses the same leaf components rather than the readonly
     // renderer. Rewriting the editor is explicitly out of scope for MUL-4922.
+    // Its language classifier lives in the extension file next to the NodeView,
+    // because the keyboard shortcuts and the view both dispatch on it; that
+    // shared helper is the same single editor branch, not a second pipeline.
     // Narrow, named, and justified — not a general loophole.
     const TIPTAP_NODEVIEW = "editor/extensions/code-block-view.tsx";
+    const TIPTAP_LANGUAGE_HELPER = "editor/extensions/code-block.ts";
 
     const offenders = sourceFiles([...PRODUCT_SURFACES, "common", "editor"])
-      .filter(({ path }) => path !== TIPTAP_NODEVIEW)
+      .filter(({ path }) => path !== TIPTAP_NODEVIEW && path !== TIPTAP_LANGUAGE_HELPER)
       .filter(({ text }) =>
         /(?:lang|language)\w*\s*===\s*["'](?:mermaid|html)["']/.test(text),
       )

@@ -63,7 +63,7 @@ describe("AccessPicker owner-only editing (MUL-3963)", () => {
   beforeEach(() => cleanup());
   afterEach(() => cleanup());
 
-  it("preserves the access choices and disables changes for a read-only viewer", () => {
+  it("summarizes the access choices for a read-only viewer", () => {
     const targets: AgentInvocationTarget[] = [
       { target_type: "workspace", target_id: "ws-1" },
     ];
@@ -74,11 +74,13 @@ describe("AccessPicker owner-only editing (MUL-3963)", () => {
       visibility: "workspace",
     });
 
-    expect(screen.getByRole("radio", { name: /^Entire workspace/i })).toBeChecked();
-    for (const choice of screen.getAllByRole("radio")) {
-      expect(choice).toBeDisabled();
-    }
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    const summary = screen.getByTestId("access-readonly");
+    expect(summary).toHaveTextContent("Workspace");
+    expect(
+      summary,
+    ).toHaveTextContent("Only the agent owner can change who can run this agent.");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("describes a private agent as owner-only to a non-owner", () => {
@@ -220,8 +222,11 @@ describe("AccessPicker owner-only editing (MUL-3963)", () => {
     ).not.toThrow();
     // No workspace target in the (empty) list ⇒ shows the "no members" state
     // rather than the workspace one, which is the safe degradation.
-    expect(screen.getByRole("radio", { name: /^Specific people/i })).toBeChecked();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByTestId("access-readonly")).toHaveTextContent(
+      "Specific people",
+    );
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
   it("cancel makes no write and the next attempt requires acknowledgement again", async () => {
     const { onChange } = renderPicker();

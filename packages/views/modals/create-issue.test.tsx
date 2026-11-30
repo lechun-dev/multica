@@ -2466,7 +2466,9 @@ describe("CreateIssueModal", () => {
 
     it("carries its own disabled visuals, since the Button base only styles native disabled", () => {
       renderManual();
-      const createButton = screen.getByRole("button", { name: "Create Issue" });
+      const createButton = screen.getByRole("button", {
+        name: enModals.create_issue.submit,
+      });
 
       // Without these the control reads as a live primary button while
       // aria-disabled. `pointer-events-none` is deliberately absent: it would

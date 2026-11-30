@@ -70,7 +70,10 @@ vi.mock("../../common/actor-avatar", () => ({
     />
   ),
 }));
-vi.mock("./inbox-detail-label", () => ({ InboxDetailLabel: () => null }));
+vi.mock("./inbox-detail-label", () => ({
+  InboxDetailLabel: () => null,
+  useTypeLabels: () => ({}),
+}));
 vi.mock("../../i18n", async () => {
   const strings = (await import("../../locales/en/inbox.json")).default;
   return { useT: (namespace: string) => ({ t: namespace === "inbox" ? (select: (value: typeof strings) => string) => select(strings) : () => "label" }) };

@@ -772,7 +772,7 @@ func CheckThinkingLevelWith(loadCatalog func() (Catalog, error), providerType, m
 		}
 	}
 	for _, m := range models {
-		if m.ID != target {
+		if modelIDForCapabilityLookup(providerType, m.ID) != target {
 			continue
 		}
 		if m.Thinking == nil {

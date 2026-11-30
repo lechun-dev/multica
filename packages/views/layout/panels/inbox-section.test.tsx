@@ -379,7 +379,7 @@ describe("InboxSection", () => {
 
     expect(actions.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/acme/inbox?issue=issue-a");
     // Icon-only past Open, so the row fits the card's fixed width in every locale.
-    for (const name of ["Mark as read", "Snooze", "Archive"]) {
+    for (const name of ["Mark as read", "Snooze", "Archive notification"]) {
       expect(actions.getByRole("button", { name })).toHaveTextContent(/^$/);
     }
     fireEvent.click(actions.getByRole("button", { name: "Mark as read" }));
@@ -453,11 +453,11 @@ describe("InboxSection", () => {
       ],
       "issue-a",
     );
-    fireEvent.click(within(rows()[2]!).getByRole("button", { name: "Archive" }));
+    fireEvent.click(within(rows()[2]!).getByRole("button", { name: "Archive notification" }));
     expect(state.archive).toHaveBeenCalledWith("n3");
     expect(nav.push).not.toHaveBeenCalled();
 
-    fireEvent.click(within(rows()[0]!).getByRole("button", { name: "Archive" }));
+    fireEvent.click(within(rows()[0]!).getByRole("button", { name: "Archive notification" }));
     expect(state.archive).toHaveBeenCalledWith("n1");
     expect(nav.push).toHaveBeenCalledWith("/acme/inbox?issue=issue-b");
     expect(useInboxSelectionStore.getState().leftRowKeyByWorkspace["ws-1"]).toBe("issue-a");
@@ -472,7 +472,7 @@ describe("InboxSection", () => {
       client.setQueryData(snoozedInboxOptions("ws-1").queryKey, [
         { issue_id: "issue-a", item_id: "n1", snoozed_until: until, snoozed_at: new Date().toISOString(), updates: 0 },
       ]);
-      client.setQueryData(["inbox", "ws-1", "list"], [other]);
+      client.setQueryData(inboxListOptions("ws-1").queryKey, [other]);
     });
 
     const row = screen.getByRole("link", { name: /^Open one/ });
@@ -634,7 +634,7 @@ describe("InboxSection", () => {
   it("cancels archive all without mutating when dismissed from the confirmation dialog", async () => {
     renderSection([item({ id: "n1", issue_id: "issue-a" })]);
     fireEvent.click(screen.getByRole("button", { name: "Inbox actions" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all notifications" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(state.archiveAll).not.toHaveBeenCalled();
@@ -654,7 +654,7 @@ describe("InboxSection", () => {
 
     expect(rows()).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Inbox actions" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all notifications" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("All 3 active notifications in your inbox will move to Archived.");
   });
@@ -666,7 +666,7 @@ describe("InboxSection", () => {
       item({ id: "n2", issue_id: "issue-b", title: "Row B", created_at: "2026-11-10T07:00:00Z" }),
     ];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-    client.setQueryData(["inbox", "ws-1", "list"], items);
+    client.setQueryData(inboxListOptions("ws-1").queryKey, items);
     client.setQueryData(snoozedInboxOptions("ws-1").queryKey, []);
     client.setQueryData(agentListOptions("ws-1").queryKey, []);
     client.setQueryData(agentTaskSnapshotOptions("ws-1").queryKey, []);
@@ -733,7 +733,7 @@ describe("InboxSection", () => {
 
     const menu = await screen.findByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: "Mark as unread" })).toBeNull();
-    expect(within(menu).getByRole("menuitem", { name: "Unarchive" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Restore to inbox" })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -750,7 +750,7 @@ describe("InboxSection", () => {
       "issue-a",
     );
     fireEvent.click(screen.getByRole("button", { name: "Inbox actions" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all read" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all read notifications" }));
     expect(state.archiveAllRead).toHaveBeenCalledTimes(1);
     expect(nav.push).toHaveBeenCalledWith("/acme/inbox?issue=issue-c");
   });
@@ -758,7 +758,7 @@ describe("InboxSection", () => {
   it("moves to Inbox Zero once a bulk archive takes every row", async () => {
     const { nav } = renderSection([item({ id: "n1", issue_id: "issue-a", title: "Open one" })], "issue-a");
     fireEvent.click(screen.getByRole("button", { name: "Inbox actions" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all notifications" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Archive all" }));
     expect(state.archiveAll).toHaveBeenCalledTimes(1);
@@ -780,7 +780,7 @@ describe("InboxSection", () => {
       "issue-a",
     );
     fireEvent.click(screen.getByRole("button", { name: "Inbox actions" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all read" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive all read notifications" }));
     expect(nav.push).not.toHaveBeenCalled();
     expect(useInboxSelectionStore.getState().leftRowKeyByWorkspace["ws-1"]).toBeUndefined();
   });
@@ -1124,7 +1124,7 @@ describe("InboxSection with every row shown", () => {
       }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-    client.setQueryData(["inbox", "ws-1", "list"], items);
+    client.setQueryData(inboxListOptions("ws-1").queryKey, items);
     client.setQueryData(snoozedInboxOptions("ws-1").queryKey, []);
     client.setQueryData(agentListOptions("ws-1").queryKey, []);
     client.setQueryData(agentTaskSnapshotOptions("ws-1").queryKey, []);
@@ -1329,7 +1329,7 @@ describe("InboxSection while the Inbox loads", () => {
 
     apiMock.listInbox.mockRejectedValue(busy());
     await act(async () => {
-      void client.invalidateQueries({ queryKey: ["inbox", "ws-1", "list"] });
+      void client.invalidateQueries({ queryKey: inboxListOptions("ws-1").queryKey });
     });
     await advance(30_000);
     expect(apiMock.listInbox).toHaveBeenCalledTimes(5);
@@ -1349,7 +1349,7 @@ describe("InboxSection kept open row while an agent works", () => {
       [{ id: "t1", issue_id: "issue-a", agent_id: "agent-1", status: "running" }],
     );
     // The open issue is auto-archived while its agent runs.
-    act(() => client.setQueryData(["inbox", "ws-1", "list"], [second]));
+    act(() => client.setQueryData(inboxListOptions("ws-1").queryKey, [second]));
 
     expect(
       await screen.findByText("Leo Park is working · Leaves the Inbox when you move on"),

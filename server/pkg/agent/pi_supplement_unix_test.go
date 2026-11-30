@@ -12,6 +12,7 @@ import (
 )
 
 func TestPiExecuteRPCSteering(t *testing.T) {
+	requireWritablePiHome(t)
 	path := filepath.Join(t.TempDir(), "fake-pi")
 	writeTestExecutable(t, path, []byte(`#!/bin/sh
 case "$*" in *"--mode rpc"*) ;; *) exit 20;; esac
@@ -62,6 +63,7 @@ cat >/dev/null
 }
 
 func TestPiExecuteRPCFailures(t *testing.T) {
+	requireWritablePiHome(t)
 	for _, tc := range []struct{ name, script, want string }{
 		{"rejected", `printf '%s\n' '{"type":"response","id":"initial-prompt","command":"prompt","success":false,"error":"bad model"}'; cat >/dev/null`, "bad model"},
 		{"missing-settlement", `printf '%s\n' '{"type":"agent_start"}' '{"type":"agent_end","messages":[]}'`, "before agent_settled"},

@@ -63,7 +63,7 @@ describe("IssueSidebarSections", () => {
     expect(within(dialog).getByText("Always shown")).toBeInTheDocument();
     expect(within(dialog).getByRole("switch", { name: "Apps" }).closest("li")).toHaveTextContent("None on this issue");
 
-    expect(within(dialog).queryByRole("switch", { name: "Details" })).toBeNull();
+    expect(within(dialog).getByRole("switch", { name: "Details" })).toBeChecked();
     expect(within(dialog).queryByRole("switch", { name: "Sub-issues" })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole("switch", { name: "Deliverables" }));

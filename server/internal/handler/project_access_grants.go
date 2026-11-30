@@ -58,6 +58,11 @@ func (h *Handler) issueAccessSubject(w http.ResponseWriter, r *http.Request, iss
 		writeError(w, http.StatusNotFound, "task not found")
 		return projectauth.Subject{}, "", false
 	}
+	// A task in a project the caller cannot see answers like a missing one,
+	// before any permission result could disclose that it exists.
+	if !h.requireIssueIDVisible(w, r, workspaceID, issueUUID, http.StatusNotFound, "task not found") {
+		return projectauth.Subject{}, "", false
+	}
 	member, err := h.getWorkspaceMember(r.Context(), userID, workspaceID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "workspace not found")

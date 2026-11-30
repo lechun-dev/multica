@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import codeartsLogo from "./codearts-logo.svg";
 import museappLogo from "./museapp-logo.svg";
+import reasonixLogo from "./reasonix-logo.svg";
 import { ProviderLogo } from "./provider-logo";
 
 const museappSrc = typeof museappLogo === "string" ? museappLogo : museappLogo.src;
+const codeartsSrc = typeof codeartsLogo === "string" ? codeartsLogo : codeartsLogo.src;
+const reasonixSrc = typeof reasonixLogo === "string" ? reasonixLogo : reasonixLogo.src;
 
 describe("ProviderLogo", () => {
   it("renders the dedicated CodeArts icon", () => {
@@ -12,9 +16,12 @@ describe("ProviderLogo", () => {
       <ProviderLogo provider="codearts" className="runtime-logo" />,
     );
 
-    const logo = container.querySelector('img[alt="CodeArts"]');
+    const logo = container.querySelector("img");
 
-    expect(logo?.getAttribute("src")).toBeTruthy();
+    // Provider logos are decorative: the row's text names the runtime, so the
+    // image itself stays out of the accessibility tree.
+    expect(logo?.getAttribute("src")).toBe(codeartsSrc);
+    expect(logo?.getAttribute("alt")).toBe("");
     expect(logo?.classList.contains("runtime-logo")).toBe(true);
   });
 
@@ -31,9 +38,10 @@ describe("ProviderLogo", () => {
       <ProviderLogo provider="reasonix" className="runtime-logo" />,
     );
 
-    const logo = container.querySelector('img[alt="Reasonix"]');
+    const logo = container.querySelector("img");
 
-    expect(logo?.getAttribute("src")).toBeTruthy();
+    expect(logo?.getAttribute("src")).toBe(reasonixSrc);
+    expect(logo?.getAttribute("alt")).toBe("");
     expect(logo?.classList.contains("runtime-logo")).toBe(true);
   });
 

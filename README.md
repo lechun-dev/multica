@@ -219,7 +219,10 @@ detects every supported CLI on a machine, and different agents in one workspace 
 | Reasonix | `reasonix` | Trae CLI | `traecli` |
 | DeepSeek Harness | `dsh` | Oh-My-Pi | `omp` |
 | MiniMax Code | `mcode` | Dim | `dim` |
-| Huawei Cloud CodeArts | `codearts` | — | — |
+| Huawei Cloud CodeArts | `codearts` | ZeroClaw | `zeroclaw` |
+| Muse Code | `muse` | Devin CLI | `devin` |
+| Amp | `amp` | Factory Droid | `droid` |
+| ZCode | `zcode` / ZCode Desktop | | |
 
 Gemini CLI is not supported; it was removed from the built-in tools.
 

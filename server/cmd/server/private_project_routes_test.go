@@ -57,6 +57,10 @@ var projectScopedRouteParams = map[string]privateRouteResolver{
 	// The inbox is where a member route names an issue as {issueId}; the
 	// caller has a notification about it, so marking it read has an effect.
 	"issues/{issueId}": func(f *privateRouteFixture, caller string) string { f.inboxItem(caller); return f.issue() },
+	// A denied task's access-request screen resolves the task reference
+	// without disclosing its content; a hidden task answers like a missing one.
+	"access-request-target/{id}":  func(f *privateRouteFixture, _ string) string { return f.issue() },
+	"access-requests/{requestID}": func(f *privateRouteFixture, caller string) string { return f.issueAccessRequest(caller) },
 }
 
 // outsideProjectParam is a route parameter that cannot name an object inside a
@@ -90,6 +94,7 @@ var routeParamsOutsideProjects = map[string]outsideProjectParam{
 	"import/{requestId}":             {why: "a runtime local-skill import request"},
 	"runtime-profiles/{profileId}":   {why: "a workspace runtime profile"},
 	"agents/{id}":                    {why: "a workspace agent; its runs are listed, not fetched through it"},
+	"catalog/{id}":                   {why: "an agent in the owner-only workspace catalog; agents are workspace-scoped, not project objects"},
 	"pinned-agents/{agentId}":        {why: "the caller's pinned agent"},
 	"skills/{id}":                    {why: "a workspace skill"},
 	"skills/{skillId}":               {why: "a workspace skill"},
@@ -107,6 +112,9 @@ var routeParamsOutsideProjects = map[string]outsideProjectParam{
 	"issue-workflows/{id}":           {why: "a workspace workflow; the projects using it are filtered out of its payload"},
 	"handoffs/{status}":              {why: "a workflow handoff status key"},
 	"project-folders/{id}":           {why: "a workspace folder of projects"},
+	"project-permission-roles/{key}": {why: "a workspace project-permission role key, not a project object"},
+	"runtime-models/{modelId}":       {why: "a workspace runtime model configuration"},
+	"task-retry-policies/{policyId}": {why: "a workspace task retry policy"},
 	"docs/{id}":                      {why: "a workspace doc"},
 	"doc-folders/{id}":               {why: "a workspace folder of docs"},
 	"comments/{docCommentId}":        {why: "a discussion on a workspace doc"},
@@ -144,11 +152,45 @@ var routePrefixesNotProbed = map[string]string{
 	"/api/webhooks/":         "inbound webhooks, authenticated by their own token or signature",
 }
 
+const (
+	// A notification the recipient owns is personal state, not the task it
+	// names: read/unread and archive/snooze stay available after project
+	// access is revoked, and the item withholds the task's metadata instead.
+	personalInboxStateReason = "the recipient's own notification state: read, unread, archive and snooze stay personal actions on the caller's own item after the project is hidden, and the item withholds its task metadata (loadInboxItemForUser, enrichInboxResponse)"
+	// These routes belong to the project-permission overlay, which is off by
+	// default: every id answers project_permission_disabled, so the probe
+	// cannot reach the project object it would judge.
+	projectPermissionOverlayOffReason = "the project permission overlay is off in this deployment (PROJECT_PERMISSION_ROLLOUT_PHASE is unset), so the route answers project_permission_disabled for every task id"
+	missionAgentReadReason            = "a Mission-JWT read for agent tasks: a session token is refused before the issue loads, and the route delegates to GET /api/issues/{id}, which is probed"
+)
+
 // privateProjectRoutesNotProbed lists routes ("METHOD pattern") declaring a
 // project-scoped parameter that the probe cannot judge, each with the reason.
 var privateProjectRoutesNotProbed = map[string]string{
 	"GET /api/attachments/{id}/signed-download": "the signed URL is the credential, not a session; it is minted only by the attachment routes probed here",
 	"POST /api/projects/{id}/join":              "the workspace owner's way into a private project they cannot see; TestWorkspaceOwnerJoinsPrivateProject covers who may call it",
+
+	"POST /api/inbox/{id}/read":      personalInboxStateReason,
+	"POST /api/inbox/{id}/unread":    personalInboxStateReason,
+	"POST /api/inbox/{id}/archive":   personalInboxStateReason,
+	"POST /api/inbox/{id}/unarchive": personalInboxStateReason,
+	"POST /api/inbox/{id}/snooze":    personalInboxStateReason,
+	"POST /api/inbox/{id}/unsnooze":  personalInboxStateReason,
+
+	"POST /api/issues/{id}/access-requests":                    projectPermissionOverlayOffReason,
+	"POST /api/issues/{id}/access-requests/{requestID}/review": projectPermissionOverlayOffReason,
+	"POST /api/issues/{id}/access-requests/{requestID}/cancel": projectPermissionOverlayOffReason,
+	"PATCH /api/issues/{id}/access-control":                    projectPermissionOverlayOffReason,
+	"POST /api/issues/{id}/access-control/preview":             projectPermissionOverlayOffReason,
+	"POST /api/issues/{id}/access-control/revoke-mention":      projectPermissionOverlayOffReason,
+	"GET /api/issues/{id}/access-grants":                       projectPermissionOverlayOffReason,
+	"POST /api/issues/{id}/access-grants":                      projectPermissionOverlayOffReason,
+	"DELETE /api/issues/{id}/access-grants":                    projectPermissionOverlayOffReason,
+	"GET /api/projects/{id}/access-grants":                     projectPermissionOverlayOffReason,
+	"POST /api/projects/{id}/access-grants":                    projectPermissionOverlayOffReason,
+	"DELETE /api/projects/{id}/access-grants":                  projectPermissionOverlayOffReason,
+
+	"GET /internal/agent/issues/{id}": missionAgentReadReason,
 }
 
 // privateRouteRequest shapes the probe for a route an empty request cannot
@@ -354,6 +396,17 @@ func (f *privateRouteFixture) inboxItem(caller string) string {
 		return f.fx.Insert(f.t, "inbox_item", dbfx.Cols{
 			"workspace_id": f.fx.WorkspaceID, "issue_id": f.issue(), "recipient_type": "member", "recipient_id": caller,
 			"type": "new_comment", "severity": "info", "title": "Private route probe notice",
+		})
+	})
+}
+
+// issueAccessRequest is the caller's pending request for access to the
+// private issue, which the review and cancel routes name as {requestID}.
+func (f *privateRouteFixture) issueAccessRequest(caller string) string {
+	return f.once("accessRequest:"+caller, func() string {
+		return f.fx.Insert(f.t, "projectauth_access_requests", dbfx.Cols{
+			"workspace_id": f.fx.WorkspaceID, "issue_id": f.issue(), "requester_user_id": caller,
+			"requested_role_key": "task_viewer", "status": "pending", "idempotency_key": uuid.NewString(),
 		})
 	})
 }

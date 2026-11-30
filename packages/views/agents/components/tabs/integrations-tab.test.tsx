@@ -489,7 +489,7 @@ describe("IntegrationsTab", () => {
     groupsRef.current.isLoading = true;
     groupsRef.current.data = undefined as never;
     const loading = renderTab(<IntegrationsTab agent={agent} />);
-    expect(screen.getByText("Loading groups…")).toBeTruthy();
+    expect(screen.getByText("Loading groups...")).toBeTruthy();
     loading.unmount();
 
     groupsRef.current.isLoading = false;
@@ -498,7 +498,7 @@ describe("IntegrationsTab", () => {
       group_discovery_supported: true,
     };
     const empty = renderTab(<IntegrationsTab agent={agent} />);
-    expect(screen.getByText("No group messages observed yet.")).toBeTruthy();
+    expect(screen.getByText("No group activity yet.")).toBeTruthy();
     empty.unmount();
 
     groupsRef.current.isError = true;

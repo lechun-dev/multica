@@ -173,12 +173,12 @@ describe("AppDetailPage", () => {
     expect(agentSwitch("Other")).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("lets an admin change any agent", async () => {
+  it("keeps an admin off agents they do not own", async () => {
     viewer.role = "admin";
     overview.can_manage = true;
     renderPage();
     await waitFor(() => expect(agentSwitch("Shared")).not.toHaveAttribute("aria-disabled", "true"));
-    expect(agentSwitch("Other")).not.toHaveAttribute("aria-disabled", "true");
+    expect(agentSwitch("Other")).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows members only their own activity, and admins the team's too", async () => {

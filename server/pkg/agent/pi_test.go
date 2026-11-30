@@ -13,6 +13,27 @@ import (
 	"time"
 )
 
+// requireWritablePiHome skips when this sandbox forbids writing the product's
+// default Pi session directory under the user's home. CI and normal developer
+// machines write it; the agent itself still uses the home location.
+func requireWritablePiHome(t *testing.T) {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		t.Skipf("user home unavailable: %v", err)
+	}
+	dir := filepath.Join(home, ".multica", "pi-sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Skipf("pi session directory is not writable here: %v", err)
+	}
+	probe, err := os.CreateTemp(dir, ".write-probe-*")
+	if err != nil {
+		t.Skipf("pi session directory is not writable here: %v", err)
+	}
+	probe.Close()
+	_ = os.Remove(probe.Name())
+}
+
 func TestBuildPiArgsNoToolAllowlist(t *testing.T) {
 	// Extension tools registered via Pi's registerTool() must not be
 	// filtered out by a hardcoded --tools allowlist. Omitting --tools
@@ -698,6 +719,7 @@ func TestPiExecuteNormalSilenceDoesNotArmTurnErrorGrace(t *testing.T) {
 // TestPiExecuteRetainsOnlyLastTurnOutput verifies turn_start resets the
 // output buffer so Result.Output keeps only the final turn's text.
 func TestPiExecuteRetainsOnlyLastTurnOutput(t *testing.T) {
+	requireWritablePiHome(t)
 	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell-script fixture is POSIX-only")
@@ -749,6 +771,7 @@ func TestPiExecuteRetainsOnlyLastTurnOutput(t *testing.T) {
 }
 
 func TestPiExecuteFailsOnUnretriedTurnError(t *testing.T) {
+	requireWritablePiHome(t)
 	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell-script fixture is POSIX-only")
@@ -796,6 +819,7 @@ func TestPiExecuteFailsOnUnretriedTurnError(t *testing.T) {
 }
 
 func TestPiExecuteSucceedsWhenRetryFollowsTurnError(t *testing.T) {
+	requireWritablePiHome(t)
 	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell-script fixture is POSIX-only")
@@ -848,6 +872,7 @@ func TestPiExecuteSucceedsWhenRetryFollowsTurnError(t *testing.T) {
 }
 
 func TestPiExecuteKeepsTurnErrorWhenProcessExitsNonZero(t *testing.T) {
+	requireWritablePiHome(t)
 	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell-script fixture is POSIX-only")

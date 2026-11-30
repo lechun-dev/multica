@@ -145,7 +145,7 @@
   border-radius: 3px 3px 3px 0;
   padding: 0.1rem 0.3rem;
   color: white;
-  font-size: 0.6875rem;
+  font-size: var(--text-micro);
   font-weight: 600;
   line-height: normal;
   white-space: nowrap;

@@ -88,7 +88,13 @@ interface ResolvedTabEntityData extends TabEntityData {
 
 function useTabEntityData(subject: TabSubject, wsId: string, fetch: boolean): ResolvedTabEntityData {
   const { t: chatT } = useT("chat");
-  const { includeWorkspaceOwned } = useWorkspaceTaskVisibility();
+  const { includeWorkspaceOwned: requestedWorkspaceOwned } = useWorkspaceTaskVisibility();
+  // The visibility scope decides what a REQUEST may include; it must not decide
+  // which cache entry a cache-only read resolves. Query keys carry that scope,
+  // so using it here would leave a window title on its type label until
+  // membership resolves, even though the page already cached the resource under
+  // the canonical key.
+  const includeWorkspaceOwned = fetch ? requestedWorkspaceOwned : true;
 
   // Read both inbox lists cache-only; the archived view keeps its own list, so
   // an archived selection has to resolve against the archived cache — the same

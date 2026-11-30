@@ -24,6 +24,7 @@ import (
 // permanent crash loop the issue reported. This test drives the real backend
 // against a fake `pi` that reproduces that exact exit.
 func TestPiExecuteReportsRefusedResume(t *testing.T) {
+	requireWritablePiHome(t)
 	t.Parallel()
 
 	for _, test := range []struct {

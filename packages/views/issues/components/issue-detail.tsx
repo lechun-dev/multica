@@ -1460,6 +1460,7 @@ export function IssueLoadError({
 // Loading skeleton
 
 const ISSUE_DETAIL_LAYOUT_ID = "multica_issue_detail_layout";
+const REVEALED_WAKEUPS: readonly IssueSidebarSection[] = ["wakeups"];
 
 /**
  * Exported so `IssueDetailRoute` can show the identical frame while it resolves
@@ -1622,6 +1623,11 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [parentIssueOpen, setParentIssueOpen] = useState(true);
   const [pullRequestsOpen, setPullRequestsOpen] = useState(true);
+  // The wakeup chip reveals the sidebar's Wakeups section on this issue even
+  // when the reader hid it. The reveal ends when they toggle it in settings or
+  // move to another issue.
+  const [revealedWakeupsFor, setRevealedWakeupsFor] = useState<string | null>(null);
+  if (revealedWakeupsFor !== null && revealedWakeupsFor !== id) setRevealedWakeupsFor(null);
   const githubSettings = useGitHubSettings();
   const pluginsEnabled = useFeatureEnabled(PLUGINS_V1_FLAG, false);
 
@@ -3070,6 +3076,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   // the reader hid it from the sidebar. The reveal lasts until the reader
   // switches the section in settings or moves to another issue.
   const openWakeups = useCallback(() => {
+    setRevealedWakeupsFor(id);
     if (!sidebarOpen) handleToggleSidebar();
     window.requestAnimationFrame(() => {
       const heading = document.getElementById(`issue-wakeups-${id}`);
@@ -3608,6 +3615,8 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
       available={ISSUE_SIDEBAR_SECTIONS.filter(
         (section) => (section !== "pull_requests" || githubSettings.prSidebar) && (section !== "plugins" || pluginsEnabled),
       )}
+      revealed={revealedWakeupsFor === id ? REVEALED_WAKEUPS : undefined}
+      onRevealEnd={() => setRevealedWakeupsFor(null)}
     />
   );
 

@@ -161,16 +161,19 @@ describe("useDuplicateDraftSeed", () => {
       });
     });
 
-    it("copies the member list when the plan includes it", () => {
+    it("never copies the source's member list, even when the plan includes it", () => {
       const { onSeed } = setup({
         runtimesSettled: true,
         runtimes: [SOURCE_RUNTIME],
         source: SHARED,
         canAddInvocationMembers: true,
       });
+      // A copy is a new security boundary: PRIVATE_FEATURES "Agents default to
+      // private across creation and copy flows". Sharing it is a separate,
+      // confirmed action.
       expect(onSeed.mock.calls[0]![0]).toMatchObject({
-        permissionScope: "members",
-        memberIds: new Set(["user-2"]),
+        permissionScope: "private",
+        memberIds: new Set(),
       });
     });
   });
