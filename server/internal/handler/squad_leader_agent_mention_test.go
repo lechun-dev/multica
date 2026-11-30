@@ -72,6 +72,10 @@ func TestLeaderAgentMentionMergesOnlyCompatibleTaskRoles(t *testing.T) {
 	for _, role := range []string{"generic", "same-leader", "worker", "different-squad-leader"} {
 		t.Run(role, func(t *testing.T) {
 			f := newSupplementFixture(t, "claude", "queued", false)
+			// A mentioned run carries the human it acts for. Without that
+			// attribution the private claim gate refuses an unattributed run
+			// on a private agent, which is not what this role test exercises.
+			dbfx.Exec(t, `UPDATE agent_task_queue SET originator_user_id = $2, accountable_user_id = $2 WHERE id = $1`, f.taskID, testUserID)
 			squadID := assignMentionFixtureSquad(t, f)
 			dbfx.Exec(t, `UPDATE agent_task_queue SET comment_thread_id = $2 WHERE id = $1`, f.taskID, f.triggerID)
 			switch role {
