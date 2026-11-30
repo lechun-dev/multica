@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowDownToLine, Check, Loader2 } from "@multica/ui/icons";
 import { Button } from "@multica/ui/components/ui/button";
 import { Switch } from "@multica/ui/components/ui/switch";
@@ -8,14 +8,33 @@ import { SettingsCard, SettingsRow, SettingsTab } from "@multica/views/settings"
 import { toast } from "sonner";
 import { DESKTOP_PRODUCT_NAME } from "../desktop-brand";
 import { changelogUrl } from "../changelog-url";
+import type {
+  UpdaterDownloadState,
+  UpdaterFailureReason,
+} from "../../../shared/updater-types";
 
 type CheckState =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "up-to-date" }
   | { status: "available"; latestVersion: string }
-  | { status: "downloaded"; version: string }
-  | { status: "error"; message: string };
+  | { status: "downloaded"; latestVersion: string }
+  | {
+      status: "error";
+      reason: UpdaterFailureReason;
+      downloading?: boolean;
+      /** Private deployment copy, used instead of the localized reason. */
+      message?: string;
+    };
+
+function downloadCheckState(state: UpdaterDownloadState): CheckState {
+  switch (state.status) {
+    case "downloading": return { status: "available", latestVersion: state.version };
+    case "downloaded": return { status: "downloaded", latestVersion: state.version };
+    case "error": return { status: "error", reason: state.reason, downloading: true };
+    default: return { status: "idle" };
+  }
+}
 
 export function UpdatesSettingsTab() {
   const { t } = useT("settings");
@@ -26,6 +45,29 @@ export function UpdatesSettingsTab() {
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [savingPreference, setSavingPreference] = useState(false);
   const currentVersion = window.desktopAPI.appInfo.version;
+  const downloadRevision = useRef(0);
+
+  useEffect(() => {
+    let mounted = true;
+    let receivedEvent = false;
+    const unsubscribe = window.updater.onDownloadState((download) => {
+      receivedEvent = true;
+      if (download.status === "idle") return;
+      downloadRevision.current++;
+      setState((previous) => {
+        // Automatic failures stay quiet unless this page is following a check
+        // or download. A ready download still uses the existing install banner.
+        if (download.status === "error" && previous.status !== "checking" && previous.status !== "available") return previous;
+        return downloadCheckState(download);
+      });
+    });
+    void window.updater.getDownloadState().then((download) => {
+      if (mounted && !receivedEvent && (download.status === "downloading" || download.status === "downloaded")) {
+        setState(downloadCheckState(download));
+      }
+    }).catch(() => { /* A manual check can still recover when IPC is available. */ });
+    return () => { mounted = false; unsubscribe(); };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -39,6 +81,7 @@ export function UpdatesSettingsTab() {
           if (!available) {
             setState({
               status: "error",
+              reason: "unavailable",
               message:
                 `Updates are managed by your private ${DESKTOP_PRODUCT_NAME} deployment administrator.`,
             });
@@ -59,6 +102,8 @@ export function UpdatesSettingsTab() {
   }, []);
 
   useEffect(() => {
+    // The download-state channel above drives this page; these per-event
+    // channels are retained for older main-process bundles that only emit them.
     const cleanupAvailable = window.updater.onUpdateAvailable((info) => {
       setDownloadProgress(0);
       setState({ status: "available", latestVersion: info.version });
@@ -68,11 +113,13 @@ export function UpdatesSettingsTab() {
     });
     const cleanupDownloaded = window.updater.onUpdateDownloaded((info) => {
       setDownloadProgress(100);
-      setState({ status: "downloaded", version: info.version });
+      setState({ status: "downloaded", latestVersion: info.version });
     });
-    const cleanupError = window.updater.onUpdateError((error) => {
+    const cleanupError = window.updater.onUpdateError(() => {
       setDownloadProgress(null);
-      setState({ status: "error", message: error.message });
+      // The main process already reduced the failure to a safe message; the
+      // page renders localized copy instead of provider text.
+      setState({ status: "error", reason: "unknown", downloading: true });
     });
 
     return () => {
@@ -104,18 +151,31 @@ export function UpdatesSettingsTab() {
   const handleCheck = useCallback(async () => {
     setState({ status: "checking" });
     setDownloadProgress(null);
-    const result = await window.updater.checkForUpdates();
-    if (!result.ok) {
-      setState({ status: "error", message: result.error });
-      return;
+    const revision = downloadRevision.current;
+    try {
+      const result = await window.updater.checkForUpdates();
+      // A download event can arrive before the metadata IPC response.
+      if (revision !== downloadRevision.current) return;
+      if (!result.ok) {
+        setState({ status: "error", reason: result.reason });
+        return;
+      }
+      setState(result.downloadState.status === "downloaded" || (result.available && result.downloadState.status !== "idle")
+        ? downloadCheckState(result.downloadState)
+        : result.available
+          ? { status: "available", latestVersion: result.latestVersion }
+          : { status: "up-to-date" });
+    } catch {
+      if (revision === downloadRevision.current) setState({ status: "error", reason: "unknown" });
     }
-    setState(
-      result.available
-        ? { status: "available", latestVersion: result.latestVersion }
-        : { status: "up-to-date" },
-    );
-    if (!result.available) setDownloadProgress(null);
   }, []);
+
+  const failureMessage = state.status !== "error" ? ""
+    : state.message ? state.message
+      : state.downloading ? t(($) => $.desktop.updates.download_failed)
+        : state.reason === "network" ? t(($) => $.desktop.updates.check_network)
+          : state.reason === "unavailable" ? t(($) => $.desktop.updates.check_unavailable)
+            : t(($) => $.desktop.updates.check_failed);
 
   return (
     <SettingsTab
@@ -176,18 +236,16 @@ export function UpdatesSettingsTab() {
                   )}
                 </p>
               )}
-              {state.status === "downloaded" && (
-                <p className="mt-2 inline-flex items-center gap-1.5">
-                  <Check className="size-3.5 text-success" />
-                  {t(($) => $.desktop.updates.downloaded, {
-                    version: state.version,
-                  })}
+              {state.status === "error" && (
+                <p role="status" className="mt-2 inline-flex items-center gap-1.5">
+                  <AlertCircle className="size-3.5 shrink-0" />
+                  {failureMessage}
                 </p>
               )}
-              {state.status === "error" && (
-                <p className="mt-2 inline-flex items-center gap-1.5 text-destructive">
-                  <AlertCircle className="size-3.5" />
-                  {state.message}
+              {state.status === "downloaded" && (
+                <p role="status" className="mt-2 inline-flex items-center gap-1.5">
+                  <Check className="size-3.5 shrink-0 text-success" />
+                  {t(($) => $.desktop.updates.download_ready, { version: state.latestVersion })}
                 </p>
               )}
             </>
@@ -197,7 +255,8 @@ export function UpdatesSettingsTab() {
             variant="outline"
             size="sm"
             onClick={handleCheck}
-            disabled={!updatesAvailable || state.status === "checking"}
+            disabled={!updatesAvailable || state.status === "checking" || state.status === "available"}
+            aria-busy={state.status === "checking"}
           >
             {state.status === "checking" ? (
               <>
@@ -205,7 +264,7 @@ export function UpdatesSettingsTab() {
                 {t(($) => $.desktop.updates.checking)}
               </>
             ) : (
-              t(($) => $.desktop.updates.check_now)
+              state.status === "error" ? t(($) => $.desktop.updates.retry) : t(($) => $.desktop.updates.check_now)
             )}
           </Button>
         </SettingsRow>

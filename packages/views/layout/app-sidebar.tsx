@@ -65,7 +65,7 @@ import {
   issueViewContainerKey,
   useActiveIssueViewStore,
 } from "@multica/core/issue-views/active-view-store";
-import { useCurrentWorkspace, useWorkspacePaths, paths } from "@multica/core/paths";
+import { issueRouteRef, useCurrentWorkspace, useWorkspacePaths, paths } from "@multica/core/paths";
 import { workspaceListOptions, myInvitationListOptions, workspaceKeys } from "@multica/core/workspace/queries";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -545,7 +545,7 @@ export function AppSidebar({
   const getPinHref = useCallback(
     (pin: PinnedItem) =>
       pin.item_type === "issue"
-        ? p.issueDetail(pin.item_id)
+        ? p.issueDetail(issueRouteRef({ id: pin.item_id, identifier: null }))
         : pin.item_type === "project"
           ? p.projectDetail(pin.item_id)
           // Views know their target only after their detail loads — the row

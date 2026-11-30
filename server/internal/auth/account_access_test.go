@@ -23,25 +23,25 @@ func TestAccountAccessVersions(t *testing.T) {
 	const uid = "11111111-1111-4111-8111-111111111111"
 	var old int64
 	reader := accountReader{}
-	if err := CheckAccountAccess(context.Background(), reader, uid, &old); err != nil {
+	if err := CheckAccountState(context.Background(), reader, uid, &old); err != nil {
 		t.Fatal(err)
 	}
 	reader.state.AccountDisabledAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	reader.state.SessionVersion = 1
-	if err := CheckAccountAccess(context.Background(), reader, uid, &old); !errors.Is(err, ErrTemporarilyDisabledUser) {
+	if err := CheckAccountState(context.Background(), reader, uid, &old); !errors.Is(err, ErrTemporarilyDisabledUser) {
 		t.Fatalf("disabled: %v", err)
 	}
 	reader.state.AccountDisabledAt.Valid = false
 	reader.state.SessionVersion = 2
-	if err := CheckAccountAccess(context.Background(), reader, uid, &old); !errors.Is(err, ErrSessionRevoked) {
+	if err := CheckAccountState(context.Background(), reader, uid, &old); !errors.Is(err, ErrSessionRevoked) {
 		t.Fatalf("old session resurrected: %v", err)
 	}
 	fresh := int64(2)
-	if err := CheckAccountAccess(context.Background(), reader, uid, &fresh); err != nil {
+	if err := CheckAccountState(context.Background(), reader, uid, &fresh); err != nil {
 		t.Fatal(err)
 	}
 	reader.err = errors.New("db offline")
-	if err := CheckAccountAccess(context.Background(), reader, uid, &fresh); err == nil {
+	if err := CheckAccountState(context.Background(), reader, uid, &fresh); err == nil {
 		t.Fatal("database failure allowed access")
 	}
 }

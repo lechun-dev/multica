@@ -192,7 +192,7 @@ func (h *Handler) BootstrapOnboardingRuntime(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "invalid runtime_id")
 		return
 	}
-	if !canUseRuntimeForAgent(member, runtime) {
+	if !h.canUseRuntimeForAgent(r, member, runtime) {
 		writeError(w, http.StatusForbidden, "this runtime is private; only its owner can create agents on it")
 		return
 	}

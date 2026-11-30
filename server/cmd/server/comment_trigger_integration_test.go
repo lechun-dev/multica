@@ -67,16 +67,19 @@ func mintAgentTaskToken(t *testing.T, agentID, taskID, boundUserID string) strin
 	return raw
 }
 
-// ensureAgentTask returns a task UUID belonging to the given agent, inserting a
-// queued one if none exists. authRequestWithAgent binds its mat_ token to that
-// task, so callers keep treating "name the agent" as the single knob for
-// posing as one.
+// ensureAgentTask returns a live task UUID belonging to the given agent,
+// inserting a queued one if none exists. authRequestWithAgent binds its mat_
+// token to that task, so callers keep treating "name the agent" as the single
+// knob for posing as one. A terminal task would not do: auth refuses a token
+// whose task has ended (GitHub #11378).
 func ensureAgentTask(t *testing.T, agentID string) string {
 	t.Helper()
 	ctx := context.Background()
 	var taskID string
 	if err := testPool.QueryRow(ctx,
-		`SELECT id::text FROM agent_task_queue WHERE agent_id = $1 LIMIT 1`,
+		`SELECT id::text FROM agent_task_queue
+		 WHERE agent_id = $1 AND status NOT IN ('completed', 'failed', 'cancelled')
+		 LIMIT 1`,
 		agentID,
 	).Scan(&taskID); err == nil && taskID != "" {
 		return taskID
@@ -163,7 +166,28 @@ func getAgentID(t *testing.T) string {
 	if len(agents) == 0 {
 		t.Fatal("no agents in test workspace")
 	}
-	return agents[0]["id"].(string)
+	agentID := agents[0]["id"].(string)
+	shareAgentForInvocation(t, agentID)
+	return agentID
+}
+
+// shareAgentForInvocation makes a fixture agent invokable by any workspace
+// member. Agents are private by default in this fork, so the trigger paths
+// otherwise refuse the commenter and no task is queued.
+func shareAgentForInvocation(t *testing.T, agentID string) {
+	t.Helper()
+	if _, err := testPool.Exec(context.Background(), `
+		UPDATE agent SET permission_mode = 'public_to', visibility = 'workspace' WHERE id = $1
+	`, agentID); err != nil {
+		t.Fatalf("share agent: %v", err)
+	}
+	if _, err := testPool.Exec(context.Background(), `
+		INSERT INTO agent_invocation_target (agent_id, target_type, target_id, created_by)
+		VALUES ($1, 'workspace', $2, $2)
+		ON CONFLICT DO NOTHING
+	`, agentID, testWorkspaceID); err != nil {
+		t.Fatalf("share agent target: %v", err)
+	}
 }
 
 // createSecondAgent creates a second agent in the test workspace and returns its ID.

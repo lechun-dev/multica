@@ -7,11 +7,11 @@
     "submit": "Crear espacio de trabajo",
     "submitting": "Creando...",
     "errors": {
+      "slug_conflict_toast": "Elige otra URL de espacio de trabajo",
+      "create_failed": "No se ha podido crear el espacio de trabajo",
       "slug_format": "Solo letras minúsculas, números y guiones",
       "slug_taken": "Esa URL de espacio de trabajo ya está en uso.",
-      "slug_reserved": "Esa URL de espacio de trabajo está reservada y no se puede usar.",
-      "slug_conflict_toast": "Elige otra URL de espacio de trabajo",
-      "create_failed": "No se ha podido crear el espacio de trabajo"
+      "slug_reserved": "Esa URL de espacio de trabajo está reservada y no se puede usar."
     }
   },
   "new_page": {

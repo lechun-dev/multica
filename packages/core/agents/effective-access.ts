@@ -74,3 +74,18 @@ export function isAgentAccessExpansion(
     !previous.some((old) => old.target_type === target.target_type && old.target_id === target.target_id),
   );
 }
+
+/**
+ * Whether the agent is invocable by specific members, the configuration the
+ * `agent_invocation_members` paid feature covers: `public_to` with member or
+ * team targets and no workspace target. Mirrors the server's gate.
+ */
+export function usesInvocationMembers(
+  permissionMode: AgentPermissionMode | undefined | null,
+  invocationTargets: readonly AgentInvocationTarget[] | undefined | null,
+): boolean {
+  return (
+    effectiveAccessScope(permissionMode, invocationTargets) === "specific-people" &&
+    (invocationTargets ?? []).some((t) => t.target_type === "member" || t.target_type === "team")
+  );
+}

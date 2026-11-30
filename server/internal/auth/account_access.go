@@ -40,9 +40,11 @@ func SessionVersion(claims jwt.MapClaims) (int64, error) {
 	return 0, ErrSessionRevoked
 }
 
-// CheckAccountAccess deliberately reads the primary database, not the token or
+// CheckAccountState deliberately reads the primary database, not the token or
 // membership cache: disabling an account must affect cached credentials too.
-func CheckAccountAccess(ctx context.Context, reader AccountAccessReader, userID string, version *int64) error {
+// It is the session-version-aware form of the account gate; the allowlist-
+// only CheckAccountAccess in access_allowlist.go takes an email instead.
+func CheckAccountState(ctx context.Context, reader AccountAccessReader, userID string, version *int64) error {
 	state, err := readAccountAccess(ctx, reader, userID)
 	if err != nil {
 		return err

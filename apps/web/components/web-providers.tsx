@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { CoreProvider } from "@multica/core/platform";
 import { installUserTimingCap } from "@multica/core/diagnostics";
+import { registerEE } from "@multica/ee";
 import { createBrowserCookieLocaleAdapter } from "@multica/core/i18n/browser";
 import { brandLocaleResources } from "@multica/core/i18n/branding";
 import type { LocaleResources, SupportedLocale } from "@multica/core/i18n";
@@ -16,6 +17,8 @@ import {
   clearLoggedInCookie,
 } from "@/features/auth/auth-cookie";
 import { detectWebOS } from "@/platform/client-os";
+import { useUserLocaleSyncEnabled } from "@/platform/user-locale-sync";
+import { MotionProvider } from "@multica/views/common/motion-provider";
 import { DingTalkDWSAuthorizationDialog } from "@multica/views/dingtalk";
 import { PRODUCT_NAME } from "@/config/product-brand";
 
@@ -77,6 +80,8 @@ function brandBundle(resources: Record<string, LocaleResources>) {
 const WEB_VERSION =
   process.env.NEXT_PUBLIC_APP_VERSION || packageJson.version || "dev";
 
+registerEE();
+
 export function WebProviders({
   children,
   locale,
@@ -92,6 +97,9 @@ export function WebProviders({
   devToolbarApiUrl?: string;
 }) {
   const cookieAuth = !hasLegacyToken();
+  // Account-locale synchronization reloads the page; pause it until a
+  // single-use OAuth callback has finished on its destination route.
+  const syncUserLocale = useUserLocaleSyncEnabled();
   // Stable identity reference so downstream effects keyed on it don't see a
   // new object on every parent render.
   const identity = useMemo(
@@ -105,33 +113,36 @@ export function WebProviders({
     if (process.env.NODE_ENV === "development") installUserTimingCap();
   }, []);
   return (
-    <LocaleBundle locale={locale}>
-      {(resources) => (
-        <CoreProvider
-          apiBaseUrl={apiBaseUrl}
-          wsUrl={wsUrl || deriveWsUrl()}
-          cookieAuth={cookieAuth}
-          onLogin={setLoggedInCookie}
-          onLogout={clearLoggedInCookie}
-          identity={identity}
-          locale={locale}
-          resources={brandBundle(resources)}
-          localeAdapter={localeAdapter}
-        >
-          <WebNavigationProvider>
-            <WebScrollRestorationProvider>{children}</WebScrollRestorationProvider>
-            {process.env.NODE_ENV === "development" && devToolbarApiUrl && (
-              <WebDevToolbar apiUrl={devToolbarApiUrl} />
-            )}
-            <DingTalkDWSAuthorizationDialog
-              client="web"
-              openAuthorization={(url) => {
-                window.location.assign(url);
-              }}
-            />
-          </WebNavigationProvider>
-        </CoreProvider>
-      )}
-    </LocaleBundle>
+    <MotionProvider>
+      <LocaleBundle locale={locale}>
+        {(resources) => (
+          <CoreProvider
+            apiBaseUrl={apiBaseUrl}
+            wsUrl={wsUrl || deriveWsUrl()}
+            cookieAuth={cookieAuth}
+            onLogin={setLoggedInCookie}
+            onLogout={clearLoggedInCookie}
+            identity={identity}
+            locale={locale}
+            resources={brandBundle(resources)}
+            localeAdapter={localeAdapter}
+            syncUserLocale={syncUserLocale}
+          >
+            <WebNavigationProvider>
+              <WebScrollRestorationProvider>{children}</WebScrollRestorationProvider>
+              {process.env.NODE_ENV === "development" && devToolbarApiUrl && (
+                <WebDevToolbar apiUrl={devToolbarApiUrl} />
+              )}
+              <DingTalkDWSAuthorizationDialog
+                client="web"
+                openAuthorization={(url) => {
+                  window.location.assign(url);
+                }}
+              />
+            </WebNavigationProvider>
+          </CoreProvider>
+        )}
+      </LocaleBundle>
+    </MotionProvider>
   );
 }

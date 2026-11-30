@@ -261,6 +261,10 @@ func TestRuntimeProfileNoticeIncludesOfficialACPMigrationPath(t *testing.T) {
 		"https://github.com/multica-ai/dsh-multica-runtime",
 		"`dsh.profile.bundles`",
 		"replace `dsh-profile-multica` with `@multica-ai/dsh-runtime`",
+		"back up",
+		"will not migrate",
+		"core packages",
+		"independent plugins",
 	} {
 		if strings.Contains(notice, retired) {
 			t.Errorf("blocked-trigger notice still instructs the retired custom-profile migration %q:\n%s", retired, notice)

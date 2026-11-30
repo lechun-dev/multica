@@ -6,6 +6,7 @@ import type { FreezeBreadcrumb } from "../shared/freeze-breadcrumb";
 import type {
   InstallUpdateResult,
   ManualUpdateCheckResult,
+  UpdaterDownloadState,
   UpdaterPreferences,
 } from "../shared/updater-types";
 import {
@@ -21,7 +22,10 @@ import {
   readDesktopWindowContext,
   type IssueWindowRequest,
 } from "../shared/issue-window";
-import { AUTH_SESSION_STATE_CHANNEL } from "../shared/auth-session";
+import {
+  AUTH_SESSION_STATE_CHANNEL,
+  type DesktopAuthCallbackRejection,
+} from "../shared/auth-session";
 import {
   DEV_TOOLBAR_VISIBLE_CHANGED_CHANNEL,
   DEV_TOOLBAR_VISIBLE_GET_CHANNEL,
@@ -175,6 +179,11 @@ const desktopAPI = {
   /** OS-preferred locale (BCP 47), passed from main via additionalArguments.
    *  Used by the renderer's LocaleAdapter as the system-preference signal. */
   systemLocale,
+  /** Report the renderer's resolved in-app locale to main so native dialogs
+   *  and daemon error messages follow the user's Settings choice. */
+  setLocale: (locale: string) => {
+    ipcRenderer.send("locale:set", locale);
+  },
   /** Subscribe to OS language changes detected after boot. The renderer
    *  decides whether to act (no-op when the user has an explicit Settings
    *  choice). Returns an unsubscribe function. */
@@ -212,6 +221,10 @@ const desktopAPI = {
   /** Listen for auth token delivered via deep link */
   onAuthToken: (callback: (token: string) => void) =>
     subscribeToMainRendererChannel("auth:token", callback),
+  /** Listen for auth deep links main refused, to explain why sign-in stalled */
+  onAuthCallbackRejected: (
+    callback: (reason: DesktopAuthCallbackRejection) => void,
+  ) => subscribeToMainRendererChannel("auth:callback-rejected", callback),
   /** Listen for invitation IDs delivered via deep link */
   onInviteOpen: (callback: (invitationId: string) => void) =>
     subscribeToMainRendererChannel("invite:open", callback),
@@ -219,6 +232,10 @@ const desktopAPI = {
     subscribeToMainRendererChannel("issue:open", callback),
   /** Open a URL in the default browser */
   openExternal: (url: string) => ipcRenderer.invoke("shell:openExternal", url),
+  /** Initiate browser-based Desktop sign-in with a main-owned one-time nonce. */
+  startBrowserLogin: (): Promise<
+    { ok: true } | { ok: false; reason: "no_runtime_config" }
+  > => ipcRenderer.invoke("auth:start-browser-login"),
   /** Download a file by URL through Electron's native download system.
    *  Shows a save dialog and saves to disk. Unlike openExternal, this
    *  avoids browser rendering of HTML files on Linux.
@@ -553,6 +570,12 @@ const dwsAPI = {
 };
 
 const updaterAPI = {
+  getDownloadState: (): Promise<UpdaterDownloadState> => ipcRenderer.invoke("updater:get-download-state"),
+  onDownloadState: (callback: (state: UpdaterDownloadState) => void) => {
+    const handler = (_: unknown, state: UpdaterDownloadState) => callback(state);
+    ipcRenderer.on("updater:download-state", handler);
+    return () => ipcRenderer.removeListener("updater:download-state", handler);
+  },
   onUpdateAvailable: (callback: (info: { version: string; releaseNotes?: string }) => void) => {
     const handler = (_: unknown, info: { version: string; releaseNotes?: string }) => callback(info);
     ipcRenderer.on("updater:update-available", handler);

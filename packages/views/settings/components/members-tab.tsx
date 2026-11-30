@@ -10,6 +10,7 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
   Link,
   Loader2,
   Mail,
@@ -138,6 +139,7 @@ const ROLE_ICONS: Record<MemberRole, typeof Crown> = {
   owner: Crown,
   admin: Shield,
   member: User,
+  guest: Eye,
 };
 
 // Builds the shareable URL for a share-link invite. Prefers the navigation
@@ -171,6 +173,11 @@ function useRoleLabels() {
       label: t(($) => $.members.roles.member.label),
       description: t(($) => $.members.roles.member.description),
       icon: ROLE_ICONS.member,
+    },
+    guest: {
+      label: t(($) => $.members.roles.guest.label),
+      description: t(($) => $.members.roles.guest.description),
+      icon: ROLE_ICONS.guest,
     },
   } as const;
 }

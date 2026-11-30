@@ -22,8 +22,9 @@ export const workspaceKeys = {
   // `["workspaces", wsId, "squads"]` invalidation covers it.
   squadMemberStatus: (wsId: string, squadId: string) =>
     ["workspaces", wsId, "squads", squadId, "members-status"] as const,
+  squadBriefs: (wsId: string, squadId: string) =>
+    ["workspaces", wsId, "squads", squadId, "briefs"] as const,
   skills: (wsId: string) => ["workspaces", wsId, "skills"] as const,
-  assigneeFrequency: (wsId: string) => ["workspaces", wsId, "assignee-frequency"] as const,
   mcpServers: (wsId: string) => ["workspaces", wsId, "mcp-servers"] as const,
 };
 
@@ -178,6 +179,14 @@ export function squadMemberStatusOptions(wsId: string, squadId: string) {
   });
 }
 
+export function squadBriefsOptions(wsId: string, squadId: string) {
+  return queryOptions({
+    queryKey: workspaceKeys.squadBriefs(wsId, squadId),
+    queryFn: () => api.getSquadBriefs(squadId),
+    enabled: !!wsId && !!squadId,
+  });
+}
+
 export function skillListOptions(wsId: string) {
   return queryOptions({
     queryKey: workspaceKeys.skills(wsId),
@@ -270,13 +279,6 @@ export function myInvitationListOptions() {
   });
 }
 
-export function assigneeFrequencyOptions(wsId: string) {
-  return queryOptions({
-    queryKey: workspaceKeys.assigneeFrequency(wsId),
-    queryFn: () => api.getAssigneeFrequency(),
-  });
-}
-
 /**
  * The workspace's MCP server library. Fetched for plain members too — the
  * payload is names and transports only, and an agent owner needs to see what
@@ -305,7 +307,6 @@ export async function invalidateMemberHandover(qc: QueryClient, workspaceId: str
   const families = new Set(["inbox", "issues", "projects", "dashboard", "project-members", "project-access-grants", "project-permissions", "issue-access-control", "issue-effective-access", "issue-access-requests", "effective-access-report"]);
   await Promise.all([
     qc.invalidateQueries({ queryKey: workspaceKeys.members(workspaceId) }),
-    qc.invalidateQueries({ queryKey: workspaceKeys.assigneeFrequency(workspaceId) }),
     qc.invalidateQueries({ predicate: (query) => query.queryKey[1] === workspaceId && families.has(String(query.queryKey[0])) }),
   ]);
 }

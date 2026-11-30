@@ -1,8 +1,17 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@multica/core/i18n/react";
+import { RESOURCES } from "@multica/views/locales";
 
 import { UpdateNotification } from "./update-notification";
-import { DESKTOP_PRODUCT_NAME } from "../desktop-brand";
+
+function renderWithLocale(locale: "en" | "zh-Hans" = "en") {
+  return render(
+    <I18nProvider locale={locale} resources={RESOURCES}>
+      <UpdateNotification />
+    </I18nProvider>,
+  );
+}
 
 const mocks = vi.hoisted(() => ({
   installUpdate: vi.fn(),
@@ -52,20 +61,18 @@ describe("UpdateNotification", () => {
   });
 
   it("opens the downloaded version's changelog from the update prompt", () => {
-    render(<UpdateNotification />);
+    renderWithLocale();
     act(() => updateDownloaded({ version: "0.4.27" }));
 
-    expect(
-      screen.getByText(`${DESKTOP_PRODUCT_NAME} Update ready`),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Update ready")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "See changelog" }));
     expect(mocks.openExternal).toHaveBeenCalledWith(
       "https://mission.example/changelog#release-0-4-27",
     );
   });
 
-  it("installs the update immediately from the primary action", async () => {
-    render(<UpdateNotification />);
+  it("still installs the update immediately from the primary action", async () => {
+    renderWithLocale();
     act(() => updateDownloaded({ version: "0.4.27" }));
 
     await act(async () => {
@@ -80,35 +87,30 @@ describe("UpdateNotification", () => {
       success: false,
       error: "installer is unavailable",
     });
-    render(<UpdateNotification />);
+    renderWithLocale();
     act(() => updateDownloaded({ version: "0.4.27" }));
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Restart now" }));
     });
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Update failed: installer is unavailable",
-    );
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Update download failed");
+    expect(alert).toHaveAttribute("title", "installer is unavailable");
     expect(screen.getByRole("button", { name: "Restart now" })).toBeEnabled();
   });
 
   it("keeps background updater errors quiet", () => {
-    render(<UpdateNotification />);
+    renderWithLocale();
     act(() => updateDownloaded({ version: "0.4.27" }));
     act(() => updateError({ message: "downloaded package is missing" }));
 
-    expect(
-      screen.queryByText(`${DESKTOP_PRODUCT_NAME} Update failed`),
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(`${DESKTOP_PRODUCT_NAME} Update ready`),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Update ready")).toBeInTheDocument();
   });
 
   it("does not show a prompt when a background update check cannot reach the server", () => {
-    render(<UpdateNotification />);
+    renderWithLocale();
     act(() =>
       updateError({
         message: "Unable to reach the update server. We’ll retry automatically.",
@@ -119,5 +121,14 @@ describe("UpdateNotification", () => {
     expect(
       screen.queryByRole("button", { name: "Restart now" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("renders localized Chinese copy when the locale is zh-Hans", () => {
+    renderWithLocale("zh-Hans");
+    act(() => updateDownloaded({ version: "0.4.27" }));
+
+    expect(screen.getByText("更新已就绪")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "查看更新日志" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "立即重启" })).toBeInTheDocument();
   });
 });

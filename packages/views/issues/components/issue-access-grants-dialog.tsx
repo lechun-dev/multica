@@ -8,7 +8,7 @@ import { Copy, ShieldCheck, UserMinus, Users } from "@multica/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@multica/core/api";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { useWorkspacePaths } from "@multica/core/paths";
+import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
 import { memberListOptions } from "@multica/core/workspace/queries";
 import type { IssueAccessControlDerivedGrant, IssueAccessControlGrant, IssueAccessRequest, TaskAccessMode } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
@@ -89,7 +89,7 @@ export function IssueAccessGrantsDialog({ issueId, issueIdentifier, projectId, d
   const workspaceId = useWorkspaceId();
   const paths = useWorkspacePaths();
   const navigation = useNavigation();
-  const shareUrl = navigation.getShareableUrl(paths.issueDetail(issueIdentifier || issueId));
+  const shareUrl = navigation.getShareableUrl(paths.issueDetail(issueRouteRef({ id: issueId, identifier: issueIdentifier || null })));
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(defaultOpen);
   const [selectedUserIds, setSelectedUserIds] = useState<ReadonlySet<string>>(new Set());

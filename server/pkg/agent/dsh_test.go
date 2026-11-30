@@ -66,9 +66,7 @@ func writeDshFixture(t *testing.T, body string) string {
 	}
 	t.Setenv("DSH_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "dsh")
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
-		t.Fatal(err)
-	}
+	writeTestExecutable(t, path, []byte(body))
 	return path
 }
 

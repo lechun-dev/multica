@@ -18,6 +18,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/middleware"
 	"github.com/multica-ai/multica/server/internal/projectaccess"
 	"github.com/multica-ai/multica/server/internal/service"
+	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"github.com/multica-ai/multica/server/pkg/protocol"
@@ -104,10 +105,10 @@ func TestRetrySourceContextQuickCreateReturnsIssueLimitRecovery(t *testing.T) {
 		Gate:           entitlement.Gate{Action: entitlement.ActionEnforce, Limit: &issueCount},
 		PolicyRevision: 43,
 	})
-	priorProvider := testHandler.TaskService.Entitlements
-	testHandler.TaskService.Entitlements = stub
+	priorProvider := testHandler.Entitlements
+	testHandler.Entitlements = stub
 	t.Cleanup(func() {
-		testHandler.TaskService.Entitlements = priorProvider
+		testHandler.Entitlements = priorProvider
 	})
 
 	recorder := httptest.NewRecorder()
@@ -148,6 +149,26 @@ func TestRetrySourceContextQuickCreateReturnsIssueLimitRecovery(t *testing.T) {
 	}
 	if originTaskID != taskID {
 		t.Fatalf("pending context moved to %s, want original task %s", originTaskID, taskID)
+	}
+}
+
+func TestCommentSubIssueRejectsNULOnlyTitle(t *testing.T) {
+	sourceID := dbfx.Issue(t, "source issue")
+	commentID := dbfx.Comment(t, sourceID, "source comment")
+	var preview sourceContextPreviewResponse
+	testutil.Call(t, testHandler.PreviewCommentSubIssue, withURLParam(newRequest(http.MethodGet,
+		"/api/comments/"+commentID+"/sub-issue-preview", nil), "commentId", commentID)).Want(http.StatusOK).JSON(&preview)
+
+	var response struct {
+		Error string `json:"error"`
+	}
+	testutil.Call(t, testHandler.CreateCommentSubIssue, withURLParam(newRequest(http.MethodPost,
+		"/api/comments/"+commentID+"/sub-issues", map[string]any{
+			"mode": "manual", "capture_token": preview.CaptureToken,
+			"issue": map[string]any{"title": " \x00 "},
+		}), "commentId", commentID)).Want(http.StatusBadRequest).JSON(&response)
+	if response.Error != "title is required" {
+		t.Fatalf("error = %q, want title is required", response.Error)
 	}
 }
 
@@ -365,12 +386,12 @@ func TestCommentSourceContextLifecycle(t *testing.T) {
 			PolicyRevision: 41,
 		})
 		priorHandlerProvider := testHandler.Entitlements
-		priorTaskProvider := testHandler.TaskService.Entitlements
+		priorTaskProvider := testHandler.Entitlements
 		testHandler.Entitlements = stub
-		testHandler.TaskService.Entitlements = stub
+		testHandler.Entitlements = stub
 		t.Cleanup(func() {
 			testHandler.Entitlements = priorHandlerProvider
-			testHandler.TaskService.Entitlements = priorTaskProvider
+			testHandler.Entitlements = priorTaskProvider
 		})
 
 		beforeReads, beforeUploads := store.streamCopyCalls()

@@ -103,7 +103,7 @@ func TestClaimTasksForRuntimes_MultiRuntimeDrain(t *testing.T) {
 	svc := NewTaskService(db.New(pool), pool, nil, events.New())
 	rt1, rt2 := batchClaimFixture(t, ctx, pool)
 	ids := []pgtype.UUID{util.MustParseUUID(rt1), util.MustParseUUID(rt2)}
-	got, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
+	got, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestClaimTasksForRuntimes_MultiRuntimeDrain(t *testing.T) {
 			t.Fatalf("task %d runtime = %s, want %s", i, actual, want)
 		}
 	}
-	got, err = svc.ClaimTasksForRuntimes(ctx, ids, 5)
+	got, _, err = svc.ClaimTasksForRuntimes(ctx, ids, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,14 +142,14 @@ func TestClaimTasksForRuntimes_AgentCapacityAndRefill(t *testing.T) {
 			}
 			svc := NewTaskService(db.New(pool), pool, nil, events.New())
 			ids := []pgtype.UUID{util.MustParseUUID(rt1)}
-			got, err := svc.ClaimTasksForRuntimes(ctx, ids, 20)
+			got, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 20)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(got) != capacity {
 				t.Fatalf("claimed %d, want capacity %d", len(got), capacity)
 			}
-			blocked, err := svc.ClaimTasksForRuntimes(ctx, ids, 20)
+			blocked, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 20)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -157,7 +157,7 @@ func TestClaimTasksForRuntimes_AgentCapacityAndRefill(t *testing.T) {
 				t.Fatalf("full agent claimed %d more tasks", len(blocked))
 			}
 			fx.Exec(t, `UPDATE agent_task_queue SET status='completed' WHERE id=$1`, util.UUIDToString(got[0].ID))
-			refilled, err := svc.ClaimTasksForRuntimes(ctx, ids, 20)
+			refilled, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 20)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -178,7 +178,7 @@ func TestClaimTasksForRuntimes_MaxTasksCap(t *testing.T) {
 	rt1, rt2 := batchClaimFixture(t, ctx, pool)
 	ids := []pgtype.UUID{util.MustParseUUID(rt1), util.MustParseUUID(rt2)}
 
-	got, err := svc.ClaimTasksForRuntimes(ctx, ids, 1)
+	got, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 1)
 	if err != nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestClaimTasksForRuntimes_AnyDueRuntimeChecksTheCompleteSet(t *testing.T) {
 		t.Fatalf("precondition due runtimes = %v, want [%s]", due, rt1)
 	}
 
-	claimed, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
+	claimed, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
 	if err != nil {
 		t.Fatalf("batch claim: %v", err)
 	}
@@ -292,7 +292,7 @@ func TestClaimTasksForRuntimes_EmptyReclaimDefersHintForRetry(t *testing.T) {
 		t.Fatalf("precondition due runtimes = %v, want [%s]", due, rt1)
 	}
 
-	if claimed, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{runtimeID}, 5); err != nil {
+	if claimed, _, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{runtimeID}, 5); err != nil {
 		t.Fatalf("batch claim: %v", err)
 	} else if len(claimed) != 0 {
 		t.Fatalf("claimed tasks with stale runtime heartbeat: %v", claimed)
@@ -327,11 +327,11 @@ func TestClaimTasksForRuntimes_EmptyInputs(t *testing.T) {
 	pool := newTaskClaimRacePool(t)
 	svc := NewTaskService(db.New(pool), pool, nil, events.New())
 
-	if got, err := svc.ClaimTasksForRuntimes(ctx, nil, 5); err != nil || got != nil {
+	if got, _, err := svc.ClaimTasksForRuntimes(ctx, nil, 5); err != nil || got != nil {
 		t.Fatalf("nil runtimes: got=%v err=%v, want nil,nil", got, err)
 	}
 	rt1, _ := batchClaimFixture(t, ctx, pool)
-	if got, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(rt1)}, 0); err != nil || got != nil {
+	if got, _, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(rt1)}, 0); err != nil || got != nil {
 		t.Fatalf("maxTasks=0: got=%v err=%v, want nil,nil", got, err)
 	}
 }

@@ -14,7 +14,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useWorkspaceId } from "@multica/core/hooks";
 import { MulticaBleedMark } from "@multica/ui/components/common/multica-graphics";
 import { ApiError, errorCode } from "@multica/core/api";
-import { useWorkspacePaths } from "@multica/core/paths";
+import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
 import { useModalStore } from "@multica/core/modals";
 import {
   getShortcut,
@@ -120,19 +120,23 @@ import { ARCHIVED_VIEW_PARAM, type InboxView } from "./inbox-view";
 import { useTypeLabels } from "./inbox-detail-label";
 import {
   getInboxDisplayTitle,
+  isAutopilotQuotaNotice,
   isQuickCreateOutcome,
+  isQuotaNotice,
   resolveDetailItem,
 } from "./inbox-display";
+import { AutopilotQuotaNotice } from "./autopilot-quota-notice";
+import { AppCallQuotaNotice } from "./app-call-quota-notice";
 import { InboxAppRequest } from "../../common/app-requests";
 import { useT } from "../../i18n";
-import { useIssueLimitUpgradePrompt } from "../../modals/use-issue-limit-upgrade-prompt";
+import { useLimitRecoveryPrompt } from "../../modals/use-limit-recovery-prompt";
 
 
 export function InboxPage() {
   const queryClient = useQueryClient();
   const { t } = useT("inbox");
   const { t: tCommon } = useT("common");
-  const showIssueLimitUpgradePrompt = useIssueLimitUpgradePrompt();
+  const showAutopilotQuotaRecoveryPrompt = useLimitRecoveryPrompt("autopilot_quota");
   const { searchParams, replace } = useNavigation();
   const urlIssue = searchParams.get("issue") ?? "";
   const urlView: InboxView =
@@ -376,7 +380,7 @@ export function InboxPage() {
       setSelectedKey("");
       return;
     }
-    replace(wsPaths.issueDetail(selectedKey));
+    replace(wsPaths.issueDetail(issueRouteRef({ id: selectedKey, identifier: null })));
   }, [
     viewLoading,
     viewError,
@@ -1036,10 +1040,22 @@ export function InboxPage() {
     </ErrorBoundary>
   ) : detailItem ? (
     <div className="p-6">
-      <h2 className="text-title font-semibold">{getInboxDisplayTitle(detailItem)}</h2>
+      <h2 className="text-title font-semibold">
+        {isQuotaNotice(detailItem.type)
+          ? typeLabels[detailItem.type]
+          : getInboxDisplayTitle(detailItem)}
+      </h2>
       <p className="mt-1 text-body text-muted-foreground">
         {typeLabels[detailItem.type]} · {timeAgo(detailItem.created_at)}
       </p>
+      {isAutopilotQuotaNotice(detailItem.type) ? (
+        <AutopilotQuotaNotice
+          item={detailItem}
+          onOpenRecovery={showAutopilotQuotaRecoveryPrompt}
+        />
+      ) : detailItem.type === "app_tool_calls_quota_exceeded" ? (
+        <AppCallQuotaNotice item={detailItem} />
+      ) : null}
       {detailItem.type === "project_owner_joined" && detailItem.details?.joined_by ? (
         <div className="mt-4 text-body leading-relaxed text-foreground">
           {t(($) => $.detail.project_owner_joined_body, { name: detailItem.details.joined_by })}
@@ -1086,13 +1102,6 @@ export function InboxPage() {
                   await retrySourceContextMutation.mutateAsync(detailItem.details!.task_id!);
                   toast.success(t(($) => $.toasts.source_context_retry_started));
                 } catch (error) {
-                  if (
-                    error instanceof ApiError &&
-                    errorCode(error) === "issue_limit_reached"
-                  ) {
-                    showIssueLimitUpgradePrompt();
-                    return;
-                  }
                   toast.error(
                     error instanceof ApiError &&
                       errorCode(error) === "source_context_retry_unavailable"

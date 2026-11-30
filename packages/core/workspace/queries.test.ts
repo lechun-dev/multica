@@ -78,7 +78,6 @@ describe("invalidateMemberHandover", () => {
     const client = new QueryClient();
     const affected = [
       workspaceKeys.members("ws-1"),
-      workspaceKeys.assigneeFrequency("ws-1"),
       ["issues", "ws-1", "detail", "issue-1"],
       ["projects", "ws-1", "list"],
       ["dashboard", "ws-1"],
@@ -92,7 +91,6 @@ describe("invalidateMemberHandover", () => {
     ];
     const unaffected = [
       workspaceKeys.members("ws-2"),
-      workspaceKeys.assigneeFrequency("ws-2"),
       ["issues", "ws-2", "detail", "issue-1"],
       ["projects", "ws-2", "list"],
       ["dashboard", "ws-2"],

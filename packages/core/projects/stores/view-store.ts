@@ -17,7 +17,7 @@ import { defaultStorage } from "../../platform/storage";
 // persisted state and newer components agree.
 export type ProjectLayout = "table" | "board";
 
-export type ProjectGroupBy = "none" | "status" | "priority" | "lead";
+export type ProjectGroupBy = "none" | "status" | "priority" | "lead" | "folder";
 
 export type ProjectViewMode = "compact" | "comfortable";
 
@@ -90,7 +90,7 @@ export const PROJECT_COLUMN_KEYS: readonly ProjectColumnKey[] = [
   "created",
 ];
 
-export const PROJECT_GROUP_BY_VALUES: readonly ProjectGroupBy[] = ["none", "status", "priority", "lead"];
+export const PROJECT_GROUP_BY_VALUES: readonly ProjectGroupBy[] = ["none", "status", "priority", "lead", "folder"];
 
 /** Issues count and start date are opt-in; the rest show by default. */
 export const PROJECT_DEFAULT_HIDDEN_COLUMNS: ProjectColumnKey[] = ["issues", "start_date"];

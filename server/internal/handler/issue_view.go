@@ -312,8 +312,7 @@ func (h *Handler) CreateIssueView(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListIssueViews(w http.ResponseWriter, r *http.Request) {
-	userID, ok := requireUserID(w, r)
-	if !ok {
+	if _, ok := requireUserID(w, r); !ok {
 		return
 	}
 	wsUUID, ok := parseUUIDOrBadRequest(w, h.resolveWorkspaceID(r), "workspace id")
@@ -325,7 +324,7 @@ func (h *Handler) ListIssueViews(w http.ResponseWriter, r *http.Request) {
 	if scopeType == "all" {
 		views, err := h.Queries.ListAllIssueViewsForUser(r.Context(), db.ListAllIssueViewsForUserParams{
 			WorkspaceID: wsUUID,
-			OwnerID:     parseUUID(userID),
+			OwnerID:     parseUUIDOrInvalid(h.privateViewerID(r)),
 		})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to list views")
@@ -358,7 +357,7 @@ func (h *Handler) ListIssueViews(w http.ResponseWriter, r *http.Request) {
 	views, err := h.Queries.ListIssueViewsForUser(r.Context(), db.ListIssueViewsForUserParams{
 		WorkspaceID: wsUUID,
 		ScopeType:   scopeType,
-		OwnerID:     parseUUID(userID),
+		OwnerID:     parseUUIDOrInvalid(h.privateViewerID(r)),
 		ScopeID:     scopeID,
 	})
 	if err != nil {
@@ -369,6 +368,7 @@ func (h *Handler) ListIssueViews(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	userID := requestUserID(r)
 	if h.ProjectAuth != nil && h.ProjectAuth.Enabled() && scopeType == "project" {
 		visibleProjects, err := h.visibleProjectIDSet(r.Context(), uuidToString(wsUUID), userID)
 		if err != nil {
@@ -411,7 +411,7 @@ func (h *Handler) loadIssueViewForUser(w http.ResponseWriter, r *http.Request, u
 	view, err := h.Queries.GetIssueView(r.Context(), db.GetIssueViewParams{
 		ID: idUUID, WorkspaceID: wsUUID,
 	})
-	if err != nil || !canReadIssueView(view, parseUUID(userID)) {
+	if err != nil || !canReadIssueView(view, parseUUIDOrInvalid(h.privateViewerID(r))) {
 		writeError(w, http.StatusNotFound, "view not found")
 		return db.IssueView{}, pgtype.UUID{}, false
 	}
@@ -440,16 +440,13 @@ func (h *Handler) GetIssueViewByID(w http.ResponseWriter, r *http.Request) {
 // views. Private views of others are invisible (404 in the loader), so
 // admin powers never reach them.
 func (h *Handler) canManageIssueView(r *http.Request, view db.IssueView, userID string) bool {
-	if view.OwnerID == parseUUID(userID) {
+	if view.OwnerID == parseUUID(userID) && h.requestIsUser(r, view.OwnerID) {
 		return true
 	}
 	if view.Visibility != "workspace" {
 		return false
 	}
-	member, err := h.Queries.GetMemberByUserAndWorkspace(r.Context(), db.GetMemberByUserAndWorkspaceParams{
-		UserID:      parseUUID(userID),
-		WorkspaceID: view.WorkspaceID,
-	})
+	member, err := h.getWorkspaceMember(r.Context(), userID, uuidToString(view.WorkspaceID))
 	if err != nil {
 		return false
 	}

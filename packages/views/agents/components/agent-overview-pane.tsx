@@ -486,6 +486,7 @@ export function AgentOverviewPane({
                       agent={agent}
                       members={members}
                       currentUserId={currentUserId ?? null}
+                      canEdit={currentUserId !== null && agent.owner_id === currentUserId}
                       onDirtyChange={setActiveDirty}
                       onUpdate={onUpdate}
                     />

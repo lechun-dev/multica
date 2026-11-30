@@ -2,10 +2,13 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/projectaccess"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
@@ -59,6 +62,22 @@ func (h *Handler) invokeAgentDecision(ctx context.Context, agent db.Agent, actor
 	}
 
 	if effectiveUser != "" {
+		m, err := h.getWorkspaceMember(ctx, effectiveUser, workspaceID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// The human behind the chain has left the workspace. Nothing
+			// they started may trigger new runs, including a server-side
+			// replay of comments their agent posted while they were a
+			// member, so no delegated authority may stand in for them.
+			return false
+		}
+		if err != nil {
+			return false
+		}
+		// Guests never run agents (MUL-9420), not even one they owned
+		// before becoming a guest.
+		if projectaccess.IsGuestRole(m.Role) {
+			return false
+		}
 		return h.canAccessPrivateAgent(ctx, agent, "member", effectiveUser, workspaceID)
 	}
 
@@ -314,6 +333,58 @@ func (h *Handler) autopilotDelegationAuthorityFromComment(ctx context.Context, i
 	return h.autopilotDelegationAuthority(ctx, issue, comment.AuthorType, uuidToString(comment.AuthorID), task)
 }
 
+func (h *Handler) requestRepresentsUser(r *http.Request, userID string, workspaceID pgtype.UUID) (bool, error) {
+	switch r.Header.Get("X-Actor-Source") {
+	case "":
+		return true, nil
+	case "task_token":
+	default:
+		return false, nil
+	}
+	notFound := func(err error) (bool, error) {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	taskID, err := util.ParseUUID(r.Header.Get("X-Task-ID"))
+	if err != nil {
+		return false, nil
+	}
+	task, err := h.Queries.GetAgentTask(r.Context(), taskID)
+	if err != nil {
+		return notFound(err)
+	}
+	if isTerminalTaskStatus(task.Status) ||
+		!task.OriginatorUserID.Valid || uuidToString(task.OriginatorUserID) != userID ||
+		uuidToString(task.AgentID) != r.Header.Get("X-Agent-ID") {
+		return false, nil
+	}
+	if run, ok := h.taskRun(r); !ok || !run.ActsAs(task.OriginatorUserID) {
+		return false, nil
+	}
+	runtime, err := h.Queries.GetAgentRuntimeForWorkspace(r.Context(), db.GetAgentRuntimeForWorkspaceParams{
+		ID: task.RuntimeID, WorkspaceID: workspaceID,
+	})
+	if err != nil {
+		return notFound(err)
+	}
+	return runtime.OwnerID.Valid && uuidToString(runtime.OwnerID) == userID, nil
+}
+
+// isTerminalTaskStatus reports whether a task has finished, in any of the three
+// ways it can. Mirrors the agent_task_queue status CHECK constraint; a status the
+// constraint does not know is treated as NOT terminal so an added in-flight state
+// keeps working (an added terminal state would need adding here, which the invoke
+// gate's fail-closed default makes visible rather than silent).
+func isTerminalTaskStatus(status string) bool {
+	switch status {
+	case "completed", "failed", "cancelled":
+		return true
+	}
+	return false
+}
+
 // commentSourceTaskID returns the agent's currently-executing task (from the
 // server-trusted X-Task-ID header), else an invalid UUID. This is the exact
 // lineage CreateComment stamps onto source_task_id, so an edit re-stamps what a
@@ -322,10 +393,9 @@ func (h *Handler) autopilotDelegationAuthorityFromComment(ctx context.Context, i
 //
 // The task is NOT required to be running on the edited comment's issue: the
 // stamp records "which run wrote this", and a run may legitimately write on
-// another issue. Authority rules that additionally require same-issue work keep
-// that check themselves — autopilotDelegationAuthority verifies
-// task.issue_id == issue.id before granting the autopilot creator's invoke
-// rights, so a cross-issue lineage still fails closed there (MUL-4857).
+// another issue. That is safe for the invoke gate because the gate keys on the
+// task's own originator (MUL-6951) — a human who already holds those rights —
+// rather than on a same-issue binding standing in for one.
 func (h *Handler) commentSourceTaskID(r *http.Request) pgtype.UUID {
 	task, ok := h.taskFromRequestHeader(r)
 	if !ok {

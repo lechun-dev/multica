@@ -56,6 +56,7 @@ const (
 	ReasonQueued                    = dispatch.ReasonQueued
 	ReasonCoalesced                 = dispatch.ReasonCoalesced
 	ReasonDeferred                  = dispatch.ReasonDeferred
+	ReasonRunSuppressed             = dispatch.ReasonRunSuppressed
 	ReasonSteered                   = dispatch.ReasonSteered
 	ReasonInvocationNotAllowed      = dispatch.ReasonInvocationNotAllowed
 	ReasonTaskPermissionDenied      = dispatch.ReasonTaskPermissionDenied
@@ -71,6 +72,7 @@ const (
 	ReasonSelfTriggerSuppressed     = dispatch.ReasonSelfTriggerSuppressed
 	ReasonIssueInTriage             = dispatch.ReasonIssueInTriage
 	ReasonProjectAccessBlocked      = dispatch.ReasonProjectAccessBlocked
+	ReasonHandedToLeader            = dispatch.ReasonHandedToLeader
 	ReasonInternalError             = dispatch.ReasonInternalError
 )
 

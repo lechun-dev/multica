@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type {
   InstallUpdateResult,
   ManualUpdateCheckResult,
+  UpdaterDownloadState,
   UpdaterPreferences,
 } from "../shared/updater-types";
 import {
@@ -35,6 +36,8 @@ import {
   type DesktopVariant,
 } from "../shared/desktop-identity";
 import type { DaemonInstallPrep } from "./update-install-gate";
+import { classifyUpdaterError } from "./updater-errors";
+import { type DialogLocale, resolveDialogLocale } from "./dialog-locale";
 
 // Silent background updates: electron-updater downloads on its own as soon
 // as `update-available` fires; we only surface UI when the package is fully
@@ -77,8 +80,11 @@ export function configureDesktopUpdateChannel(
   }
 
   // Preserve the official distribution's existing architecture feeds.
+  // Selecting a channel enables downgrades as a side effect; the feed isolates
+  // an architecture, not a release train, so versions stay monotonic.
   if (platform === "win32" && arch === "arm64") {
     updater.channel = "latest-arm64";
+    updater.allowDowngrade = false;
   }
   if (platform === "darwin" && arch === "x64") {
     updater.channel = "latest-x64";
@@ -170,21 +176,97 @@ export interface SetupAutoUpdaterOptions {
   platform?: NodeJS.Platform;
 }
 
+const BUSY_INSTALL_COPY: Record<
+  DialogLocale,
+  {
+    title: string;
+    installNow: string;
+    cancel: string;
+    message: (count: number) => string;
+    detail: string;
+  }
+> = {
+  en: {
+    title: "Install update",
+    installNow: "Install now",
+    cancel: "Cancel",
+    message: (count) =>
+      `${count} ${count === 1 ? "run is" : "runs are"} active on this device.`,
+    detail: "Installing now stops the daemon and interrupts active runs.",
+  },
+  "zh-Hans": {
+    title: "安装更新",
+    installNow: "立即安装",
+    cancel: "取消",
+    message: (count) => `此设备上有 ${count} 次运行尚未结束。`,
+    detail: "立即安装会停止守护进程并中断这些运行。",
+  },
+  "zh-Hant": {
+    title: "安裝更新",
+    installNow: "立即安裝",
+    cancel: "取消",
+    message: (count) => `此裝置上有 ${count} 次執行尚未結束。`,
+    detail: "立即安裝會停止守護進程並中斷這些執行。",
+  },
+  ja: {
+    title: "アップデートをインストール",
+    installNow: "今すぐインストール",
+    cancel: "キャンセル",
+    message: (count) => `このデバイスで ${count} 件の実行が進行中です。`,
+    detail: "今すぐインストールするとデーモンが停止し、実行中の処理が中断されます。",
+  },
+  ko: {
+    title: "업데이트 설치",
+    installNow: "지금 설치",
+    cancel: "취소",
+    message: (count) => `이 기기에서 ${count}개의 실행이 진행 중입니다.`,
+    detail: "지금 설치하면 데몬이 중지되고 진행 중인 실행이 중단됩니다.",
+  },
+  fr: {
+    title: "Installer la mise à jour",
+    installNow: "Installer maintenant",
+    cancel: "Annuler",
+    message: (count) =>
+      count === 1
+        ? "1 exécution est en cours sur cet appareil."
+        : `${count} exécutions sont en cours sur cet appareil.`,
+    detail: "L'installation immédiate arrête le démon et interrompt les exécutions en cours.",
+  },
+  es: {
+    title: "Instalar actualización",
+    installNow: "Instalar ahora",
+    cancel: "Cancelar",
+    message: (count) =>
+      count === 1
+        ? "Hay 1 ejecución activa en este dispositivo."
+        : `Hay ${count} ejecuciones activas en este dispositivo.`,
+    detail: "Instalar ahora detiene el daemon e interrumpe las ejecuciones activas.",
+  },
+  ru: {
+    title: "Установить обновление",
+    installNow: "Установить сейчас",
+    cancel: "Отмена",
+    message: (count) => `На этом устройстве активно запусков: ${count}.`,
+    detail: "Установка сейчас остановит демон и прервёт активные запуски.",
+  },
+};
+
 export function createElectronBusyInstallPrompt(
   showMessageBox: (
     options: MessageBoxOptions,
   ) => Promise<{ response: number }>,
+  getPreferredLanguage: () => string = () => "en",
 ): (activeTasks: number) => Promise<boolean> {
   return async (activeTasks) => {
-    const tasks = activeTasks === 1 ? "1 agent task is" : `${activeTasks} agent tasks are`;
+    const copy = BUSY_INSTALL_COPY[resolveDialogLocale(getPreferredLanguage())];
     const { response } = await showMessageBox({
       type: "question",
-      buttons: ["Install now", "Cancel"],
+      buttons: [copy.installNow, copy.cancel],
       defaultId: 1,
       cancelId: 1,
-      title: "Install update",
-      message: `${tasks} running on this computer.`,
-      detail: "Installing now stops the local runtime and interrupts these tasks.",
+      title: copy.title,
+      message: copy.message(activeTasks),
+      detail: copy.detail,
     });
     return response === 0;
   };
@@ -193,6 +275,7 @@ export function createElectronBusyInstallPrompt(
 type RendererChannel =
   | "updater:update-available"
   | "updater:download-progress"
+  | "updater:download-state"
   | "updater:update-downloaded"
   | "updater:update-error";
 
@@ -277,36 +360,6 @@ function requestMacUpdateWithElectron(url: URL): Promise<IncomingMessage> {
     request.end();
   });
 }
-
-// Single-flight guard around checkForUpdates(). With autoDownload=true the
-// startup, periodic, and manual triggers can all kick off downloads, and
-// overlapping calls have caused duplicate download warnings in the past
-// (see electronjs.org/docs/latest/api/auto-updater). Coalesce concurrent
-// callers onto the same in-flight promise.
-let inFlightCheck: Promise<unknown> | null = null;
-function checkForUpdatesOnce(): Promise<unknown> {
-  if (inFlightCheck) return inFlightCheck;
-  const p = autoUpdater
-    .checkForUpdates()
-    .then((result) => {
-      // checkForUpdates resolves as soon as metadata is fetched; the actual
-      // download (when autoDownload=true) is exposed on result.downloadPromise.
-      // Without a handler a download failure becomes an unhandled rejection
-      // in the main process — Node may terminate it on future versions.
-      void (result as { downloadPromise?: Promise<unknown> } | null)?.downloadPromise?.catch(
-        (err) => {
-          console.error("Failed to download update:", err);
-        },
-      );
-      return result;
-    })
-    .finally(() => {
-      if (inFlightCheck === p) inFlightCheck = null;
-    });
-  inFlightCheck = p;
-  return p;
-}
-
 export function setupAutoUpdater(
   getMainWindows: () => readonly BrowserWindow[],
   options: SetupAutoUpdaterOptions = {},
@@ -315,6 +368,34 @@ export function setupAutoUpdater(
   const broadcast = (channel: RendererChannel, payload: unknown) => {
     for (const win of getMainWindows()) sendToLiveRenderer(win, channel, payload);
   };
+  let downloadState: UpdaterDownloadState = { status: "idle" };
+  const setDownloadState = (state: UpdaterDownloadState) => {
+    downloadState = state;
+    broadcast("updater:download-state", state);
+  };
+  const reportDownloadFailure = (err: unknown) => {
+    if (downloadState.status === "downloading") {
+      setDownloadState({ status: "error", reason: classifyUpdaterError(err) });
+    }
+  };
+  // Startup, periodic, and manual checks share one in-flight metadata request.
+  let inFlightCheck: ReturnType<typeof autoUpdater.checkForUpdates> | null = null;
+  function checkForUpdatesOnce(): ReturnType<typeof autoUpdater.checkForUpdates> {
+    if (inFlightCheck) return inFlightCheck;
+    const pending = autoUpdater.checkForUpdates().then((result) => {
+      // Metadata resolves before the automatic download. Handle rejection even
+      // when a provider does not emit an error event for that failure.
+      void result?.downloadPromise?.catch((err) => {
+        console.error("Failed to download update:", err);
+        reportDownloadFailure(err);
+      });
+      return result;
+    }).finally(() => {
+      if (inFlightCheck === pending) inFlightCheck = null;
+    });
+    inFlightCheck = pending;
+    return pending;
+  }
   const platform = options.platform ?? process.platform;
   // Only Windows locks a running executable against replacement; macOS and
   // Linux keep their existing update path untouched.
@@ -502,6 +583,7 @@ export function setupAutoUpdater(
   }
 
   autoUpdater.on("update-available", (info) => {
+    setDownloadState({ status: "downloading", version: info.version });
     // Forwarded for renderer-side state tracking only; the notification UI
     // does not render an "available" affordance with autoDownload=true.
     broadcast("updater:update-available", {
@@ -512,12 +594,14 @@ export function setupAutoUpdater(
       macUpdateInfo = info;
       void (async () => {
         await downloadMacUpdateOnce(info);
+        setDownloadState({ status: "downloaded", version: info.version });
         broadcast("updater:update-downloaded", {
           version: info.version,
           releaseNotes: info.releaseNotes,
         });
       })().catch((err) => {
         console.error("Failed to download macOS update:", err);
+        reportDownloadFailure(err);
         broadcast("updater:update-error", {
           message: formatUpdaterError(err),
         });
@@ -540,6 +624,7 @@ export function setupAutoUpdater(
 
   autoUpdater.on("update-downloaded", (info: UpdateDownloadedEvent) => {
     updateReadyToInstall = true;
+    setDownloadState({ status: "downloaded", version: info.version });
     broadcast("updater:update-downloaded", {
       version: info.version,
       releaseNotes: info.releaseNotes,
@@ -548,10 +633,13 @@ export function setupAutoUpdater(
 
   autoUpdater.on("error", (err) => {
     console.error("Auto-updater error:", err);
+    reportDownloadFailure(err);
     broadcast("updater:update-error", {
       message: formatUpdaterError(err),
     });
   });
+
+  ipcMain.handle("updater:get-download-state", (): UpdaterDownloadState => downloadState);
 
   // Retained for IPC back-compat with older renderer bundles. On macOS this
   // also provides an explicit retry for the custom download path.
@@ -559,6 +647,7 @@ export function setupAutoUpdater(
     if (!useMacCustomUpdater) return autoUpdater.downloadUpdate();
     if (!macUpdateInfo) throw new Error("No macOS update is available to download");
     const update = await downloadMacUpdateOnce(macUpdateInfo);
+    setDownloadState({ status: "downloaded", version: macUpdateInfo.version });
     broadcast("updater:update-downloaded", {
       version: macUpdateInfo.version,
       releaseNotes: macUpdateInfo.releaseNotes,
@@ -644,7 +733,7 @@ export function setupAutoUpdater(
 
   ipcMain.handle("updater:check", async (): Promise<ManualUpdateCheckResult> => {
     if (!updatesAvailable) {
-      return { ok: false, error: privateDeploymentUpdateMessage };
+      return { ok: false, error: privateDeploymentUpdateMessage, reason: "unavailable" };
     }
     try {
       const result = (await checkForUpdatesOnce()) as
@@ -662,11 +751,14 @@ export function setupAutoUpdater(
         currentVersion,
         latestVersion: result?.updateInfo.version ?? currentVersion,
         available: result?.isUpdateAvailable ?? false,
+        downloadState,
       };
     } catch (err) {
+      console.error("Manual update check failed:", err);
       return {
         ok: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: "Unable to check for updates. Please try again later.",
+        reason: classifyUpdaterError(err),
       };
     }
   });

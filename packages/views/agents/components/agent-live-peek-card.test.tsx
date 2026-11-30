@@ -22,6 +22,7 @@ vi.mock("@multica/core/paths", async () => {
   );
   return {
     ...actual,
+    issueRouteRef: (issue: { id: string; identifier?: string | null }) => issue.identifier || issue.id,
     // 2026-09-11 coder(lq): The shared visibility hook also consumes the
     // workspace slug; expose it without requiring a router in this unit test.
     useWorkspaceSlug: () => "test",
@@ -215,7 +216,7 @@ describe("AgentLivePeekCard", () => {
     expect(screen.getByText("Working")).toBeInTheDocument();
     // identifier + title both render under the same link.
     const link = screen.getByRole("link", { name: /MUL-42/ });
-    expect(link).toHaveAttribute("href", "/test/issues/issue-42");
+    expect(link).toHaveAttribute("href", "/test/issues/MUL-42");
     expect(link.textContent).toContain("Wire up live peek");
   });
 

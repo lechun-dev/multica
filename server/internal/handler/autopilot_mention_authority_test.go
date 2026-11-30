@@ -148,13 +148,17 @@ func setCommentSourceTask(t *testing.T, fx *autopilotDelegationFixture, sourceTa
 
 // seedTaskOnIssue inserts a running task for the given agent on the given issue
 // and returns its id, for building foreign-lineage negative cases.
-func seedTaskOnIssue(t *testing.T, agentID, issueID, runtimeID string) string {
+func seedTaskOnIssue(t *testing.T, agentID, issueID, runtimeID string, originatorUserID ...string) string {
 	t.Helper()
 	var taskID string
+	originator := ""
+	if len(originatorUserID) > 0 {
+		originator = originatorUserID[0]
+	}
 	if err := testPool.QueryRow(context.Background(), `
-		INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status, priority)
-		VALUES ($1, $2, $3, 'running', 0) RETURNING id
-	`, agentID, runtimeID, issueID).Scan(&taskID); err != nil {
+		INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status, priority, originator_user_id, accountable_user_id)
+		VALUES ($1, $2, $3, 'running', 0, NULLIF($4, '')::uuid, NULLIF($4, '')::uuid) RETURNING id
+	`, agentID, runtimeID, issueID, originator).Scan(&taskID); err != nil {
 		t.Fatalf("seed task on issue: %v", err)
 	}
 	t.Cleanup(func() { testPool.Exec(context.Background(), `DELETE FROM agent_task_queue WHERE id = $1`, taskID) })

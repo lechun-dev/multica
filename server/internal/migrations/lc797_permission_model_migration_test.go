@@ -14,38 +14,38 @@ import (
 )
 
 var lc797MigrationStems = []string{
-	"705_projectauth_issue_policies",
-	"706_projectauth_issue_policies_unique",
-	"707_projectauth_grant_constraints",
-	"708_projectauth_grant_constraints_unique",
-	"709_projectauth_grant_constraints_expiry_index",
-	"710_projectauth_access_requests",
-	"711_projectauth_access_requests_id_unique",
-	"712_projectauth_access_requests_pending_resource_index",
-	"713_projectauth_access_requests_principal_index",
-	"714_projectauth_access_requests_idempotency_unique",
-	"715_projectauth_task_roles",
-	"716_projectauth_task_roles_unique",
-	"717_projectauth_task_role_permissions",
-	"718_projectauth_task_role_permissions_unique",
-	"719_projectauth_task_system_roles_seed",
+	"806_projectauth_issue_policies",
+	"807_projectauth_issue_policies_unique",
+	"808_projectauth_grant_constraints",
+	"809_projectauth_grant_constraints_unique",
+	"810_projectauth_grant_constraints_expiry_index",
+	"811_projectauth_access_requests",
+	"812_projectauth_access_requests_id_unique",
+	"813_projectauth_access_requests_pending_resource_index",
+	"814_projectauth_access_requests_principal_index",
+	"815_projectauth_access_requests_idempotency_unique",
+	"816_projectauth_task_roles",
+	"817_projectauth_task_roles_unique",
+	"818_projectauth_task_role_permissions",
+	"819_projectauth_task_role_permissions_unique",
+	"820_projectauth_task_system_roles_seed",
 }
 
 func TestLC797PermissionModelMigrationsRespectPrivateSchemaContract(t *testing.T) {
 	tableMigrations := map[string][]string{
-		"705_projectauth_issue_policies.up.sql": {
+		"806_projectauth_issue_policies.up.sql": {
 			"CREATE TABLE", "projectauth_issue_policies", "project_access_mode", "policy_version",
 		},
-		"707_projectauth_grant_constraints.up.sql": {
+		"808_projectauth_grant_constraints.up.sql": {
 			"CREATE TABLE", "projectauth_grant_constraints", "grant_id", "expires_at", "origin_kind", "origin_id",
 		},
-		"710_projectauth_access_requests.up.sql": {
+		"811_projectauth_access_requests.up.sql": {
 			"CREATE TABLE", "projectauth_access_requests", "requester_user_id", "requested_role_key", "status", "idempotency_key",
 		},
-		"715_projectauth_task_roles.up.sql": {
+		"816_projectauth_task_roles.up.sql": {
 			"CREATE TABLE", "projectauth_task_roles", "workspace_id", "role_key", "is_system",
 		},
-		"717_projectauth_task_role_permissions.up.sql": {
+		"818_projectauth_task_role_permissions.up.sql": {
 			"CREATE TABLE", "projectauth_task_role_permissions", "role_id", "permission",
 		},
 	}
@@ -68,15 +68,15 @@ func TestLC797PermissionModelMigrationsRespectPrivateSchemaContract(t *testing.T
 
 func TestLC797IndexesUseOneConcurrentStatementPerMigration(t *testing.T) {
 	indexMigrations := []string{
-		"706_projectauth_issue_policies_unique.up.sql",
-		"708_projectauth_grant_constraints_unique.up.sql",
-		"709_projectauth_grant_constraints_expiry_index.up.sql",
-		"711_projectauth_access_requests_id_unique.up.sql",
-		"712_projectauth_access_requests_pending_resource_index.up.sql",
-		"713_projectauth_access_requests_principal_index.up.sql",
-		"714_projectauth_access_requests_idempotency_unique.up.sql",
-		"716_projectauth_task_roles_unique.up.sql",
-		"718_projectauth_task_role_permissions_unique.up.sql",
+		"807_projectauth_issue_policies_unique.up.sql",
+		"809_projectauth_grant_constraints_unique.up.sql",
+		"810_projectauth_grant_constraints_expiry_index.up.sql",
+		"812_projectauth_access_requests_id_unique.up.sql",
+		"813_projectauth_access_requests_pending_resource_index.up.sql",
+		"814_projectauth_access_requests_principal_index.up.sql",
+		"815_projectauth_access_requests_idempotency_unique.up.sql",
+		"817_projectauth_task_roles_unique.up.sql",
+		"819_projectauth_task_role_permissions_unique.up.sql",
 	}
 	statementPattern := regexp.MustCompile(`(?is)^\s*(?:--[^\n]*\n\s*)*CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\b.*;\s*$`)
 

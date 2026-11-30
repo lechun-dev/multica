@@ -142,7 +142,7 @@ describe("HelpLauncher", () => {
 
   it("links to the current site's changelog on web", () => {
     render(<HelpLauncher />);
-    expect(screen.getByRole("link", { name: /Change log/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Changelog/ })).toHaveAttribute(
       "href",
       "/changelog",
     );
@@ -156,7 +156,7 @@ describe("HelpLauncher", () => {
     expect(screen.queryByText("Desktop app")).not.toBeInTheDocument();
     expect(screen.queryByText("Docs")).not.toBeInTheDocument();
     expect(screen.queryByText("Discord")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Change log/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Changelog/ })).toHaveAttribute(
       "href",
       "https://mission.lechun.cc/changelog",
     );

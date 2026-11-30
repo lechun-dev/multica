@@ -47,6 +47,18 @@ WHERE workspace_id = @workspace_id
   AND period_end = @period_end
 RETURNING *;
 
+-- name: MarkAutopilotQuotaRejectionNotified :one
+-- rejection_notified_limit records the limit the notice was sent at, so a
+-- per-limit notification policy can notify again after the limit changes.
+UPDATE autopilot_quota_period
+SET rejection_notified_at = now(),
+	rejection_notified_limit = sqlc.narg('notified_limit')::bigint,
+	updated_at = now()
+WHERE workspace_id = @workspace_id
+	AND period_start = @period_start
+	AND period_end = @period_end
+RETURNING *;
+
 -- name: ConsumeAutopilotQuotaReservation :one
 -- used_count is monotonic within a period: consuming a reserved slot is the
 -- only write that changes it, and no release path decrements it.

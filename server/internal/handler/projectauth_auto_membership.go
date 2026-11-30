@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -686,12 +687,13 @@ func (h *Handler) IssueAccessBeforeCommitForChannel() func(context.Context, pgx.
 // 2026-08-27 coder(lq): Ordinary issue updates do not otherwise need a
 // transaction. Open one only while project authorization is enabled so the
 // issue assignment/mention and its inherited project role cannot diverge.
-func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, subjects ...projectauth.Subject) (db.Issue, error) {
+func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, rawFields map[string]json.RawMessage, subjects ...projectauth.Subject) (db.Issue, error) {
 	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
 		// The shared guard also stops an issue's wakeups in the same
 		// transaction when this write closes it, and re-checks a duplicate
 		// mark under the row locks.
-		return h.updateIssueWithStatusGuard(ctx, workspaceID, statusKey, params)
+		issue, _, err := h.updateIssueWithStatusGuardFields(ctx, workspaceID, statusKey, params, rawFields, false)
+		return issue, err
 	}
 	if h.TxStarter == nil {
 		return db.Issue{}, errors.New("project access issue update requires transaction starter")

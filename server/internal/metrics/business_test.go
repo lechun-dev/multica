@@ -223,6 +223,8 @@ func TestBusinessMetricsRegistryExposesAllFamilies(t *testing.T) {
 	m.RecordEntitlementVersionRegression()
 	m.RecordAutopilotQuotaDecision("observe", "manual", "admitted")
 	m.RecordIssueWindowDecision("observe", "list", "would_block")
+	m.RecordStorageQuotaSum("upload", "ok", 0.002)
+	m.RecordStorageQuotaDecision("enforce", "upload", "rejected")
 	m.ObserveRuntimeSweepStage(RuntimeSweepStageLiveness, time.Second, 2, 1)
 	m.RecordProjectAuthorizationDecision("resolve", "allow")
 	m.RecordProjectAuthorizationShadow("single", "match_allow")

@@ -128,8 +128,8 @@ const unarchiveMutate = vi.fn();
 const retrySourceContextMutateAsync = vi.fn();
 const showIssueLimitUpgradePrompt = vi.hoisted(() => vi.fn());
 
-vi.mock("../../modals/use-issue-limit-upgrade-prompt", () => ({
-  useIssueLimitUpgradePrompt: () => showIssueLimitUpgradePrompt,
+vi.mock("../../modals/use-limit-recovery-prompt", () => ({
+  useLimitRecoveryPrompt: () => showIssueLimitUpgradePrompt,
 }));
 
 vi.mock("@multica/core/inbox/mutations", () => {
@@ -952,7 +952,7 @@ describe("InboxPage", () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  it("shows issue-limit recovery when a source-context retry is rejected", async () => {
+  it("reports a rejected source-context retry instead of opening issue-limit recovery", async () => {
     reset();
     retrySourceContextMutateAsync.mockRejectedValue(
       new ApiError(
@@ -980,8 +980,8 @@ describe("InboxPage", () => {
     fireEvent.click(screen.getByTestId("retry-source-context"));
 
     await act(async () => undefined);
-    expect(showIssueLimitUpgradePrompt).toHaveBeenCalledTimes(1);
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(showIssueLimitUpgradePrompt).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it.each(["mentioned", "new_comment", "task_access_request"] as const)("offers access-request and cleanup fallbacks for %s notifications", (type) => {

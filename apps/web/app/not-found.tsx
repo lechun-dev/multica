@@ -17,7 +17,7 @@ export default function NotFound() {
         {t(($) => $.not_found.description)}
       </p>
       <Link href="/" className={buttonVariants({ className: "mt-2" })}>
-        Back to {PRODUCT_NAME}
+        {`Back to ${PRODUCT_NAME}`}
       </Link>
     </main>
   );

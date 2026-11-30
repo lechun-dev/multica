@@ -7,11 +7,11 @@
     "submit": "ワークスペースを作成",
     "submitting": "作成中...",
     "errors": {
+      "slug_conflict_toast": "別のワークスペースURLを選択してください",
+      "create_failed": "ワークスペースを作成できませんでした",
       "slug_format": "小文字、数字、ハイフンのみ使用できます",
       "slug_taken": "このワークスペースURLはすでに使用されています。",
-      "slug_reserved": "このワークスペースURLは予約されているため使用できません。",
-      "slug_conflict_toast": "別のワークスペースURLを選択してください",
-      "create_failed": "ワークスペースを作成できませんでした"
+      "slug_reserved": "このワークスペースURLは予約されているため使用できません。"
     }
   },
   "new_page": {

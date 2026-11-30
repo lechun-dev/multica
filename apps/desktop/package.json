@@ -1,7 +1,7 @@
 {
   "name": "@multica/desktop",
   "productName": "Multica",
-  "version": "0.9.0",
+  "version": "0.13.0",
   "private": true,
   "description": "MissionOS Desktop — native desktop client for the MissionOS platform.",
   "homepage": "https://mission.lechun.cc",
@@ -48,6 +48,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/source-serif-4": "^5.2.9",
     "@multica/core": "workspace:*",
+    "@multica/ee": "workspace:*",
     "@multica/ui": "workspace:*",
     "@multica/views": "workspace:*",
     "@tanstack/react-query": "catalog:",

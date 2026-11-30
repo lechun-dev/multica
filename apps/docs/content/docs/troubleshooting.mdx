@@ -45,6 +45,8 @@ multica daemon status --output json
 multica daemon logs --lines 100
 ```
 
+If the CLI cannot verify the token, check the reported error before signing in again.
+
 Common causes include:
 
 - The CLI has not signed in, or the token stored on this machine has expired.
@@ -65,6 +67,8 @@ Self-hosted deployments should also request the API's `/health` from the **execu
 ```bash
 multica config show
 ```
+
+On macOS, if daemon logs say `connect: no route to host` while `curl -fsS <server-url>/health` succeeds from a terminal on the same Mac, collect both results from the same time window. Include how the daemon was launched (Desktop, login service, or terminal) and the macOS and daemon versions. The shell result only confirms connectivity for that shell process.
 
 </Accordion>
 <Accordion title={<><code>multica setup</code> reports the server is not reachable</>} id="multica-setup-reports-the-server-is-not-reachable" value="multica-setup-reports-the-server-is-not-reachable">
@@ -114,19 +118,19 @@ If that succeeds, set `GODEBUG=tlsmlkem=0` permanently for the user that runs th
 <Accordions>
 <Accordion title="Issue does not start executing" id="issue-does-not-start-executing" value="issue-does-not-start-executing">
 
-Open the issue's **execution log** and check the task's current status and what it is waiting for.
+Open the issue's **execution log** and check the run's current status and what it is waiting for.
 
 <Tabs items={["queued", "waiting_local_directory"]}>
 <Tab value="queued">
 
-`queued` means the task is still waiting for a runtime to claim it. Check in order:
+`queued` means the run is still waiting for a runtime to claim it. Check in order:
 
 1. Is the runtime the agent is bound to online?
 2. Did the runtime detect the AI coding tool the agent is configured with?
 3. Does the agent still have concurrency headroom?
 4. Does the daemon still have global execution capacity?
 
-An agent runs at most 6 tasks concurrently by default; a single daemon runs at most 20. At the limit, new tasks stay in the queue until a running one finishes. Tasks also keep queueing while the runtime is offline; they only fail once that runtime has stopped heartbeating for longer than the reconnect grace and the task has itself waited that long, so a long queue behind a busy runtime is never expired for waiting, and assigning work to a machine that is already offline still leaves a full grace to bring it back.
+An agent executes at most 6 runs concurrently by default; a single daemon executes at most 20. At the limit, new runs stay in the queue until an active one finishes. Runs also keep queueing while the runtime is offline; they only fail once that runtime has stopped heartbeating for longer than the reconnect grace and the run has itself waited that long, so a long queue behind a busy runtime is never expired for waiting, and assigning work to a machine that is already offline still leaves a full grace to bring it back.
 
 ```bash
 multica daemon status --output json
@@ -139,11 +143,11 @@ If the runtime list is missing an expected tool, first confirm the tool runs and
 </Tab>
 <Tab value="waiting_local_directory">
 
-This means another in-flight task is using the same local directory. Multica waits for the directory lock to be released so two agents never modify the same files at once.
+Before startup, this run is waiting for its local directory or a free daemon execution slot. The `held by task ...` hint identifies the holder seen when the directory wait began; it does not track current ownership.
 
-This wait only exists in the directory's `in_place` ("Direct") mode. If the directory is a git repository, switching the resource to `worktree` ("Parallel") removes the queue altogether: each task gets its own worktree and hands its work back as a branch, so nothing waits on anything. See [Project resources](/project-resources#how-tasks-share-the-directory).
+Direct (`in_place`) runs serialize writes to the same directory. Parallel (`worktree`) runs use separate checkouts, but preparing a source snapshot can still wait when that source path is shared with Direct runs. See [Project resources](/project-resources#how-runs-share-the-directory).
 
-Otherwise you just wait for the earlier task to finish. If it is stuck, stop it from its execution log, or pick a different local directory for the current agent. This directory mutex lives in the daemon's memory — no lock file is written to disk. If you suspect stale lock state, `multica daemon restart` releases it; there is nothing to delete manually.
+Check whether the indicated holder is still running before stopping it. If it is genuinely stuck, stop it from its execution log or choose a different local directory. If the directory is free but the daemon is executing other work, wait for capacity. The directory mutex lives in daemon memory; there is no lock file to delete. Use `multica daemon restart` for a confirmed stale in-memory lock.
 
 </Tab>
 </Tabs>
@@ -159,7 +163,16 @@ An online daemon does not mean the tool itself works. Open the run's detailed re
 - Whether the local working directory exists and is writable.
 - Whether the agent's custom arguments or environment variables are valid.
 
-Run the same tool directly in a terminal on the executing computer first. If the tool cannot start on its own, fix its sign-in or configuration, then retry the task from the execution log.
+Run the same tool directly in a terminal on the executing computer first. If the tool cannot start on its own, fix its sign-in or configuration, then retry the run from the execution log.
+
+</Accordion>
+<Accordion title="AI coding tool times out behind a macOS proxy" id="ai-coding-tool-times-out-behind-a-macos-proxy" value="ai-coding-tool-times-out-behind-a-macos-proxy">
+
+If an AI coding tool such as Grok works in a terminal but times out in Multica Desktop, check whether the terminal exports proxy variables. On macOS, the local daemon and the tools it starts inherit environment variables from their launcher. Starting Desktop from the Dock does not load your shell exports or turn macOS Network proxy settings into environment variables.
+
+For a single agent, add the proxy variables its tool needs under [Environment variables](/agents-create#environment-variables-and-credentials), for example `HTTPS_PROXY=http://127.0.0.1:7897` for a local HTTP proxy. Use your actual proxy address. If you host Multica locally, add the local hosts that should connect directly to `NO_PROXY`, for example `localhost,127.0.0.1,::1`. Start a new run to apply the changes.
+
+These settings apply only to that agent's tool process, not to the daemon. If the daemon needs the proxy to reach the Multica server, or to fetch up-to-date model lists (it fetches them with its own environment), configure the daemon's launch environment separately. For a daemon that starts at login, see [Start at login](/daemon-runtimes#autostart).
 
 </Accordion>
 <Accordion title="Runs hang on macOS after a CLI upgrade" id="runs-hang-on-macos-after-a-cli-upgrade" value="runs-hang-on-macos-after-a-cli-upgrade">
@@ -195,7 +208,7 @@ Until Hermes fixes this upstream, you can avoid the rebuilds by setting `memory.
 <Accordions>
 <Accordion title="Realtime updates stop working" id="realtime-updates-stop-working" value="realtime-updates-stop-working">
 
-If tasks still execute but comments and status changes no longer appear live, the WebSocket is usually not connected.
+If runs still execute but comments and status changes no longer appear live, the WebSocket is usually not connected.
 
 Check the `/ws` connection under **Network → WS** in the browser's developer tools. For self-hosted deployments, focus on:
 
@@ -251,7 +264,7 @@ With Docker Compose, the default `backend_uploads` volume stores local attachmen
 </Accordion>
 <Accordion title="Usage shows zero" id="usage-shows-zero" value="usage-shows-zero">
 
-The Usage page reads hourly rollups, not each task's raw usage. Check the raw data and the rollup table first:
+The Usage page reads hourly rollups, not each run's raw usage. Check the raw data and the rollup table first:
 
 ```sql
 SELECT count(*) FROM task_usage;
@@ -339,5 +352,5 @@ If you still cannot pin it down, search existing issues or file a new one on [Gi
 ## Next steps
 
 - [Daemon and runtimes](/daemon-runtimes) — how runtimes register and report online status.
-- [Tasks](/tasks) — status, timeout, and failure reference.
+- [Runs](/tasks) — status, timeout, and failure reference.
 - [Environment variables](/environment-variables) — the full self-hosting configuration reference.

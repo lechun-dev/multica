@@ -4,6 +4,14 @@ export interface UpdaterPreferences {
   updatesAvailable?: boolean;
 }
 
+export type UpdaterFailureReason = "unavailable" | "network" | "unknown";
+
+export type UpdaterDownloadState =
+  | { status: "idle" }
+  | { status: "downloading"; version: string }
+  | { status: "downloaded"; version: string }
+  | { status: "error"; reason: UpdaterFailureReason };
+
 export type InstallUpdateResult =
   | { success: true }
   | { success: false; error: string };
@@ -14,5 +22,6 @@ export type ManualUpdateCheckResult =
       currentVersion: string;
       latestVersion: string;
       available: boolean;
+      downloadState: UpdaterDownloadState;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; reason: UpdaterFailureReason };

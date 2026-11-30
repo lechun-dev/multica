@@ -53,6 +53,47 @@ func (q *Queries) BindChatAttachmentsToMessage(ctx context.Context, arg BindChat
 	return items, nil
 }
 
+const bindUploaderDraftAttachmentsToIssue = `-- name: BindUploaderDraftAttachmentsToIssue :execrows
+UPDATE attachment
+SET issue_id = $1
+WHERE workspace_id = $2
+  AND id = ANY($3::uuid[])
+  AND issue_id IS NULL
+  AND comment_id IS NULL
+  AND chat_session_id IS NULL
+  AND chat_message_id IS NULL
+  AND task_id IS NULL
+  AND source_context_id IS NULL
+  AND uploader_type = $4
+  AND uploader_id = $5
+`
+
+type BindUploaderDraftAttachmentsToIssueParams struct {
+	IssueID       pgtype.UUID   `json:"issue_id"`
+	WorkspaceID   pgtype.UUID   `json:"workspace_id"`
+	AttachmentIds []pgtype.UUID `json:"attachment_ids"`
+	UploaderType  string        `json:"uploader_type"`
+	UploaderID    pgtype.UUID   `json:"uploader_id"`
+}
+
+// A comment edit's own drafts: attachments the editor uploaded that are not
+// bound to anything yet (a guest's uploads stay unbound until a comment takes
+// them, MUL-9420) join the comment's issue, so ReplaceCommentAttachments can
+// link them in the same transaction.
+func (q *Queries) BindUploaderDraftAttachmentsToIssue(ctx context.Context, arg BindUploaderDraftAttachmentsToIssueParams) (int64, error) {
+	result, err := q.db.Exec(ctx, bindUploaderDraftAttachmentsToIssue,
+		arg.IssueID,
+		arg.WorkspaceID,
+		arg.AttachmentIds,
+		arg.UploaderType,
+		arg.UploaderID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countUnboundChatAttachmentsForTask = `-- name: CountUnboundChatAttachmentsForTask :one
 SELECT COUNT(*) FROM attachment
 WHERE workspace_id = $1
@@ -680,6 +721,8 @@ WHERE workspace_id = $3
     AND chat_session_id IS NULL
     AND chat_message_id IS NULL
     AND task_id IS NULL
+    AND uploader_type = $4
+    AND uploader_id = $5
   ))
   AND comment_id IS NULL
   AND workspace_id = $3
@@ -698,6 +741,9 @@ type LinkAttachmentsToCommentParams struct {
 	AttachmentIds []pgtype.UUID `json:"attachment_ids"`
 }
 
+// An unbound upload is a draft and joins only its own uploader's comment
+// (MUL-9420): a guest's file taken off its comment must not be adoptable by
+// anyone else who learns its id.
 func (q *Queries) LinkAttachmentsToComment(ctx context.Context, arg LinkAttachmentsToCommentParams) error {
 	_, err := q.db.Exec(ctx, linkAttachmentsToComment,
 		arg.CommentID,
@@ -1169,6 +1215,41 @@ func (q *Queries) ListAttachmentsBySourceContext(ctx context.Context, arg ListAt
 	return items, nil
 }
 
+const listCommentAttachmentIDsAmong = `-- name: ListCommentAttachmentIDsAmong :many
+SELECT id FROM attachment
+WHERE comment_id = $1
+  AND workspace_id = $2
+  AND id = ANY($3::uuid[])
+`
+
+type ListCommentAttachmentIDsAmongParams struct {
+	CommentID     pgtype.UUID   `json:"comment_id"`
+	WorkspaceID   pgtype.UUID   `json:"workspace_id"`
+	AttachmentIds []pgtype.UUID `json:"attachment_ids"`
+}
+
+// Which of attachment_ids are attached to the comment: an edit checks that
+// it got every file it asked for before committing.
+func (q *Queries) ListCommentAttachmentIDsAmong(ctx context.Context, arg ListCommentAttachmentIDsAmongParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listCommentAttachmentIDsAmong, arg.CommentID, arg.WorkspaceID, arg.AttachmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSourceContextAttachmentURLsByWorkspace = `-- name: ListSourceContextAttachmentURLsByWorkspace :many
 SELECT url FROM attachment
 WHERE workspace_id = $1
@@ -1504,21 +1585,31 @@ WHERE workspace_id = $1
   AND chat_message_id IS NULL
   AND task_id IS NULL
   AND source_context_id IS NULL
-  AND id = ANY($2::uuid[])
+  AND uploader_type = $2
+  AND uploader_id = $3
+  AND id = ANY($4::uuid[])
 ORDER BY id
 FOR UPDATE
 `
 
 type LockUnboundAttachmentsForCommentLinkParams struct {
 	WorkspaceID   pgtype.UUID   `json:"workspace_id"`
+	UploaderType  string        `json:"uploader_type"`
+	UploaderID    pgtype.UUID   `json:"uploader_id"`
 	AttachmentIds []pgtype.UUID `json:"attachment_ids"`
 }
 
 // Like issue updates, comment creation locks ownerless uploads before the
 // issue row. Once it takes the issue, it locks existing issue children below.
 // This keeps both upload adoption and owner-first deletion in the same order.
+// Only the comment author's own uploads qualify (see LinkAttachmentsToComment).
 func (q *Queries) LockUnboundAttachmentsForCommentLink(ctx context.Context, arg LockUnboundAttachmentsForCommentLinkParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, lockUnboundAttachmentsForCommentLink, arg.WorkspaceID, arg.AttachmentIds)
+	rows, err := q.db.Query(ctx, lockUnboundAttachmentsForCommentLink,
+		arg.WorkspaceID,
+		arg.UploaderType,
+		arg.UploaderID,
+		arg.AttachmentIds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1543,22 +1634,21 @@ SET comment_id = CASE
   WHEN id = ANY($3::uuid[]) THEN $1
   ELSE NULL
 END,
-    pending_comment = CASE
-      WHEN id = ANY($3::uuid[]) THEN FALSE
-      ELSE pending_comment
-    END
+issue_id = CASE
+  WHEN id = ANY($3::uuid[]) THEN issue_id
+  WHEN uploader_type = 'member' AND EXISTS (
+    SELECT 1 FROM member m
+    WHERE m.workspace_id = attachment.workspace_id
+      AND m.user_id = attachment.uploader_id
+      AND m.role = 'guest'
+  ) THEN NULL
+  ELSE issue_id
+END
 WHERE issue_id = $2
-  AND workspace_id = $4
   AND source_context_id IS NULL
   AND (
     (comment_id = $1 AND NOT id = ANY($3::uuid[]))
-    OR (
-      comment_id IS NULL
-      AND pending_comment = TRUE
-      AND uploader_type = $5
-      AND uploader_id = $6
-      AND id = ANY($3::uuid[])
-    )
+    OR (comment_id IS NULL AND id = ANY($3::uuid[]))
   )
 `
 
@@ -1566,22 +1656,31 @@ type ReplaceCommentAttachmentsParams struct {
 	CommentID     pgtype.UUID   `json:"comment_id"`
 	IssueID       pgtype.UUID   `json:"issue_id"`
 	AttachmentIds []pgtype.UUID `json:"attachment_ids"`
-	WorkspaceID   pgtype.UUID   `json:"workspace_id"`
-	UploaderType  string        `json:"uploader_type"`
-	UploaderID    pgtype.UUID   `json:"uploader_id"`
 }
 
+// A file removed from the comment stays an issue attachment, except a guest's
+// (MUL-9420): a guest attaches files only through its comments, so its file
+// goes back to being its unbound draft rather than staying on the issue.
 func (q *Queries) ReplaceCommentAttachments(ctx context.Context, arg ReplaceCommentAttachmentsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, replaceCommentAttachments,
-		arg.CommentID,
-		arg.IssueID,
-		arg.AttachmentIds,
-		arg.WorkspaceID,
-		arg.UploaderType,
-		arg.UploaderID,
-	)
+	result, err := q.db.Exec(ctx, replaceCommentAttachments, arg.CommentID, arg.IssueID, arg.AttachmentIds)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const sumWorkspaceAttachmentBytes = `-- name: SumWorkspaceAttachmentBytes :one
+SELECT COALESCE(SUM(size_bytes), 0)::bigint AS used_bytes
+FROM attachment
+WHERE workspace_id = $1
+`
+
+// Attachment bytes a workspace holds, for its storage limit (MUL-9489). Every
+// row counts, whatever owns it; thumbnails are not attachment rows. An
+// index-only scan on idx_attachment_workspace_size.
+func (q *Queries) SumWorkspaceAttachmentBytes(ctx context.Context, workspaceID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, sumWorkspaceAttachmentBytes, workspaceID)
+	var used_bytes int64
+	err := row.Scan(&used_bytes)
+	return used_bytes, err
 }

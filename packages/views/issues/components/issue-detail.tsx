@@ -102,7 +102,7 @@ import { AssigneePicker } from "./pickers/assignee-picker";
 import { LabelPicker } from "./pickers/label-picker";
 import { CustomPropertyValueEditor, CustomPropertyValueDisplay } from "./pickers/custom-property-picker";
 import { Switch } from "@multica/ui/components/ui/switch";
-import { IssueActionsDropdown, useIssuePageMenu, useIssueActions, useArchivedInboxItemId, IssueActionsContextMenu, IssueContextMenuProvider, IssueInboxActions } from "../actions";
+import { IssueActionsDropdown, useIssuePageMenu, useIssueActions, useArchivedInboxItemId, IssueActionsContextMenu, IssueContextMenuProvider, IssueInboxBar } from "../actions";
 import { LabelChip } from "../../labels/label-chip";
 import { IssueAgentActivityIndicator } from "./issue-agent-activity-indicator";
 import { SubIssuesAgentWorkingChip } from "./sub-issues-agent-working-chip";
@@ -153,7 +153,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useIssueReadState } from "@multica/core/issues/read-state";
 import { useAuthStore } from "@multica/core/auth";
-import { useWorkspacePaths } from "@multica/core/paths";
+import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspaceId } from "@multica/core/hooks";
 import {
@@ -213,6 +213,7 @@ import { matchesPinyin } from "../../editor/extensions/pinyin-match";
 import { MetadataSection } from "./metadata-section";
 import { IssueSidebarSectionHeader, IssueSidebarPropertyGrid } from "./issue-sidebar-section";
 import { IssueSidebarSections, letSidebarSettingsDragKeysThrough } from "./issue-sidebar-settings";
+import { IssueRelationsSection } from "./issue-blockers";
 import { useT } from "../../i18n";
 import { useIssueDetailScrollRestore } from "../hooks/use-issue-detail-scroll-restore";
 import {
@@ -535,7 +536,7 @@ function ActivityText({ entry, text }: { entry: TimelineEntry; text: string }) {
     <>
       {text.slice(0, at)}
       <AppLink
-        href={paths.issueDetail(link.id)}
+        href={paths.issueDetail(issueRouteRef(link))}
         newTabTitle={link.identifier}
         className="font-medium text-foreground underline-offset-4 hover:underline"
       >
@@ -1053,7 +1054,7 @@ function SubIssueRow({
           }
         />
         <AppLink
-          href={paths.issueDetail(child.id)}
+          href={paths.issueDetail(issueRouteRef(child))}
           className="flex min-w-0 flex-1 items-center gap-2.5"
         >
           <span className="text-caption text-muted-foreground tabular-nums shrink-0">
@@ -1459,7 +1460,6 @@ export function IssueLoadError({
 // Loading skeleton
 
 const ISSUE_DETAIL_LAYOUT_ID = "multica_issue_detail_layout";
-const REVEALED_WAKEUPS: readonly IssueSidebarSection[] = ["wakeups"];
 
 /**
  * Exported so `IssueDetailRoute` can show the identical frame while it resolves
@@ -2508,7 +2508,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   } = useIssueReactions(id, user?.id);
 
   const {
-    subscribers, isSubscribed, subscriptionReason, subscriptionProjectCovered, subscriptionKnown,
+    subscribers, isSubscribed, subscriptionReason, subscriptionDelivery, subscriptionKnown,
     togglePending, subtreePending,
     toggleSubscribe: handleToggleSubscribe, toggleSubscriber, followAllActivity,
     unsubscribeFromSubtree: handleUnsubscribeSubtree,
@@ -2874,7 +2874,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
 
   // Identifier form, like the issue's own copy link: a pasted link should say
   // which issue it points at.
-  const copyDeliverableLink = useCopyDeliverableLink(issue?.identifier ?? id);
+  const copyDeliverableLink = useCopyDeliverableLink(issueRouteRef({ id, identifier: issue?.identifier ?? null }));
   const describeDeliverable = useDeliverableDetails({
     files: deliverableFiles,
     commentById,
@@ -3069,10 +3069,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   // into view with focus on its heading, showing it on this issue even when
   // the reader hid it from the sidebar. The reveal lasts until the reader
   // switches the section in settings or moves to another issue.
-  const [revealedWakeupsFor, setRevealedWakeupsFor] = useState<string | null>(null);
-  if (revealedWakeupsFor !== null && revealedWakeupsFor !== id) setRevealedWakeupsFor(null);
   const openWakeups = useCallback(() => {
-    setRevealedWakeupsFor(id);
     if (!sidebarOpen) handleToggleSidebar();
     window.requestAnimationFrame(() => {
       const heading = document.getElementById(`issue-wakeups-${id}`);
@@ -3513,7 +3510,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
           {parentIssueOpen && <div className="px-2">
             <div className="flex items-center gap-0.5 rounded-md px-2 hover:bg-accent/50 transition-colors group">
               <AppLink
-                href={paths.issueDetail(parentIssue.id)}
+                href={paths.issueDetail(issueRouteRef(parentIssue))}
                 className="flex flex-1 min-w-0 items-center gap-1.5 py-2 text-label"
               >
                 <StatusIcon
@@ -3531,6 +3528,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
           </div>}
         </div>
     ),
+    relations: <IssueRelationsSection issue={issue} />,
     duplicates: <IssueDuplicatesSection issueId={issue.id} />,
     // Pull requests — unavailable when the workspace disables the PR sidebar
     // (or the GitHub master switch is off). Backend data is kept either
@@ -3610,8 +3608,6 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
       available={ISSUE_SIDEBAR_SECTIONS.filter(
         (section) => (section !== "pull_requests" || githubSettings.prSidebar) && (section !== "plugins" || pluginsEnabled),
       )}
-      revealed={revealedWakeupsFor === id ? REVEALED_WAKEUPS : undefined}
-      onRevealEnd={() => setRevealedWakeupsFor(null)}
     />
   );
 
@@ -3718,7 +3714,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   // panel. The workspace name is intentionally absent — "all issues" is a view,
   // not a container.
   const breadcrumbSegments: BreadcrumbSegment[] = parentIssue
-    ? [{ href: paths.issueDetail(parentIssue.id), label: parentIssue.identifier }]
+    ? [{ href: paths.issueDetail(issueRouteRef(parentIssue)), label: parentIssue.identifier }]
     : breadcrumbProject
       ? [
           {
@@ -3765,7 +3761,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
           segments={breadcrumbSegments}
           leaf={
             <AppLink
-              href={paths.issueDetail(issue.id)}
+              href={paths.issueDetail(issueRouteRef(issue))}
               className="flex min-w-0 transition-opacity hover:opacity-80"
             >
               <span className="truncate font-medium text-foreground">
@@ -3781,14 +3777,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
             <IssueAgentHeaderChip issueId={id} onJumpToRun={jumpToRun} />
             <IssueWakeupHeaderChip issueId={id} onOpen={openWakeups} />
             {!onDone && !isPeek && (
-              <IssueInboxActions
-                issueId={id}
-                onMarkDone={
-                  issueBehavesAsAny(issue, ["done", "closed"])
-                    ? undefined
-                    : (onSaved) => handleUpdateField({ status: "done" }, { onSuccess: onSaved })
-                }
-              />
+              <IssueInboxBar issueId={id} />
             )}
             <IssueRefreshButton
               key={`${wsId}:${id}`}
@@ -4029,7 +4018,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
 
           {parentIssue && !issue.source_context && (
             <AppLink
-              href={paths.issueDetail(parentIssue.id)}
+              href={paths.issueDetail(issueRouteRef(parentIssue))}
               className="mt-2 inline-flex max-w-full items-center gap-1.5 text-label text-muted-foreground hover:text-foreground transition-colors group/parent"
             >
               <span className="shrink-0">{t(($) => $.detail.sub_issue_of)}</span>
@@ -4379,10 +4368,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
                 )}
                 {isSubscribed && (
                   <KeyUpdatesSubscriptionBadge
-                    issue={issue}
-                    userId={user?.id}
-                    reason={subscriptionReason}
-                    projectCovered={subscriptionProjectCovered}
+                    delivery={subscriptionDelivery}
                     pending={togglePending}
                     onFollowAll={followAllActivity}
                   />

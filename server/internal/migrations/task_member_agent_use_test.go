@@ -36,7 +36,7 @@ func TestTaskMemberAgentUseMigrationIsScopedIdempotentAndReversible(t *testing.T
 		t.Fatal(err)
 	}
 	for range 2 {
-		applyMigrationFile(t, ctx, tx, "730_task_member_agent_use.up.sql")
+		applyMigrationFile(t, ctx, tx, "831_task_member_agent_use.up.sql")
 	}
 	assertRoles := func(want []string) {
 		t.Helper()
@@ -56,6 +56,6 @@ func TestTaskMemberAgentUseMigrationIsScopedIdempotentAndReversible(t *testing.T
 		}
 	}
 	assertRoles([]string{"custom", "member"})
-	applyMigrationFile(t, ctx, tx, "730_task_member_agent_use.down.sql")
+	applyMigrationFile(t, ctx, tx, "831_task_member_agent_use.down.sql")
 	assertRoles([]string{"custom"})
 }

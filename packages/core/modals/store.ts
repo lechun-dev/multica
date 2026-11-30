@@ -11,32 +11,43 @@ type ModalType =
   | "issue-set-parent"
   | "issue-mark-duplicate"
   | "issue-add-child"
+  | "issue-add-blocker"
+  | "issue-add-blocking"
   | "project-add-issue"
   | "project-rename"
   | "issue-rename"
   | "issue-delete-confirm"
   | "issue-run-confirm"
   | "issue-workflow-handoff"
+  | "keyboard-shortcuts"
   | null;
+
+// Each reason is a Cloud-enforced limit whose recovery dialog offers billing
+// actions. Add a reason here when a new limit gets its own recovery copy.
+export type LimitRecoveryReason = "autopilot_quota";
 
 interface ModalStore {
   modal: ModalType;
   data: Record<string, unknown> | null;
-  issueLimitRecoveryWorkspaceId: string | null;
+  limitRecoveryWorkspaceId: string | null;
+  limitRecoveryReason: LimitRecoveryReason;
   open: (modal: NonNullable<ModalType>, data?: Record<string, unknown> | null) => void;
   close: () => void;
-  showIssueLimitRecovery: (workspaceId: string) => void;
-  dismissIssueLimitRecovery: () => void;
+  showLimitRecovery: (workspaceId: string, reason: LimitRecoveryReason) => void;
+  dismissLimitRecovery: () => void;
 }
 
 export const useModalStore = create<ModalStore>((set) => ({
   modal: null,
   data: null,
-  issueLimitRecoveryWorkspaceId: null,
+  limitRecoveryWorkspaceId: null,
+  limitRecoveryReason: "autopilot_quota",
   open: (modal, data = null) => set({ modal, data }),
   close: () => set({ modal: null, data: null }),
-  showIssueLimitRecovery: (workspaceId) =>
-    set({ issueLimitRecoveryWorkspaceId: workspaceId }),
-  dismissIssueLimitRecovery: () =>
-    set({ issueLimitRecoveryWorkspaceId: null }),
+  showLimitRecovery: (workspaceId, reason) =>
+    set({
+      limitRecoveryWorkspaceId: workspaceId,
+      limitRecoveryReason: reason,
+    }),
+  dismissLimitRecovery: () => set({ limitRecoveryWorkspaceId: null }),
 }));

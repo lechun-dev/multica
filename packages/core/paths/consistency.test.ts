@@ -19,6 +19,8 @@ describe("paths.workspace() shape", () => {
         "root",
         "usage",
         "views",
+        "docs",
+        "apps",
         "issues",
         "projects",
         "autopilots",
@@ -56,6 +58,7 @@ describe("paths.workspace() shape", () => {
       ["myIssues", "my-issues"],
       ["runtimes", "runtimes"],
       ["skills", "skills"],
+      ["apps", "apps"],
       ["squads", "squads"],
       ["settings", "settings"],
     ];

@@ -274,6 +274,16 @@ func prepareCodexHomeWithOpts(codexHome string, opts CodexHomeOptions, logger *s
 	if err := exposeSharedCodexPluginCache(codexHome, sharedHome); err != nil {
 		logger.Warn("execenv: codex-home plugin cache exposure failed", "error", err)
 	}
+	// Expose the desktop app's bundled plugin marketplaces (openai-bundled:
+	// browser, chrome, ...) inside the task home. The CLI resolves bundled
+	// marketplace sources against the ACTIVE CODEX_HOME and silently drops
+	// ones outside it, so without this the task loses the marketplace whose
+	// browser plugin owns the Stop/Interrupt hooks that tell node_repl
+	// "turn_ended" — no notification, no tab cleanup, no session release.
+	// See codex_bundled_marketplaces.go.
+	if err := exposeSharedCodexBundledMarketplaces(codexHome, sharedHome); err != nil {
+		logger.Warn("execenv: codex-home bundled marketplaces exposure failed", "error", err)
+	}
 
 	// Write a daemon-managed sandbox block into config.toml. On macOS we may
 	// need to fall back to danger-full-access because of openai/codex#10390,
@@ -400,12 +410,19 @@ func codexSessionStoreNamespace(profile string) string {
 
 // codexSessionStoreKey builds a profile-and-task key for persistent Codex
 // sessions. Independent issue threads use separate conversation segments;
-// direct chats use a prefixed chat_session_id so the two namespaces cannot
-// collide. Returns "" when neither stable identifier is available.
+// direct chats and doc discussions use a prefixed chat_session_id / doc_id so
+// the namespaces cannot collide. Returns "" when no stable identifier is
+// available.
 func codexSessionStoreKey(profile string, task TaskContextForEnv) string {
 	storeID := taskConversationSegment(task)
 	if storeID == "" {
-		return ""
+		if chatID := sanitizePathSegment(task.ChatSessionID); chatID != "" {
+			storeID = "chat_" + chatID
+		} else if docID := sanitizePathSegment(task.DocID); docID != "" {
+			storeID = "doc_" + docID
+		} else {
+			return ""
+		}
 	}
 	agent := sanitizePathSegment(task.AgentID)
 	if agent == "" {

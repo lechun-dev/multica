@@ -31,7 +31,7 @@ export const inboxKeys = {
 export function inboxListOptions(wsId: string, includeWorkspaceOwned = true) {
   return queryOptions({
     queryKey: inboxKeys.list(wsId, includeWorkspaceOwned),
-    queryFn: () => api.listInbox(includeWorkspaceOwned),
+    queryFn: ({ signal }) => api.listInbox(includeWorkspaceOwned, signal),
   });
 }
 
@@ -49,7 +49,7 @@ export function archivedInboxListOptions(wsId: string, includeWorkspaceOwned = t
 export function snoozedInboxOptions(wsId: string) {
   return queryOptions({
     queryKey: inboxKeys.snoozed(wsId),
-    queryFn: () => api.listSnoozedInbox(),
+    queryFn: ({ signal }) => api.listSnoozedInbox(signal),
   });
 }
 
@@ -147,7 +147,7 @@ export function patchArchivedInboxCaches(qc: QueryClient, wsId: string, patch: (
 export function inboxUnreadSummaryOptions(includeWorkspaceOwned = true) {
   return queryOptions({
     queryKey: inboxKeys.unreadSummary(includeWorkspaceOwned),
-    queryFn: () => api.getInboxUnreadSummary(includeWorkspaceOwned),
+    queryFn: ({ signal }) => api.getInboxUnreadSummary(includeWorkspaceOwned, signal),
     enabled: () => focusManager.isFocused(),
     refetchOnWindowFocus: true,
   });

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/multica-ai/multica/server/internal/entitlement"
@@ -87,6 +88,7 @@ func newAutopilotQuotaFixture(t *testing.T, action entitlement.Action, limit int
 	t.Cleanup(func() {
 		pool.Exec(context.Background(), `DELETE FROM autopilot_quota_reservation WHERE workspace_id = $1`, workspaceID)
 		pool.Exec(context.Background(), `DELETE FROM autopilot_quota_period WHERE workspace_id = $1`, workspaceID)
+		pool.Exec(context.Background(), `DELETE FROM entitlement_limit_overage WHERE workspace_id = $1`, workspaceID)
 	})
 	return fixture
 }
@@ -99,6 +101,37 @@ func (f *autopilotQuotaFixture) setPolicy(action entitlement.Action, start, end 
 		},
 		PolicyRevision: 7, SubscriptionVersion: 11,
 	})
+}
+
+func (f *autopilotQuotaFixture) setNotificationPolicy(limit int) {
+	f.stub.Set(f.workspace, entitlement.GateAutopilotRuns, entitlement.Decision{
+		Gate: entitlement.Gate{
+			Action: entitlement.ActionEnforce, Limit: &limit,
+			PeriodStart: &f.periodStart, PeriodEnd: &f.periodEnd, ResetAt: &f.resetAt,
+			Notifications: &entitlement.NotificationPolicy{
+				OnRejection: entitlement.NotificationFirstRejectionPerPeriod,
+			},
+		},
+		PolicyRevision: 8, SubscriptionVersion: 11,
+	})
+}
+
+func addAutopilotQuotaMember(t *testing.T, f *autopilotQuotaFixture, role string) pgtype.UUID {
+	t.Helper()
+	ctx := context.Background()
+	var userID pgtype.UUID
+	email := fmt.Sprintf("quota-notice-%s-%d@multica.test", role, time.Now().UnixNano())
+	if err := f.pool.QueryRow(ctx, `INSERT INTO "user" (name, email) VALUES ('Quota Notice Member', $1) RETURNING id`, email).Scan(&userID); err != nil {
+		t.Fatalf("insert quota notice user: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO member (workspace_id, user_id, role) VALUES ($1, $2, $3)`, f.workspaceID, userID, role); err != nil {
+		t.Fatalf("insert quota notice member: %v", err)
+	}
+	t.Cleanup(func() {
+		f.pool.Exec(context.Background(), `DELETE FROM member WHERE workspace_id = $1 AND user_id = $2`, f.workspaceID, userID)
+		f.pool.Exec(context.Background(), `DELETE FROM "user" WHERE id = $1`, userID)
+	})
+	return userID
 }
 
 func TestAutopilotQuotaDisabledDoesNotReadQuotaTables(t *testing.T) {
@@ -139,6 +172,76 @@ func TestAutopilotQuotaRejectsUnknownExecutionSource(t *testing.T) {
 	)
 	if err == nil || !strings.Contains(err.Error(), "invalid autopilot execution source") {
 		t.Fatalf("unknown source error = %v, want application validation", err)
+	}
+}
+
+func TestAutopilotQuotaUnmeteredRunIgnoresFullQuota(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 0)
+	metrics := &autopilotQuotaMetricsRecorder{}
+	fixture.service.QuotaMetrics = metrics
+	ctx := context.Background()
+	params := fixture.createRunArgs
+	params.Source = "manual"
+
+	run, reused, err := fixture.service.createUnmeteredAutopilotRun(ctx, fixture.workspaceID, "manual", "member-run-now", params)
+	if err != nil || reused {
+		t.Fatalf("unmetered admission = reused %v, %v; want a fresh run", reused, err)
+	}
+	if run.QuotaReservationID.Valid {
+		t.Fatal("unmetered run reserved quota")
+	}
+	usage, err := fixture.service.AutopilotQuotaUsage(ctx, fixture.workspaceID)
+	if err != nil || *usage.Used != 0 || *usage.Reserved != 0 || len(usage.BlockedCounts) != 0 {
+		t.Fatalf("usage after unmetered run = %+v, %v; want nothing counted or blocked", usage, err)
+	}
+	if got := metrics.count("enforce", "manual", "unmetered"); got != 1 {
+		t.Fatalf("unmetered decisions = %d, want 1", got)
+	}
+
+	// A retried request reuses its run; a new request gets a new one.
+	again, reused, err := fixture.service.createUnmeteredAutopilotRun(ctx, fixture.workspaceID, "manual", "member-run-now", params)
+	if err != nil || !reused || again.ID != run.ID {
+		t.Fatalf("retried unmetered admission = %s reused %v, %v; want %s reused", util.UUIDToString(again.ID), reused, err, util.UUIDToString(run.ID))
+	}
+	other, reused, err := fixture.service.createUnmeteredAutopilotRun(ctx, fixture.workspaceID, "manual", "member-run-now-2", params)
+	if err != nil || reused || other.ID == run.ID {
+		t.Fatalf("second unmetered admission = %s reused %v, %v; want a new run", util.UUIDToString(other.ID), reused, err)
+	}
+
+	// The same source stays metered when it is not a member's own press.
+	if _, _, err := fixture.service.createAutopilotRunWithQuota(ctx, fixture.workspaceID, "manual", "agent-run-now", params); !errors.As(err, new(*AutopilotQuotaExceededError)) {
+		t.Fatalf("metered manual admission error = %v, want quota exceeded", err)
+	}
+
+	if _, _, err := fixture.service.createUnmeteredAutopilotRun(ctx, fixture.workspaceID, "manul", "invalid-source", params); err == nil ||
+		!strings.Contains(err.Error(), "invalid autopilot execution source") {
+		t.Fatalf("unknown source error = %v, want application validation", err)
+	}
+}
+
+func TestAutopilotQuotaUnmeteredConcurrentRetriesShareOneRun(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 0)
+	ctx := context.Background()
+	params := fixture.createRunArgs
+	params.Source = "manual"
+
+	const attempts = 8
+	ids := make([]pgtype.UUID, attempts)
+	errs := make([]error, attempts)
+	var wg sync.WaitGroup
+	for i := range attempts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			run, _, err := fixture.service.createUnmeteredAutopilotRun(ctx, fixture.workspaceID, "manual", "concurrent-run-now", params)
+			ids[i], errs[i] = run.ID, err
+		}()
+	}
+	wg.Wait()
+	for i := range attempts {
+		if errs[i] != nil || ids[i] != ids[0] {
+			t.Fatalf("attempt %d = %s, %v; want every attempt to share %s", i, util.UUIDToString(ids[i]), errs[i], util.UUIDToString(ids[0]))
+		}
 	}
 }
 
@@ -214,6 +317,388 @@ func TestAutopilotQuotaEnforcesBoundaryAndFinalizesIdempotently(t *testing.T) {
 	usage, err = svc.AutopilotQuotaUsage(ctx, workspaceID)
 	if err != nil || *usage.Used != 1 || *usage.Reserved != 0 {
 		t.Fatalf("final usage = %+v, %v; want one immutable consumed unit", usage, err)
+	}
+}
+
+func TestAutopilotQuotaFirstRejectionNotifiesBillingManagersOncePerWorkspacePeriod(t *testing.T) {
+	const attempts = 10
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 2)
+	fixture.setNotificationPolicy(2)
+	adminID := addAutopilotQuotaMember(t, fixture, "admin")
+	ordinaryMemberID := addAutopilotQuotaMember(t, fixture, "member")
+	ctx := context.Background()
+
+	for i := 1; i <= 2; i++ {
+		if _, _, err := fixture.service.createAutopilotRunWithQuota(
+			ctx, fixture.workspaceID, "api", fmt.Sprintf("fill-quota-%d", i), fixture.createRunArgs,
+		); err != nil {
+			t.Fatalf("fill quota %d: %v", i, err)
+		}
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, attempts)
+	var wg sync.WaitGroup
+	for i := range attempts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			params := fixture.createRunArgs
+			params.Source = "schedule"
+			_, _, err := fixture.service.createAutopilotRunWithQuota(
+				ctx, fixture.workspaceID, "schedule", fmt.Sprintf("rejection-%d", i), params,
+			)
+			var quotaErr *AutopilotQuotaExceededError
+			if !errors.As(err, &quotaErr) {
+				errs <- fmt.Errorf("rejection %d = %v, want quota error", i, err)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+
+	// A different autopilot rejected later in the same billing period must not
+	// select a second set of recipients or create duplicate notices.
+	secondAutopilotID, _ := seedRunOnlyAutopilot(
+		t,
+		fixture.pool,
+		util.UUIDToString(fixture.workspaceID),
+		util.UUIDToString(fixture.agentID),
+		util.UUIDToString(ordinaryMemberID),
+	)
+	secondParams := fixture.createRunArgs
+	secondParams.AutopilotID = util.MustParseUUID(secondAutopilotID)
+	secondParams.Source = "schedule"
+	_, _, err := fixture.service.createAutopilotRunWithQuota(
+		ctx, fixture.workspaceID, "schedule", "second-autopilot-rejection", secondParams,
+	)
+	var quotaErr *AutopilotQuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("second autopilot rejection = %v, want quota error", err)
+	}
+
+	rows, err := fixture.pool.Query(ctx, `
+		SELECT recipient_id FROM inbox_item
+		WHERE workspace_id = $1 AND type = 'autopilot_quota_exceeded'`, fixture.workspaceID)
+	if err != nil {
+		t.Fatalf("list quota rejection recipients: %v", err)
+	}
+	defer rows.Close()
+	recipients := make(map[string]int)
+	for rows.Next() {
+		var recipientID pgtype.UUID
+		if err := rows.Scan(&recipientID); err != nil {
+			t.Fatalf("scan quota rejection recipient: %v", err)
+		}
+		recipients[util.UUIDToString(recipientID)]++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate quota rejection recipients: %v", err)
+	}
+	wantRecipients := []pgtype.UUID{fixture.publisherID, adminID}
+	if len(recipients) != len(wantRecipients) {
+		t.Fatalf("quota rejection recipients = %v, want owner and admin", recipients)
+	}
+	for _, recipientID := range wantRecipients {
+		if got := recipients[util.UUIDToString(recipientID)]; got != 1 {
+			t.Fatalf("quota rejection recipient %s notices = %d, want one", util.UUIDToString(recipientID), got)
+		}
+	}
+	if got := recipients[util.UUIDToString(ordinaryMemberID)]; got != 0 {
+		t.Fatalf("ordinary member received %d quota rejection notices, want none", got)
+	}
+
+	period, err := fixture.queries.GetAutopilotQuotaPeriod(ctx, db.GetAutopilotQuotaPeriodParams{
+		WorkspaceID: fixture.workspaceID,
+		PeriodStart: pgtype.Timestamptz{Time: fixture.periodStart, Valid: true},
+		PeriodEnd:   pgtype.Timestamptz{Time: fixture.periodEnd, Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("load quota period: %v", err)
+	}
+	if !period.RejectionNotifiedAt.Valid {
+		t.Fatal("first rejection notification marker was not persisted")
+	}
+
+	var title, noticeKey, severity, body string
+	var hasThresholdPercent bool
+	if err := fixture.pool.QueryRow(ctx, `
+		SELECT details->>'autopilot_title', details->>'notice_key',
+		       details ? 'threshold_percent', severity, body
+		FROM inbox_item
+		WHERE workspace_id = $1 AND type = 'autopilot_quota_exceeded'
+		LIMIT 1`, fixture.workspaceID,
+	).Scan(&title, &noticeKey, &hasThresholdPercent, &severity, &body); err != nil {
+		t.Fatalf("load first rejection details: %v", err)
+	}
+	if title == "" || noticeKey != autopilotQuotaFirstRejectionNoticeKey || hasThresholdPercent {
+		t.Fatalf("first rejection details = title %q, key %q, threshold field %v", title, noticeKey, hasThresholdPercent)
+	}
+	if severity != "attention" {
+		t.Fatalf("quota rejection severity = %q, want attention", severity)
+	}
+	if strings.Contains(body, title) {
+		t.Fatalf("workspace-level quota rejection body names one autopilot: %q", body)
+	}
+	if strings.Contains(body, fixture.resetAt.UTC().Format(time.RFC3339)) ||
+		!strings.Contains(body, fixture.resetAt.UTC().Format("January 2, 2006 at 15:04 UTC")) {
+		t.Fatalf("quota rejection body reset time is not human-readable: %q", body)
+	}
+
+	usage, err := fixture.service.AutopilotQuotaUsage(ctx, fixture.workspaceID)
+	if err != nil {
+		t.Fatalf("quota usage: %v", err)
+	}
+	if got := usage.BlockedCounts["schedule"]; got != attempts+1 {
+		t.Fatalf("blocked schedule count = %d, want %d", got, attempts+1)
+	}
+}
+
+func TestAutopilotQuotaInboxFailurePreservesQuotaRejection(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 1)
+	fixture.setNotificationPolicy(1)
+	adminID := addAutopilotQuotaMember(t, fixture, "admin")
+	ctx := context.Background()
+	if _, _, err := fixture.service.createAutopilotRunWithQuota(
+		ctx, fixture.workspaceID, "api", "inbox-failure-fill", fixture.createRunArgs,
+	); err != nil {
+		t.Fatalf("fill quota: %v", err)
+	}
+
+	suffix := strings.ReplaceAll(uuid.NewString(), "-", "")
+	functionName := pgx.Identifier{"test_fail_quota_notice_" + suffix}.Sanitize()
+	triggerName := pgx.Identifier{"test_fail_quota_notice_trigger_" + suffix}.Sanitize()
+	if _, err := fixture.pool.Exec(ctx, fmt.Sprintf(`
+		CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.workspace_id = '%s'::uuid
+				AND NEW.type = 'autopilot_quota_exceeded'
+				AND NEW.recipient_id = '%s'::uuid THEN
+				RAISE EXCEPTION 'injected quota notice failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER %s BEFORE INSERT ON inbox_item
+		FOR EACH ROW EXECUTE FUNCTION %s();`,
+		functionName, fixture.workspace.String(), util.UUIDToString(adminID), triggerName, functionName)); err != nil {
+		t.Fatalf("install inbox failure trigger: %v", err)
+	}
+	t.Cleanup(func() {
+		fixture.pool.Exec(context.Background(), fmt.Sprintf("DROP TRIGGER IF EXISTS %s ON inbox_item", triggerName))
+		fixture.pool.Exec(context.Background(), fmt.Sprintf("DROP FUNCTION IF EXISTS %s()", functionName))
+	})
+
+	params := fixture.createRunArgs
+	params.Source = "schedule"
+	_, _, err := fixture.service.createAutopilotRunWithQuota(
+		ctx, fixture.workspaceID, "schedule", "inbox-failure-rejection", params,
+	)
+	var quotaErr *AutopilotQuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("rejection error = %v, want quota exceeded despite inbox failure", err)
+	}
+	usage, err := fixture.service.AutopilotQuotaUsage(ctx, fixture.workspaceID)
+	if err != nil {
+		t.Fatalf("quota usage: %v", err)
+	}
+	if got := usage.BlockedCounts["schedule"]; got != 1 {
+		t.Fatalf("blocked schedule count = %d, want committed count 1", got)
+	}
+	period, err := fixture.queries.GetAutopilotQuotaPeriod(ctx, db.GetAutopilotQuotaPeriodParams{
+		WorkspaceID: fixture.workspaceID,
+		PeriodStart: pgtype.Timestamptz{Time: fixture.periodStart, Valid: true},
+		PeriodEnd:   pgtype.Timestamptz{Time: fixture.periodEnd, Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("load quota period after notice failure: %v", err)
+	}
+	if period.RejectionNotifiedAt.Valid {
+		t.Fatal("failed Inbox transaction must not persist the notification marker")
+	}
+	var failedTransactionNotices int
+	if err := fixture.pool.QueryRow(ctx, `
+		SELECT count(*) FROM inbox_item
+		WHERE workspace_id = $1 AND type = 'autopilot_quota_exceeded'`,
+		fixture.workspaceID,
+	).Scan(&failedTransactionNotices); err != nil {
+		t.Fatalf("count rolled-back quota notices: %v", err)
+	}
+	if failedTransactionNotices != 0 {
+		t.Fatalf("failed multi-recipient transaction persisted %d notices, want zero", failedTransactionNotices)
+	}
+
+	if _, err := fixture.pool.Exec(ctx, fmt.Sprintf("DROP TRIGGER %s ON inbox_item", triggerName)); err != nil {
+		t.Fatalf("remove inbox failure trigger: %v", err)
+	}
+	_, _, err = fixture.service.createAutopilotRunWithQuota(
+		ctx, fixture.workspaceID, "schedule", "inbox-failure-retry", params,
+	)
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("retry rejection error = %v, want quota exceeded", err)
+	}
+	var notices int
+	if err := fixture.pool.QueryRow(ctx, `
+		SELECT count(*) FROM inbox_item
+		WHERE workspace_id = $1 AND type = 'autopilot_quota_exceeded'`,
+		fixture.workspaceID,
+	).Scan(&notices); err != nil {
+		t.Fatalf("count retried quota notices: %v", err)
+	}
+	if notices != 2 {
+		t.Fatalf("retried quota notices = %d, want owner and admin", notices)
+	}
+}
+
+func TestAutopilotQuotaNoticeSurvivesDeletedAutopilot(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 1)
+	ctx := context.Background()
+	if _, err := fixture.pool.Exec(ctx, `DELETE FROM autopilot WHERE id = $1`, fixture.autopilotID); err != nil {
+		t.Fatalf("delete autopilot before quota notice: %v", err)
+	}
+
+	items, err := fixture.service.createAutopilotQuotaRejectionNotice(
+		ctx,
+		autopilotQuotaPolicy{
+			action:      entitlement.ActionEnforce,
+			limit:       1,
+			periodStart: fixture.periodStart,
+			periodEnd:   fixture.periodEnd,
+			resetAt:     fixture.resetAt,
+			notifications: &entitlement.NotificationPolicy{
+				OnRejection: entitlement.NotificationFirstRejectionPerPeriod,
+			},
+		},
+		fixture.workspaceID,
+		"schedule",
+		fixture.createRunArgs,
+	)
+	if err != nil {
+		t.Fatalf("create quota notice after autopilot deletion: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("quota notices after autopilot deletion = %d, want workspace owner", len(items))
+	}
+	if items[0].Body.String == "" || strings.Contains(items[0].Body.String, "run-only ap") {
+		t.Fatalf("deleted-autopilot notice body = %q, want generic fallback", items[0].Body.String)
+	}
+}
+
+func TestAutopilotQuotaNoticeDoesNotDependOnCreatorAgentOwner(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 0)
+	fixture.setNotificationPolicy(0)
+	ctx := context.Background()
+	if _, err := fixture.pool.Exec(ctx, `UPDATE agent SET owner_id = NULL WHERE id = $1`, fixture.agentID); err != nil {
+		t.Fatalf("remove autopilot creator agent owner: %v", err)
+	}
+	if _, err := fixture.pool.Exec(ctx, `
+		UPDATE autopilot SET created_by_type = 'agent', created_by_id = $2 WHERE id = $1`,
+		fixture.autopilotID, fixture.agentID,
+	); err != nil {
+		t.Fatalf("make autopilot agent-created: %v", err)
+	}
+
+	_, _, err := fixture.service.createAutopilotRunWithQuota(
+		ctx, fixture.workspaceID, "schedule", "ownerless-agent-rejection", fixture.createRunArgs,
+	)
+	var quotaErr *AutopilotQuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("ownerless-agent rejection = %v, want quota error", err)
+	}
+	var recipientID pgtype.UUID
+	if err := fixture.pool.QueryRow(ctx, `
+		SELECT recipient_id FROM inbox_item
+		WHERE workspace_id = $1 AND type = 'autopilot_quota_exceeded'`,
+		fixture.workspaceID,
+	).Scan(&recipientID); err != nil {
+		t.Fatalf("load ownerless-agent quota notice: %v", err)
+	}
+	if recipientID.Bytes != fixture.publisherID.Bytes {
+		t.Fatalf("ownerless-agent notice recipient = %s, want workspace owner %s",
+			util.UUIDToString(recipientID), util.UUIDToString(fixture.publisherID))
+	}
+}
+
+func TestAutopilotQuotaNoticeRetriesAfterWorkspaceManagerIsRestored(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionEnforce, 0)
+	fixture.setNotificationPolicy(0)
+	ctx := context.Background()
+	if _, err := fixture.pool.Exec(ctx, `
+		UPDATE member SET role = 'member' WHERE workspace_id = $1 AND user_id = $2`,
+		fixture.workspaceID, fixture.publisherID,
+	); err != nil {
+		t.Fatalf("remove final workspace manager role: %v", err)
+	}
+	// The demoted owner also created the autopilot, and an autopilot's creator
+	// is notified too. Point the autopilot at a creator who is no longer a
+	// member so the rejection has no recipient at all.
+	if _, err := fixture.pool.Exec(ctx, `
+		UPDATE autopilot SET created_by_type = 'member', created_by_id = $2 WHERE id = $1`,
+		fixture.autopilotID, uuid.New(),
+	); err != nil {
+		t.Fatalf("point autopilot at a departed creator: %v", err)
+	}
+
+	assertRejected := func(key string) {
+		t.Helper()
+		_, _, err := fixture.service.createAutopilotRunWithQuota(
+			ctx, fixture.workspaceID, "schedule", key, fixture.createRunArgs,
+		)
+		var quotaErr *AutopilotQuotaExceededError
+		if !errors.As(err, &quotaErr) {
+			t.Fatalf("quota rejection %q = %v, want quota error", key, err)
+		}
+	}
+	loadPeriod := func() db.AutopilotQuotaPeriod {
+		t.Helper()
+		period, err := fixture.queries.GetAutopilotQuotaPeriod(ctx, db.GetAutopilotQuotaPeriodParams{
+			WorkspaceID: fixture.workspaceID,
+			PeriodStart: pgtype.Timestamptz{Time: fixture.periodStart, Valid: true},
+			PeriodEnd:   pgtype.Timestamptz{Time: fixture.periodEnd, Valid: true},
+		})
+		if err != nil {
+			t.Fatalf("load quota period: %v", err)
+		}
+		return period
+	}
+	countNotices := func() int {
+		t.Helper()
+		var count int
+		if err := fixture.pool.QueryRow(ctx, `
+			SELECT count(*) FROM inbox_item
+			WHERE workspace_id = $1 AND type = 'autopilot_quota_exceeded'`,
+			fixture.workspaceID,
+		).Scan(&count); err != nil {
+			t.Fatalf("count quota notices: %v", err)
+		}
+		return count
+	}
+
+	assertRejected("no-workspace-manager")
+	if period := loadPeriod(); period.RejectionNotifiedAt.Valid {
+		t.Fatal("quota notice marker was consumed without a workspace manager")
+	}
+	if got := countNotices(); got != 0 {
+		t.Fatalf("quota notices without a workspace manager = %d, want zero", got)
+	}
+
+	if _, err := fixture.pool.Exec(ctx, `
+		UPDATE member SET role = 'owner' WHERE workspace_id = $1 AND user_id = $2`,
+		fixture.workspaceID, fixture.publisherID,
+	); err != nil {
+		t.Fatalf("restore workspace owner: %v", err)
+	}
+	assertRejected("restored-workspace-manager")
+	if period := loadPeriod(); !period.RejectionNotifiedAt.Valid {
+		t.Fatal("quota notice marker was not persisted after manager recovery")
+	}
+	if got := countNotices(); got != 1 {
+		t.Fatalf("quota notices after manager recovery = %d, want one", got)
 	}
 }
 
@@ -317,6 +802,124 @@ func TestAutopilotQuotaObserveToEnforceAndOffFinalization(t *testing.T) {
 		ctx, fixture.workspaceID, "api", "reopened-after-off", fixture.createRunArgs,
 	); err != nil {
 		t.Fatalf("admission after reopening policy: %v", err)
+	}
+}
+
+// The same limit under off, observe and enforce: off neither blocks nor
+// records, observe admits every run but records each would-block for the
+// workspace, enforce rejects and records.
+func TestAutopilotQuotaRecordsOverLimitAttemptsPerWorkspace(t *testing.T) {
+	fixture := newAutopilotQuotaFixture(t, entitlement.ActionOff, 1)
+	ctx := context.Background()
+	overages := EntitlementOverages{Queries: fixture.queries}
+	create := func(key string) error {
+		_, _, err := fixture.service.createAutopilotRunWithQuota(ctx, fixture.workspaceID, "schedule", key, fixture.createRunArgs)
+		return err
+	}
+	workspaceOverages := func() []LimitOverage {
+		t.Helper()
+		rows, err := overages.ForWorkspace(ctx, fixture.workspaceID)
+		if err != nil {
+			t.Fatalf("ForWorkspace: %v", err)
+		}
+		return rows
+	}
+
+	for i := 0; i < 3; i++ {
+		if err := create(fmt.Sprintf("off-%d", i)); err != nil {
+			t.Fatalf("off admission %d: %v", i, err)
+		}
+	}
+	if rows := workspaceOverages(); len(rows) != 0 {
+		t.Fatalf("off recorded overages: %+v", rows)
+	}
+
+	fixture.setPolicy(entitlement.ActionObserve, fixture.periodStart, fixture.periodEnd, 1)
+	for i := 0; i < 3; i++ {
+		if err := create(fmt.Sprintf("observe-%d", i)); err != nil {
+			t.Fatalf("observe admission %d must not be blocked: %v", i, err)
+		}
+	}
+	rows := workspaceOverages()
+	if len(rows) != 1 {
+		t.Fatalf("observe overages = %+v, want one period row", rows)
+	}
+	got := rows[0]
+	if got.Gate != entitlement.GateAutopilotRuns || got.Limit != 1 || got.PeakUsage != 3 || got.Over != 2 ||
+		got.ObservedCount != 2 || got.EnforcedCount != 0 ||
+		!got.PeriodStart.Equal(fixture.periodStart) || !got.PeriodEnd.Equal(fixture.periodEnd) ||
+		got.FirstExceededAt.IsZero() || got.LastExceededAt.Before(got.FirstExceededAt) {
+		t.Fatalf("observe overage = %+v", got)
+	}
+	usage, err := fixture.service.AutopilotQuotaUsage(ctx, fixture.workspaceID)
+	if err != nil || len(usage.BlockedCounts) != 0 || usage.Reached != nil {
+		t.Fatalf("observe usage = %+v, %v; observe must not count as blocked", usage, err)
+	}
+
+	fixture.setPolicy(entitlement.ActionEnforce, fixture.periodStart, fixture.periodEnd, 1)
+	var quotaErr *AutopilotQuotaExceededError
+	if err := create("enforce-0"); !errors.As(err, &quotaErr) {
+		t.Fatalf("enforce admission error = %v, want quota exceeded", err)
+	}
+	got = workspaceOverages()[0]
+	if got.ObservedCount != 2 || got.EnforcedCount != 1 || got.PeakUsage != 4 || got.Over != 3 {
+		t.Fatalf("enforce overage = %+v", got)
+	}
+
+	byPeriod, err := overages.ForPeriod(ctx, entitlement.GateAutopilotRuns, fixture.periodStart, fixture.periodEnd)
+	if err != nil {
+		t.Fatalf("ForPeriod: %v", err)
+	}
+	found := false
+	for _, row := range byPeriod {
+		if row.WorkspaceID == fixture.workspace {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ForPeriod = %+v, missing workspace %s", byPeriod, fixture.workspace)
+	}
+
+	// A mid-period upgrade that raises the limit above the peak clears Over
+	// while keeping the history of attempts.
+	fixture.setPolicy(entitlement.ActionObserve, fixture.periodStart, fixture.periodEnd, 3)
+	if err := create("observe-after-upgrade"); err != nil {
+		t.Fatalf("observe after upgrade: %v", err)
+	}
+	got = workspaceOverages()[0]
+	if got.Limit != 3 || got.PeakUsage != 4 || got.Over != 1 || got.ObservedCount != 3 {
+		t.Fatalf("overage after upgrade = %+v", got)
+	}
+
+	// An upgrade above the peak followed by a run inside the new limit must
+	// clear Over even though that run is not itself over the limit. History
+	// (counts, peak, times) stays.
+	before := got
+	fixture.setPolicy(entitlement.ActionObserve, fixture.periodStart, fixture.periodEnd, 10)
+	if err := create("observe-within-raised-limit"); err != nil {
+		t.Fatalf("observe within raised limit: %v", err)
+	}
+	got = workspaceOverages()[0]
+	if got.Limit != 10 || got.Over != 0 || got.PeakUsage != before.PeakUsage ||
+		got.ObservedCount != before.ObservedCount || got.EnforcedCount != before.EnforcedCount ||
+		!got.LastExceededAt.Equal(before.LastExceededAt) {
+		t.Fatalf("overage after upgrade above peak = %+v, before = %+v", got, before)
+	}
+	byPeriod, err = overages.ForPeriod(ctx, entitlement.GateAutopilotRuns, fixture.periodStart, fixture.periodEnd)
+	if err != nil {
+		t.Fatalf("ForPeriod after upgrade: %v", err)
+	}
+	for _, row := range byPeriod {
+		if row.WorkspaceID == fixture.workspace && (row.Limit != 10 || row.Over != 0) {
+			t.Fatalf("ForPeriod after upgrade = %+v", row)
+		}
+	}
+}
+
+func TestLimitOverageNeverReportsNegativeOver(t *testing.T) {
+	rows := limitOveragesFromRows([]db.EntitlementLimitOverage{{LimitValue: 10, PeakUsage: 4}})
+	if len(rows) != 1 || rows[0].Over != 0 {
+		t.Fatalf("rows = %+v, want Over clamped to zero", rows)
 	}
 }
 
@@ -623,8 +1226,8 @@ func TestAutopilotQuotaSchedulePersistsSkippedRun(t *testing.T) {
 	}
 	var triggerID pgtype.UUID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO autopilot_trigger (autopilot_id, kind, enabled, cron_expression, timezone)
-		VALUES ($1, 'schedule', true, '0 * * * *', 'UTC') RETURNING id`, autopilot.ID).Scan(&triggerID); err != nil {
+		INSERT INTO autopilot_trigger (autopilot_id, kind, enabled, cron_expression, timezone, created_by_type, created_by_id)
+		VALUES ($1, 'schedule', true, '0 * * * *', 'UTC', 'member', $2) RETURNING id`, autopilot.ID, publisherID).Scan(&triggerID); err != nil {
 		t.Fatalf("create schedule trigger: %v", err)
 	}
 	svc := &AutopilotService{

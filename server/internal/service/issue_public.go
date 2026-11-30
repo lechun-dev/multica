@@ -37,6 +37,21 @@ func (s *IssueService) UpdateContent(ctx context.Context, issue db.Issue, patch 
 	if issue.ArchivedAt.Valid {
 		return db.Issue{}, ErrArchivedIssue
 	}
+	tx, err := s.TxStarter.Begin(ctx)
+	if err != nil {
+		return db.Issue{}, fmt.Errorf("begin issue content update: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	qtx := s.Queries.WithTx(tx)
+	// The update writes these fields as given, so take them from the locked row:
+	// the caller's copy may predate a concurrent write.
+	issue, err = qtx.LockIssueForDescriptionUpdate(ctx, db.LockIssueForDescriptionUpdateParams{
+		ID:          issue.ID,
+		WorkspaceID: issue.WorkspaceID,
+	})
+	if err != nil {
+		return db.Issue{}, fmt.Errorf("lock issue for content update: %w", err)
+	}
 	params := db.UpdateIssueParams{
 		ID:            issue.ID,
 		AssigneeType:  issue.AssigneeType,
@@ -57,31 +72,17 @@ func (s *IssueService) UpdateContent(ctx context.Context, issue db.Issue, patch 
 		params.Description = pgtype.Text{String: *patch.Description, Valid: true}
 	}
 
-	if patch.BeforeCommit == nil {
-		updated, err := s.Queries.UpdateIssue(ctx, params)
-		if patch.ExpectedRevision != nil && errors.Is(err, pgx.ErrNoRows) {
-			return db.Issue{}, ErrIssueRevisionConflict
-		}
-		return updated, err
-	}
-	if s.TxStarter == nil {
-		return db.Issue{}, errors.New("issue content hook requires transaction starter")
-	}
-	tx, err := s.TxStarter.Begin(ctx)
-	if err != nil {
-		return db.Issue{}, fmt.Errorf("begin issue content update: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	updated, err := s.Queries.WithTx(tx).UpdateIssue(ctx, params)
+	updated, err := qtx.UpdateIssue(ctx, params)
 	if patch.ExpectedRevision != nil && errors.Is(err, pgx.ErrNoRows) {
 		return db.Issue{}, ErrIssueRevisionConflict
 	}
 	if err != nil {
 		return db.Issue{}, err
 	}
-	if err := patch.BeforeCommit(ctx, tx, updated); err != nil {
-		return db.Issue{}, fmt.Errorf("before issue content commit: %w", err)
+	if patch.BeforeCommit != nil {
+		if err := patch.BeforeCommit(ctx, tx, updated); err != nil {
+			return db.Issue{}, fmt.Errorf("before issue content commit: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return db.Issue{}, fmt.Errorf("commit issue content update: %w", err)

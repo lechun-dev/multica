@@ -27,6 +27,8 @@ import {
 } from "@multica/core/agents";
 import { api, ApiError } from "@multica/core/api";
 import { useAuthStore } from "@multica/core/auth";
+import { refreshFeaturesOnLockedError } from "@multica/core/billing";
+import { isArchivableAgent } from "@multica/core/onboarding";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useModalStore } from "@multica/core/modals";
 import { useWorkspacePaths } from "@multica/core/paths";
@@ -65,6 +67,7 @@ import { AgentOverviewPane, type DetailTab } from "./agent-overview-pane";
 import { deriveOwnerAgentDisplay } from "./owner-agent-display";
 import { ExpandableDescription } from "../../common/expandable-description";
 import { useT, useTimeAgo } from "../../i18n";
+import { usePaidFeatureErrorMessage } from "../../billing";
 
 interface AgentDetailPageProps {
   agentId: string;
@@ -92,6 +95,7 @@ function AgentDetailContent({
   const paths = useWorkspacePaths();
   const navigation = useNavigation();
   const qc = useQueryClient();
+  const paidFeatureError = usePaidFeatureErrorMessage();
 
   const { data: runtimes = [] } = useQuery(runtimeListOptions(wsId));
   const { data: members = [], error: membersError } = useQuery(memberListOptions(wsId));
@@ -189,7 +193,13 @@ function AgentDetailContent({
         );
       }
       void qc.invalidateQueries({ queryKey });
-      toast.error(e instanceof Error ? e.message : t(($) => $.detail.update_failed_toast));
+      refreshFeaturesOnLockedError(qc, wsId, e);
+      toast.error(
+        paidFeatureError(
+          e,
+          e instanceof Error ? e.message : t(($) => $.detail.update_failed_toast),
+        ),
+      );
       throw e;
     }
   };
@@ -336,7 +346,7 @@ function AgentDetailContent({
       dmHref={`${paths.chat()}?agent=${agent.id}`}
       onDm={handleDm}
       onAssign={handleAssign}
-      onArchive={!agent.system_key ? () => setConfirmArchive(true) : undefined}
+      onArchive={isArchivableAgent(agent) ? () => setConfirmArchive(true) : undefined}
     />
   );
 

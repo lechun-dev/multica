@@ -116,6 +116,9 @@ var businessMetricLabels = map[string][]string{
 	"multica_projectauth_operation_duration_seconds":   {labelSurface},
 	"multica_projectauth_slow_operation_total":         {labelSurface},
 	"multica_projectauth_agent_claim_total":            {labelAction, labelResult},
+	"multica_storage_quota_sum_total":                  {labelSource, labelResult},
+	"multica_storage_quota_sum_duration_seconds":       {labelSource},
+	"multica_storage_quota_decision_total":             {labelAction, labelSource, labelResult},
 }
 
 var forbiddenMetricLabels = map[string]struct{}{

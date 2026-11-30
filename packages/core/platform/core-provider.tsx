@@ -88,8 +88,8 @@ function initCore({
     //
     // `authStore` is assigned a few lines below, synchronously, and this
     // callback can only run from a request — never before boot finishes.
-    onUnauthorized: () => {
-      authStore.getState().sessionExpired();
+    onUnauthorized: (reason) => {
+      authStore.getState().sessionExpired(reason);
     },
     // Token mode only. Desktop runs one ApiClient per window over one shared
     // localStorage, so the credential has to be read through to storage rather
@@ -151,6 +151,7 @@ export function CoreProvider({
   locale,
   resources,
   localeAdapter,
+  syncUserLocale = true,
 }: CoreProviderProps) {
   // Initialize singletons on first render only. Dependencies are read-once:
   // apiBaseUrl, storage, and callbacks are set at app boot and never change at runtime.
@@ -226,7 +227,7 @@ export function CoreProvider({
   // the host app provides one (web layout + desktop App both do).
   const withAdapter = localeAdapter ? (
     <LocaleAdapterProvider adapter={localeAdapter}>
-      <UserLocaleSync />
+      {syncUserLocale && <UserLocaleSync />}
       {tree}
     </LocaleAdapterProvider>
   ) : (

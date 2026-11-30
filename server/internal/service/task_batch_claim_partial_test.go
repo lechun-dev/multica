@@ -69,7 +69,7 @@ func TestClaimTasksForRuntimes_PartialSuccessOnSecondAgentClaimFailure(t *testin
 	rt1, rt2 := batchClaimFixture(t, ctx, pool)
 	ids := []pgtype.UUID{util.MustParseUUID(rt1), util.MustParseUUID(rt2)}
 
-	claimed, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
+	claimed, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
 	if err != nil {
 		t.Fatalf("expected partial success (nil error), got %v", err)
 	}
@@ -94,14 +94,14 @@ func TestClaimTasksForRuntimes_PartialSuccessOnLaterRoundFailure(t *testing.T) {
 	tx := &failNthBeginTxStarter{inner: pool, failOn: 3}
 	svc := NewTaskService(db.New(pool), tx, nil, events.New())
 	rt1, rt2 := batchClaimFixture(t, ctx, pool)
-	claimed, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(rt1), util.MustParseUUID(rt2)}, 5)
+	claimed, _, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(rt1), util.MustParseUUID(rt2)}, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(claimed) != 2 {
 		t.Fatalf("claimed %d tasks, want both committed first-round tasks", len(claimed))
 	}
-	remaining, err := NewTaskService(db.New(pool), pool, nil, events.New()).ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(rt1)}, 5)
+	remaining, _, err := NewTaskService(db.New(pool), pool, nil, events.New()).ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(rt1)}, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestClaimTasksForRuntimes_PartialSuccessOnCandidateQueryFailureAfterReclaim
 	})
 
 	ids := []pgtype.UUID{util.MustParseUUID(rt1), util.MustParseUUID(rt2)}
-	claimed, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
+	claimed, _, err := svc.ClaimTasksForRuntimes(ctx, ids, 5)
 	if err != nil {
 		t.Fatalf("expected partial success (nil error) despite candidate query failure, got %v", err)
 	}

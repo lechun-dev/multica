@@ -5,6 +5,7 @@ import {
   SidebarInset,
   SidebarProvider,
 } from "@multica/ui/components/ui/sidebar";
+import { WorkspaceTrialNotices } from "../billing/trial-notices";
 import { AppearanceSync } from "../common/appearance-sync";
 import { ModalRegistry } from "../modals/registry";
 import { SourceBackfillModal } from "../onboarding";
@@ -64,6 +65,7 @@ export function DashboardLayout({
           <AppSidebar productName={productName} />
           <SidebarInset className="relative overflow-hidden">
             <NavigationProgress />
+            <WorkspaceTrialNotices />
             {children}
             <ModalRegistry />
             <SourceBackfillModal />

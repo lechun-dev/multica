@@ -83,6 +83,7 @@ export function ProjectPermissionOrganizationSelect({
             const hasChildren = (childrenByParent.get(organization.id) ?? []).length > 0;
             const isExpanded = expanded.has(organization.id) || !!search;
             return <div key={organization.id} className="flex items-center gap-1 rounded-md px-1 py-1 hover:bg-muted/50" style={{ paddingLeft: `${depth * 18 + 4}px` }}>
+              {/* eslint-disable-next-line no-restricted-syntax -- disclosure aria label inside the private organization picker */}
               <button type="button" aria-label={isExpanded ? "Collapse" : "Expand"} className="flex size-5 items-center justify-center" disabled={!hasChildren} onClick={() => setExpanded((current) => { const next = new Set(current); if (next.has(organization.id)) next.delete(organization.id); else next.add(organization.id); return next; })}>{hasChildren && <ChevronRight className={`size-3.5 transition-transform ${isExpanded ? "rotate-90" : ""}`} />}</button>
               <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left text-body" onClick={() => { onValueChange(value.includes(organization.id) ? value.filter((id) => id !== organization.id) : [...value, organization.id]); }}>
                 <span className="truncate">{organization.name || organization.external_id}</span>

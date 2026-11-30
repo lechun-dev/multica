@@ -201,10 +201,10 @@ func TestQuickCreateIssueParentTrustBoundary(t *testing.T) {
 			Gate:           entitlement.Gate{Action: entitlement.ActionEnforce, Limit: &issueCount},
 			PolicyRevision: 23,
 		})
-		priorProvider := testHandler.TaskService.Entitlements
-		testHandler.TaskService.Entitlements = stub
+		priorProvider := testHandler.Entitlements
+		testHandler.Entitlements = stub
 		t.Cleanup(func() {
-			testHandler.TaskService.Entitlements = priorProvider
+			testHandler.Entitlements = priorProvider
 		})
 
 		w := httptest.NewRecorder()

@@ -7,11 +7,11 @@
     "submit": "建立工作區",
     "submitting": "建立中...",
     "errors": {
+      "slug_conflict_toast": "請換一個工作區 URL",
+      "create_failed": "建立工作區失敗",
       "slug_format": "只能包含小寫字母、數字和連字元",
       "slug_taken": "該工作區 URL 已被佔用。",
-      "slug_reserved": "該工作區 URL 是系統保留的，無法使用。",
-      "slug_conflict_toast": "請換一個工作區 URL",
-      "create_failed": "建立工作區失敗"
+      "slug_reserved": "該工作區 URL 是系統保留的，無法使用。"
     }
   },
   "new_page": {

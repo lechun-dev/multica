@@ -10,6 +10,7 @@
     "test:compat": "node --test scripts/legacy-css.test.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "typegen": "next typegen",
     "lint": "eslint .",
     "test": "vitest run",
     "mdx": "fumadocs-mdx",
@@ -17,6 +18,7 @@
   },
   "dependencies": {
     "@multica/core": "workspace:*",
+    "@multica/ee": "workspace:*",
     "@multica/ui": "workspace:*",
     "@multica/views": "workspace:*",
     "@tanstack/react-query": "catalog:",

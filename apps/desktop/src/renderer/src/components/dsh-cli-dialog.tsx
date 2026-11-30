@@ -42,7 +42,7 @@ function DshCliDialogBody() {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>DSH CLI</DialogTitle>
+        <DialogTitle>{"DSH CLI"}</DialogTitle>
         <DialogDescription aria-live="polite">{description}</DialogDescription>
       </DialogHeader>
       <DialogFooter aria-busy={busy}>
@@ -60,7 +60,7 @@ export function DshCliAction() {
     <Dialog>
       <DialogTrigger render={<Button type="button" variant="outline" size="sm" />}>
         <Terminal aria-hidden="true" className="size-3.5" />
-        DSH CLI
+        {"DSH CLI"}
       </DialogTrigger>
       <DialogContent>
         <DshCliDialogBody />
