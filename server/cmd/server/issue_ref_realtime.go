@@ -93,10 +93,30 @@ func anyRefReader(refReaders map[string]map[string]bool) bool {
 	return false
 }
 
+// issueRefsOutbound keeps an issue-ref event whole for the permission-aware
+// per-member fanout: the audience already decides who may see the issue, and
+// visitIssueRefs strips the references each reader cannot. Only in-process
+// keys are removed here; the workspace-wide safe projection is for events
+// that do not travel per member.
+func issueRefsOutbound(eventType string, payload any) any {
+	m, ok := payloadAsMap(payload)
+	if !ok {
+		return payload
+	}
+	projected := make(map[string]any, len(m))
+	for k, v := range m {
+		projected[k] = v
+	}
+	for _, k := range internalOnlyPayloadKeys[eventType] {
+		delete(projected, k)
+	}
+	return projected
+}
+
 // strippedFrame marshals e for the wire with the references strip selects
 // removed (see visitIssueRefs).
 func strippedFrame(e events.Event, omitOriginal bool, strip func(id string) bool) ([]byte, error) {
-	payload := jsonObject(projectOutbound(e.Type, e.Payload))
+	payload := jsonObject(issueRefsOutbound(e.Type, e.Payload))
 	visitIssueRefs(e.Type, payload, omitOriginal, strip)
 	return json.Marshal(map[string]any{"type": e.Type, "payload": payload, "actor_id": e.ActorID, "actor_type": e.ActorType})
 }

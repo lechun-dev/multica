@@ -9077,6 +9077,19 @@ func (s *TaskService) writeQuickCreateOutcomeInbox(ctx context.Context, task db.
 
 // agentToMap builds a simple map for broadcasting agent status updates.
 func agentToMap(a db.Agent) map[string]any {
+	var rc any
+	if a.RuntimeConfig != nil {
+		json.Unmarshal(a.RuntimeConfig, &rc)
+	}
+	// The gateway token is a bearer secret and this map is broadcast to the
+	// whole workspace; mask it the way the agent API does on every read.
+	if root, ok := rc.(map[string]any); ok {
+		if gw, ok := root["gateway"].(map[string]any); ok {
+			if tok, _ := gw["token"].(string); tok != "" {
+				gw["token"] = "***"
+			}
+		}
+	}
 	return map[string]any{
 		"id":                   util.UUIDToString(a.ID),
 		"workspace_id":         util.UUIDToString(a.WorkspaceID),
@@ -9085,7 +9098,7 @@ func agentToMap(a db.Agent) map[string]any {
 		"description":          a.Description,
 		"avatar_url":           util.TextToPtr(a.AvatarUrl),
 		"runtime_mode":         a.RuntimeMode,
-		"runtime_config":       map[string]any{},
+		"runtime_config":       rc,
 		"visibility":           a.Visibility,
 		"status":               a.Status,
 		"max_concurrent_tasks": a.MaxConcurrentTasks,

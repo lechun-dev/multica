@@ -135,6 +135,12 @@ func (g *Guard) acquire(ctx context.Context, operation string) (func(), error) {
 	}
 }
 
+// Acquire takes one read permit for a caller that runs its own statements
+// instead of Guard.Run's single transaction. The returned func releases it.
+func (g *Guard) Acquire(ctx context.Context, operation string) (func(), error) {
+	return g.acquire(ctx, operation)
+}
+
 func (g *Guard) release() { <-g.active }
 
 // Context starts the complete handler budget, including permission lookups.

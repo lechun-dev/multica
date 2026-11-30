@@ -189,7 +189,16 @@ func (h *Handler) ListChatSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actorType, actorID := h.resolveActor(r, userID, workspaceID)
-	allowed, ok := h.accessibleAgentIDs(r.Context(), workspaceID, actorType, actorID, member.Role)
+	// A delegated run acts for the human at the top of its chain: the session
+	// list is filtered by that originator's agent access, not by the executing
+	// agent's own access. Without an originator the run keeps its agent scope.
+	accessType, accessID := actorType, actorID
+	if actorType == "agent" {
+		if originator := h.invokeOriginatorFromRequest(r, actorType, actorID); originator != "" {
+			accessType, accessID = "member", originator
+		}
+	}
+	allowed, ok := h.accessibleAgentIDs(r.Context(), workspaceID, accessType, accessID, member.Role)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "failed to resolve agent access")
 		return

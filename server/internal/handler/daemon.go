@@ -2670,14 +2670,18 @@ func (h *Handler) finalizeClaimDelivery(
 				Detail: "runtime owner missing before task delivery",
 			}
 		}
+		// A starter who left the workspace is cancelled below, not failed as a
+		// revoked agent principal: run the membership gate before the agent
+		// access gate so the departed-originator denial keeps its cancelled
+		// semantics.
+		if err := requireTaskStartersAreMembers(ctx, qtx, task, agent.WorkspaceID); err != nil {
+			return err
+		}
 		if !service.CanTaskInvokeAgent(ctx, qtx, agent, *task) {
 			return &service.ClaimDeliveryAuthzError{
 				Reason: "error_agent_access_revoked",
 				Detail: "task principal no longer has agent access before delivery",
 			}
-		}
-		if err := requireTaskStartersAreMembers(ctx, qtx, task, agent.WorkspaceID); err != nil {
-			return err
 		}
 		if owner, oerr := qtx.GetUser(ctx, locked.OwnerID); oerr != nil {
 			slog.Debug("failed to load locked runtime owner for brief injection",

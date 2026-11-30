@@ -607,18 +607,51 @@ func registerListeners(bus *events.Bus, b realtime.Broadcaster, audience ...priv
 			if err == nil && perReader && !private {
 				recipients, err = projectAudience.Members(ctx, e.WorkspaceID)
 			}
+			// When every member can read every reference, one workspace frame
+			// with that payload serves everyone; per-reader frames are only for
+			// references that differ in readability.
+			if err == nil && perReader && !private {
+				if members, mErr := projectAudience.Members(ctx, e.WorkspaceID); mErr == nil {
+					allReadable := true
+					for _, userID := range members {
+						for _, readers := range refReaders {
+							if !readers[userID] {
+								allReadable = false
+								break
+							}
+						}
+					}
+					if allReadable {
+						perReader = false
+					}
+				}
+			}
 			cancel()
 			if err != nil {
 				logAudienceFailure(e, err)
 				return
 			}
 			if perReader {
+				// Per-member frames carry the whole issue-ref payload; each
+				// reader's unreadable references are stripped in sendPerReader.
+				if data, err = json.Marshal(map[string]any{"type": e.Type, "payload": issueRefsOutbound(e.Type, e.Payload), "actor_id": e.ActorID, "actor_type": e.ActorType}); err != nil {
+					slog.Error("failed to marshal event", "event_type", e.Type, "error", err)
+					return
+				}
 				realtime.M.RecordEvent(e.Type)
 				sendPerReader(b, e, data, recipients, refReaders)
 				return
 			}
 			if len(refReaders) > 0 {
 				if data, err = strippedFrame(e, !moved, func(id string) bool { return refReaders[id] != nil }); err != nil {
+					slog.Error("failed to marshal event", "event_type", e.Type, "error", err)
+					return
+				}
+			} else if issueRefEvents[e.Type] && !private {
+				// No reference is private: keep the issue-ref event whole for
+				// the workspace (the audience proved the issue readable), while
+				// still dropping in-process keys.
+				if data, err = json.Marshal(map[string]any{"type": e.Type, "payload": issueRefsOutbound(e.Type, e.Payload), "actor_id": e.ActorID, "actor_type": e.ActorType}); err != nil {
 					slog.Error("failed to marshal event", "event_type", e.Type, "error", err)
 					return
 				}

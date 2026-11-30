@@ -412,57 +412,47 @@ func (h *Handler) ListArchivedInbox(w http.ResponseWriter, r *http.Request) {
 	}
 
 	issuePrefix := h.getIssuePrefix(r.Context(), wsUUID)
-	resp := make([]InboxItemResponse, len(items))
-	for i, item := range items {
-		resp[i] = archivedInboxRowToResponse(item, issuePrefix)
-
-		policy, windowEnabled := h.issueWindowPolicy(r.Context(), wsUUID)
-		issueIDs := make([]pgtype.UUID, 0, len(items))
-		for _, item := range items {
-			if item.IssueID.Valid {
-				issueIDs = append(issueIDs, item.IssueID)
-			}
+	policy, windowEnabled := h.issueWindowPolicy(r.Context(), wsUUID)
+	issueIDs := make([]pgtype.UUID, 0, len(items))
+	for _, item := range items {
+		if item.IssueID.Valid {
+			issueIDs = append(issueIDs, item.IssueID)
 		}
-		var visible map[pgtype.UUID]struct{}
-		if h.ProjectAuth != nil && h.ProjectAuth.Enabled() {
-			visible, err = h.visibleIssueIDsByProjectPermissionWithWorkspaceScope(r.Context(), wsUUID, parseUUID(userID), issueIDs, includeWorkspaceOwned)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "failed to list archived inbox")
-				return
-			}
+	}
+	var visible map[pgtype.UUID]struct{}
+	if h.ProjectAuth != nil && h.ProjectAuth.Enabled() {
+		visible, err = h.visibleIssueIDsByProjectPermissionWithWorkspaceScope(r.Context(), wsUUID, parseUUID(userID), issueIDs, includeWorkspaceOwned)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to list archived inbox")
+			return
 		}
-		if windowEnabled && policy.action == entitlement.ActionEnforce {
-			windowVisible, windowErr := h.visibleIssueIDSet(r.Context(), wsUUID, policy, issueIDs)
-			if windowErr != nil {
-				writeError(w, http.StatusInternalServerError, "failed to list archived inbox")
-				return
-			}
-			if visible == nil {
-				visible = windowVisible
-			} else {
-				for id := range visible {
-					if _, ok := windowVisible[id]; !ok {
-						delete(visible, id)
-					}
+	}
+	if windowEnabled && policy.action == entitlement.ActionEnforce {
+		windowVisible, windowErr := h.visibleIssueIDSet(r.Context(), wsUUID, policy, issueIDs)
+		if windowErr != nil {
+			writeError(w, http.StatusInternalServerError, "failed to list archived inbox")
+			return
+		}
+		if visible == nil {
+			visible = windowVisible
+		} else {
+			for id := range visible {
+				if _, ok := windowVisible[id]; !ok {
+					delete(visible, id)
 				}
 			}
-		} else if windowEnabled {
-			h.observeIssueWindow(r.Context(), wsUUID, policy, issueIDs, "inbox")
 		}
-		resp := make([]InboxItemResponse, 0, len(items))
-		issuePrefix := h.getIssuePrefix(r.Context(), wsUUID)
-		for _, item := range items {
-			if h.ProjectAuth != nil && h.ProjectAuth.Enabled() && item.IssueID.Valid {
-				if _, ok := visible[item.IssueID]; !ok {
-					continue
-				}
-			} else if visible != nil && item.IssueID.Valid {
-				if _, ok := visible[item.IssueID]; !ok {
-					continue
-				}
+	} else if windowEnabled {
+		h.observeIssueWindow(r.Context(), wsUUID, policy, issueIDs, "inbox")
+	}
+	resp := make([]InboxItemResponse, 0, len(items))
+	for _, item := range items {
+		if item.IssueID.Valid && visible != nil {
+			if _, ok := visible[item.IssueID]; !ok {
+				continue
 			}
-			resp = append(resp, archivedInboxRowToResponse(item, issuePrefix))
 		}
+		resp = append(resp, archivedInboxRowToResponse(item, issuePrefix))
 	}
 
 	writeJSON(w, http.StatusOK, resp)
@@ -659,8 +649,16 @@ func (h *Handler) CountUnreadInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The window/policy count paths run their own SQL, so they take the same
+	// capacity permit as runInboxRead rather than bypassing it.
+	release, err := h.inboxReadGuard().Acquire(r.Context(), "unread_count")
+	if err != nil {
+		writeInboxReadError(w, err, "failed to count unread inbox")
+		return
+	}
+	defer release()
+
 	var count int64
-	var err error
 	includeWorkspaceOwned := r.URL.Query().Get("include_workspace_owned") != "false"
 	policy, windowEnabled := h.issueWindowPolicy(r.Context(), wsUUID)
 	if windowEnabled && policy.action == entitlement.ActionEnforce {
@@ -715,7 +713,10 @@ func (h *Handler) UnreadInboxSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var boundWorkspace pgtype.UUID
-	if r.Header.Get("X-Actor-Source") != "" {
+	// Machine credentials (task token or cloud PAT) are bound to one workspace
+	// and must prove they act for the runtime owner's human trigger. A human
+	// member gets the account-wide summary.
+	if actorSource := r.Header.Get("X-Actor-Source"); actorSource == "task_token" || actorSource == "cloud_pat" {
 		wsUUID, ok := parseUUIDOrBadRequest(w, ctxWorkspaceID(r.Context()), "workspace id")
 		if !ok || !h.requireInboxOwnerAccess(w, r, userID, wsUUID) {
 			return
@@ -757,7 +758,10 @@ func (h *Handler) UnreadInboxSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	// A task credential only ever sees its bound workspace's row.
 	if boundWorkspace.Valid {
-		filtered := rows[:0]
+		// Copy: the guard shares this slice between coalesced callers, so an
+		// in-place filter would truncate the account-wide result for everyone
+		// else (including the owner request that started the query).
+		filtered := make([]db.CountUnreadInboxByWorkspaceRow, 0, len(rows))
 		for _, row := range rows {
 			if row.WorkspaceID == boundWorkspace {
 				filtered = append(filtered, row)

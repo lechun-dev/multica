@@ -687,57 +687,56 @@ func (h *Handler) IssueAccessBeforeCommitForChannel() func(context.Context, pgx.
 // 2026-08-27 coder(lq): Ordinary issue updates do not otherwise need a
 // transaction. Open one only while project authorization is enabled so the
 // issue assignment/mention and its inherited project role cannot diverge.
-func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, rawFields map[string]json.RawMessage, subjects ...projectauth.Subject) (db.Issue, error) {
+func (h *Handler) updateIssueWithProjectAccess(ctx context.Context, workspaceID pgtype.UUID, statusKey string, params db.UpdateIssueParams, rawFields map[string]json.RawMessage, subjects ...projectauth.Subject) (db.Issue, db.Issue, error) {
 	if h.ProjectAuth == nil || !h.ProjectAuth.Enabled() {
 		// The shared guard also stops an issue's wakeups in the same
 		// transaction when this write closes it, and re-checks a duplicate
 		// mark under the row locks.
-		issue, _, err := h.updateIssueWithStatusGuardFields(ctx, workspaceID, statusKey, params, rawFields, false)
-		return issue, err
+		return h.updateIssueWithStatusGuardFields(ctx, workspaceID, statusKey, params, rawFields, false)
 	}
 	if h.TxStarter == nil {
-		return db.Issue{}, errors.New("project access issue update requires transaction starter")
+		return db.Issue{}, db.Issue{}, errors.New("project access issue update requires transaction starter")
 	}
 	tx, err := h.TxStarter.Begin(ctx)
 	if err != nil {
-		return db.Issue{}, fmt.Errorf("begin project access issue update: %w", err)
+		return db.Issue{}, db.Issue{}, fmt.Errorf("begin project access issue update: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
 	qtx := h.Queries.WithTx(tx)
 	if err := assertIssueStatusStillActive(ctx, qtx, workspaceID, statusKey); err != nil {
-		return db.Issue{}, err
+		return db.Issue{}, db.Issue{}, err
 	}
 	// Lock the row and refresh the nullable params this write did not name, so
 	// a concurrent writer's start/due/parent/stage/project values are kept.
 	previous, err := lockIssueForFieldUpdate(ctx, qtx, workspaceID, &params, rawFields, false)
 	if err != nil {
-		return db.Issue{}, err
+		return db.Issue{}, db.Issue{}, err
 	}
 	if params.DuplicateOfIssueID.Valid {
 		if err := lockAndCheckDuplicateMark(ctx, qtx, workspaceID, params.ID, params.DuplicateOfIssueID); err != nil {
-			return db.Issue{}, err
+			return db.Issue{}, db.Issue{}, err
 		}
 	}
 	issue, cancelledWakeups, err := updateIssueStoppingWakeups(ctx, qtx, params)
 	if err != nil {
-		return db.Issue{}, err
+		return db.Issue{}, db.Issue{}, err
 	}
 	if len(subjects) > 0 {
 		if err := validateIssueRelationshipWithExecutor(ctx, tx, subjects[0], issue); err != nil {
-			return db.Issue{}, err
+			return db.Issue{}, db.Issue{}, err
 		}
 	}
 	if h.ProjectAuth.Enabled() {
 		if err := syncIssueAccessWithExecutor(ctx, tx, &previous, issue); err != nil {
-			return db.Issue{}, fmt.Errorf("promote issue project access: %w", err)
+			return db.Issue{}, db.Issue{}, fmt.Errorf("promote issue project access: %w", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return db.Issue{}, fmt.Errorf("commit project access issue update: %w", err)
+		return db.Issue{}, db.Issue{}, fmt.Errorf("commit project access issue update: %w", err)
 	}
 	h.broadcastCancelledWakeups(ctx, workspaceID, cancelledWakeups)
-	return issue, nil
+	return issue, previous, nil
 }
 
 // 2026-08-27 coder(lq): Persist a human comment and Member task access in one

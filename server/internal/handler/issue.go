@@ -5041,7 +5041,11 @@ func (h *Handler) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 			prevIssue = lockedPrev
 		}
 	} else {
-		issue, err = h.updateIssueWithProjectAccess(writeCtx, prevIssue.WorkspaceID, statusKeyForGuard, params, rawFields, relationshipSubjects...)
+		var lockedPrev db.Issue
+		issue, lockedPrev, err = h.updateIssueWithProjectAccess(writeCtx, prevIssue.WorkspaceID, statusKeyForGuard, params, rawFields, relationshipSubjects...)
+		if lockedPrev.ID.Valid {
+			prevIssue = lockedPrev
+		}
 	}
 	if err != nil {
 		if writeIssueBlockerError(w, err) {
@@ -5200,11 +5204,13 @@ func (h *Handler) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 	if handoff != nil && req.StopPreviousAssigneeRuns {
 		h.stopPreviousAssigneeRuns(r.Context(), prevIssue, issue, actorType, actorID)
 	}
-	if willRun && h.issueAgentAllowed(r, issue) {
-		resp.RunOutcome = h.resolveIssueRun(r, issue, trigger, runDecided, req.SuppressRun, actorType, actorID, workspaceID, handoffNote)
-		if issueRunTriggeredAgent(resp.RunOutcome) {
-			h.archiveActorInboxOnAgentTrigger(r.Context(), workspaceID, uuidToString(issue.ID), actorType, actorID)
-		}
+	// Always report the decided outcome: a declined run still tells the caller
+	// why (invocation_not_allowed, triage, blockers). Enqueue only when the
+	// private project-level agent-use gate also allows it.
+	runWillRun := runDecided && h.issueAgentAllowed(r, issue)
+	resp.RunOutcome = h.resolveIssueRun(r, issue, trigger, runWillRun, req.SuppressRun, actorType, actorID, workspaceID, handoffNote)
+	if issueRunTriggeredAgent(resp.RunOutcome) {
+		h.archiveActorInboxOnAgentTrigger(r.Context(), workspaceID, uuidToString(issue.ID), actorType, actorID)
 	}
 
 	// Sub-issue rules on the parent (the child_done system rule and sub-issue
@@ -6058,7 +6064,11 @@ func (h *Handler) BatchUpdateIssues(w http.ResponseWriter, r *http.Request) {
 				prevIssue = lockedPrev
 			}
 		case labelPlan == nil && propertyPlan == nil:
-			issue, err = h.updateIssueWithProjectAccess(writeCtx, wsUUID, issueStatusGuard, params, rawUpdates, relationshipSubjects...)
+			var lockedPrev db.Issue
+			issue, lockedPrev, err = h.updateIssueWithProjectAccess(writeCtx, wsUUID, issueStatusGuard, params, rawUpdates, relationshipSubjects...)
+			if err == nil && lockedPrev.ID.Valid {
+				prevIssue = lockedPrev
+			}
 		default:
 			var fieldParams *db.UpdateIssueParams
 			if hasFieldUpdate {
@@ -6156,11 +6166,13 @@ func (h *Handler) BatchUpdateIssues(w http.ResponseWriter, r *http.Request) {
 			if handoff != nil && req.Updates.StopPreviousAssigneeRuns {
 				h.stopPreviousAssigneeRuns(r.Context(), prevIssue, issue, actorType, actorID)
 			}
-			if willRun && h.issueAgentAllowed(r, issue) {
-				runOutcome = h.resolveIssueRun(r, issue, trigger, runDecided, req.Updates.SuppressRun, actorType, actorID, workspaceID, batchHandoffNote)
-				if issueRunTriggeredAgent(runOutcome) {
-					h.archiveActorInboxOnAgentTrigger(r.Context(), workspaceID, issueID, actorType, actorID)
-				}
+			// Same outcome semantics as UpdateIssue: report a declined run even
+			// when the private project-level agent-use gate keeps it from
+			// enqueueing.
+			runWillRun := runDecided && h.issueAgentAllowed(r, issue)
+			runOutcome = h.resolveIssueRun(r, issue, trigger, runWillRun, req.Updates.SuppressRun, actorType, actorID, workspaceID, batchHandoffNote)
+			if issueRunTriggeredAgent(runOutcome) {
+				h.archiveActorInboxOnAgentTrigger(r.Context(), workspaceID, issueID, actorType, actorID)
 			}
 
 			// No status change — not even → cancelled — cancels active tasks here,
