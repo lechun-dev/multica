@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/pkg/projectauth"
 )
@@ -145,9 +146,21 @@ func TestIssueVisibilityCandidatesPreserveDirectParentBase(t *testing.T) {
 	grandchild := fx.Issue(t, "Grandchild", testutil.Cols{"project_id": private, "parent_issue_id": child})
 	fx.InsertNoID(t, "projectauth_issue_policies", testutil.Cols{"workspace_id": ws, "issue_id": child, "project_access_mode": "restricted"}, "workspace_id=$1 AND issue_id=$2", ws, child)
 	grant := fx.Insert(t, "projectauth_access_grants", testutil.Cols{"workspace_id": ws, "project_id": shared, "issue_id": parent, "subject_type": "user", "subject_id": reader, "role_key": "viewer"})
+	foreign := dbfx.Issue(t, "Foreign assigned issue", testutil.Cols{"assignee_type": "member", "assignee_id": reader})
+	h := &Handler{DB: testPool, ProjectAuth: projectauth.New(newProjectAuthRepository(testPool), true)}
+	batch := []pgtype.UUID{parseUUID(child), parseUUID(child), parseUUID(grandchild), parseUUID(parent), parseUUID(foreign)}
 	candidateWhere := "i.archived_at IS NULL AND i.project_id = $3::uuid"
 	check := func(want int) {
 		t.Helper()
+		got, err := h.visibleIssueIDsByProjectPermissionWithWorkspaceScope(context.Background(), parseUUID(ws), parseUUID(reader), batch, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, parentVisible := got[parseUUID(parent)]
+		_, childVisible := got[parseUUID(child)]
+		if len(got) != 2*want || parentVisible != (want == 1) || childVisible != (want == 1) {
+			t.Fatalf("batch visibility: parent=%t child=%t count=%d, want parent and child visible=%t", parentVisible, childVisible, len(got), want == 1)
+		}
 		ctes := "WITH " + issueVisibilityCandidateCTEDefs("$1", "$2", true, candidateWhere)
 		standalone := "SELECT i.id FROM issue i WHERE i.workspace_id=$1 AND " + candidateWhere + " AND " + issueProjectVisibilityPredicate("i", "$1", "$2")
 		if diff := fx.Count(t, ctes+`SELECT count(*) FROM (
@@ -227,6 +240,26 @@ func benchmarkIssueVisibilitySQL(b *testing.B, projectCount int) {
 	fx.Cleanup(b, "DELETE FROM projectauth_access_grants WHERE workspace_id = $1", ws)
 	fx.Exec(b, "ANALYZE issue")
 	fx.Exec(b, "ANALYZE projectauth_access_grants")
+	b.Run("batch_32", func(b *testing.B) {
+		var batch []pgtype.UUID
+		if err := testPool.QueryRow(context.Background(), "SELECT array_agg(id ORDER BY number) FROM issue WHERE workspace_id = $1 AND number BETWEEN 2 AND 33", ws).Scan(&batch); err != nil || len(batch) != 32 {
+			b.Fatalf("build candidate batch: got %d IDs, err=%v", len(batch), err)
+		}
+		h := &Handler{DB: testPool, ProjectAuth: projectauth.New(newProjectAuthRepository(testPool), true)}
+		workspaceID, userID := parseUUID(ws), parseUUID(user)
+		check := func() {
+			visible, err := h.visibleIssueIDsByProjectPermissionWithWorkspaceScope(context.Background(), workspaceID, userID, batch, true)
+			if err != nil || len(visible) != len(batch) {
+				b.Fatalf("visible=%d want=%d err=%v", len(visible), len(batch), err)
+			}
+		}
+		for range 10 {
+			check()
+		}
+		for b.Loop() {
+			check()
+		}
+	})
 	predicate := issueProjectVisibilityPredicateWithWorkspaceScope("i", "$1", "$2", true)
 	oldProgress := fmt.Sprintf(`SELECT i.parent_issue_id, count(*) total,
 		count(*) FILTER (WHERE issue_effective_status(i.workspace_id, i.status) IN ('done', 'cancelled')) done
