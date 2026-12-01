@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.17",
+        date: "2026-12-01",
+        title: "Board refreshes and project Gantt pagination",
+        changes: [],
+        features: [],
+        improvements: [
+          "Boards no longer reload unchanged columns when an agent reports progress. Working counts and filters still update when a run ends.",
+        ],
+        fixes: [
+          "Project Gantt now loads scheduled issues beyond the first 100 without recalculating the total on each page.",
+        ],
+      },
+      {
         version: "0.5.16",
         date: "2026-11-24",
         title: "Scheduled automation fixes and WebSocket security",

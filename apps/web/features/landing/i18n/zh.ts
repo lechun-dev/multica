@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.17",
+        date: "2026-12-01",
+        title: "看板刷新与项目甘特图分页",
+        changes: [],
+        features: [],
+        improvements: [
+          "智能体汇报进度时，看板不再重新加载未变化的列。运行结束后，「工作中」计数和筛选结果仍会更新。",
+        ],
+        fixes: [
+          "修复项目甘特图只显示前 100 条已排期任务的问题，翻页时不再重复计算总数。",
+        ],
+      },
+      {
         version: "0.5.16",
         date: "2026-11-24",
         title: "定时自动化修复与 WebSocket 安全升级",

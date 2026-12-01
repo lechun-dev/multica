@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.17",
+          date: "2026-12-01",
+          title: "ボードの更新とプロジェクトのガントチャート",
+          changes: [],
+          features: [],
+          improvements: [
+            "エージェントが進捗を報告しても、変更のない列は再読み込みしません。実行が終了すると、作業中の件数と絞り込み結果は引き続き更新されます。",
+          ],
+          fixes: [
+            "プロジェクトのガントチャートで、日程が設定されたタスクを101件目以降も表示します。ページごとの総件数の再計算もなくなりました。",
+          ],
+        },
+        {
           version: "0.5.16",
           date: "2026-11-24",
           title: "定期自動化の修正と WebSocket のセキュリティ更新",

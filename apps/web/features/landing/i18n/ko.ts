@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.17",
+          date: "2026-12-01",
+          title: "보드 새로 고침 및 프로젝트 간트 차트",
+          changes: [],
+          features: [],
+          improvements: [
+            "에이전트가 진행 상황을 보고해도 변경되지 않은 열은 다시 불러오지 않습니다. 실행이 끝나면 작업 중인 태스크 수와 필터 결과는 계속 갱신됩니다.",
+          ],
+          fixes: [
+            "프로젝트 간트 차트에서 일정이 있는 태스크가 100개를 넘어도 표시되며, 페이지마다 전체 개수를 다시 계산하지 않습니다.",
+          ],
+        },
+        {
           version: "0.5.16",
           date: "2026-11-24",
           title: "예약 자동화 수정 및 WebSocket 보안 업데이트",
