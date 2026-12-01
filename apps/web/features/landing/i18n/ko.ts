@@ -269,6 +269,17 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.18",
+          date: "2026-12-01",
+          title: "태스크 열람 권한 일괄 확인",
+          changes: [],
+          features: [],
+          improvements: [
+            "여러 태스크의 열람 권한을 확인할 때 이미 읽은 태스크와 상위 태스크 데이터를 재사용해 중복 조회를 줄였습니다. 열람 범위는 그대로입니다.",
+          ],
+          fixes: [],
+        },
+        {
           version: "0.5.17",
           date: "2026-12-01",
           title: "보드 새로 고침 및 프로젝트 간트 차트",

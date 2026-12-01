@@ -294,6 +294,17 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.18",
+        date: "2026-12-01",
+        title: "Batch issue visibility checks",
+        changes: [],
+        features: [],
+        improvements: [
+          "When checking access to multiple issues, the server reuses issue and parent data instead of fetching it again. The same visibility rules apply.",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.17",
         date: "2026-12-01",
         title: "Board refreshes and project Gantt pagination",

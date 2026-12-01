@@ -270,6 +270,17 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.18",
+          date: "2026-12-01",
+          title: "タスクの閲覧権限の一括確認",
+          changes: [],
+          features: [],
+          improvements: [
+            "複数のタスクの閲覧権限を確認する際、取得済みのタスクと親タスクのデータを再利用し、重複した読み取りを減らします。閲覧できる範囲は変わりません。",
+          ],
+          fixes: [],
+        },
+        {
           version: "0.5.17",
           date: "2026-12-01",
           title: "ボードの更新とプロジェクトのガントチャート",

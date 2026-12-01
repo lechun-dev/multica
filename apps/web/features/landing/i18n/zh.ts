@@ -294,6 +294,17 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.18",
+        date: "2026-12-01",
+        title: "任务批量可见性检查",
+        changes: [],
+        features: [],
+        improvements: [
+          "批量检查任务权限时，服务端复用已读取的任务和父任务数据，减少重复查询。可见范围不变。",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.17",
         date: "2026-12-01",
         title: "看板刷新与项目甘特图分页",
