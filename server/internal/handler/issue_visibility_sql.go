@@ -28,6 +28,23 @@ func issueVisibilityCandidateCTEDefs(workspaceRef, userRef string, includeWorksp
 // 2026-10-09 coder(lq): Only the organization source varies for cached reads;
 // grants, roles, membership and direct-parent inheritance retain the same SQL.
 func issueVisibilityCandidateCTEDefsWithOrganizations(workspaceRef, userRef string, includeWorkspaceOwned bool, candidateWhere, organizationSQL string) string {
+	return issueVisibilityDefs(workspaceRef, userRef, includeWorkspaceOwned, candidateWhere, organizationSQL, listCandidateIDs)
+}
+
+type issueVisibilityCandidateMode uint8
+
+const (
+	listCandidateIDs issueVisibilityCandidateMode = iota
+	explicitBatchRows
+)
+
+// 2026-12-03 coder(lq): Only callers supplying issue IDs opt into carrying ACL
+// columns. A list filter can still select the entire workspace before pagination.
+func issueVisibilityIDBatchCTEDefs(includeWorkspaceOwned bool) string {
+	return issueVisibilityDefs("$1", "$3", includeWorkspaceOwned, "i.id = ANY($2::uuid[])", userOrganizationIDsSQL("$1", "$3"), explicitBatchRows)
+}
+
+func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned bool, candidateWhere, organizationSQL string, mode issueVisibilityCandidateMode) string {
 	principals := issueVisibilitySQL{materialized: true}
 	issues := issueVisibilitySQL{materialized: true, projectsMaterialized: true}
 	ownerClause := "FALSE"
@@ -35,15 +52,22 @@ func issueVisibilityCandidateCTEDefsWithOrganizations(workspaceRef, userRef stri
 		ownerClause = fmt.Sprintf("(%s AND EXISTS (SELECT 1 FROM member m WHERE m.workspace_id = %s AND m.user_id = %s::uuid AND m.role = 'owner'))", workspaceOwnerBypassPredicate(workspaceRef), workspaceRef, userRef)
 	}
 	candidateCols := "i.id, i.parent_issue_id"
-	baseCTE := ""
+	baseCTE := fmt.Sprintf(`, issue_auth_base_candidates AS MATERIALIZED (
+		SELECT id FROM issue_auth_candidates
+		UNION
+		SELECT p.id FROM issue p JOIN issue_auth_candidates c ON c.parent_issue_id = p.id
+		WHERE p.workspace_id = %s
+	)`, workspaceRef)
 	baseSource := "issue"
-	projectCandidateWhere := "TRUE"
-	if candidateWhere != "TRUE" {
+	baseCandidateFilter := " AND (visible_issue.id IN (SELECT id FROM issue_auth_base_candidates))"
+	projectCandidateWhere := "visible_project.id IN (SELECT bi.project_id FROM issue bi WHERE bi.id IN (SELECT id FROM issue_auth_base_candidates))"
+	if mode == explicitBatchRows {
 		// 2026-12-01 coder(lq): Carry only the ACL inputs. Re-reading issue by ID
 		// for both the project set and Base multiplies heap lookups per batch.
 		const aclCols = "id, parent_issue_id, workspace_id, project_id, creator_type, creator_id, assignee_type, assignee_id"
 		candidateCols = aclCols
 		baseSource = "issue_auth_base_candidates"
+		baseCandidateFilter = ""
 		baseCTE = fmt.Sprintf(`, issue_auth_base_candidates AS MATERIALIZED (
 			SELECT * FROM issue_auth_candidates
 			UNION
@@ -51,6 +75,9 @@ func issueVisibilityCandidateCTEDefsWithOrganizations(workspaceRef, userRef stri
 			WHERE i.workspace_id = %s AND i.id IN (SELECT parent_issue_id FROM issue_auth_candidates)
 		)`, aclCols, workspaceRef)
 		projectCandidateWhere = "visible_project.id IN (SELECT project_id FROM issue_auth_base_candidates)"
+	} else if candidateWhere == "TRUE" {
+		baseCandidateFilter = " AND (TRUE)"
+		projectCandidateWhere = "TRUE"
 	}
 	return fmt.Sprintf(`issue_auth_organizations(organization_id) AS MATERIALIZED (
 		%s
@@ -62,7 +89,7 @@ func issueVisibilityCandidateCTEDefsWithOrganizations(workspaceRef, userRef stri
 		  AND (%s) AND %s
 	), issue_auth_base AS MATERIALIZED (
 		SELECT visible_issue.id FROM %s visible_issue
-		WHERE visible_issue.workspace_id = %s AND %s
+		WHERE visible_issue.workspace_id = %s%s AND %s
 	), issue_auth_visible AS MATERIALIZED (
 		SELECT c.id FROM issue_auth_candidates c
 		WHERE %s OR c.id IN (SELECT id FROM issue_auth_base)
@@ -70,7 +97,7 @@ func issueVisibilityCandidateCTEDefsWithOrganizations(workspaceRef, userRef stri
 	)
 	`, organizationSQL, candidateCols, workspaceRef, candidateWhere, baseCTE,
 		workspaceRef, projectCandidateWhere, principals.projectAccess("visible_project.id", workspaceRef, userRef),
-		baseSource, workspaceRef, issues.base("visible_issue", workspaceRef, userRef), ownerClause)
+		baseSource, workspaceRef, baseCandidateFilter, issues.base("visible_issue", workspaceRef, userRef), ownerClause)
 }
 
 func issueVisibilityCTEs(workspaceRef, userRef string, includeWorkspaceOwned bool) string {

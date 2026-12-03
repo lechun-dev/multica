@@ -188,6 +188,22 @@ func TestIssueVisibilityCandidatesPreserveDirectParentBase(t *testing.T) {
 	check(0)
 }
 
+func TestIssueVisibilityCandidateSources(t *testing.T) {
+	// 2026-12-03 coder(lq): The candidate source is a caller contract, not a
+	// property inferred from the filter text. Both reads still use the same ACL.
+	const ids = "i.id = ANY($2::uuid[])"
+	list := issueVisibilityCandidateCTEDefs("$1", "$3", true, ids)
+	batch := issueVisibilityIDBatchCTEDefs(true)
+	for _, tt := range []struct{ name, sql, source string }{
+		{"list", list, "issue"},
+		{"explicit batch", batch, "issue_auth_base_candidates"},
+	} {
+		if !strings.Contains(tt.sql, "FROM "+tt.source+" visible_issue") || !strings.Contains(tt.sql, ids) {
+			t.Errorf("%s did not use the intended candidate source and ID filter", tt.name)
+		}
+	}
+}
+
 func TestTerminalIssueStatusSetMatchesEffectiveStatus(t *testing.T) {
 	ws := dbfx.Workspace(t, "Status SQL", "status-sql")
 	fx := testutil.New(testPool, ws, testUserID)

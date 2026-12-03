@@ -1316,7 +1316,7 @@ func (h *Handler) visibleIssueIDsByProjectPermissionWithWorkspaceScope(ctx conte
 	}
 	// 2026-10-09 coder(lq): ANY deduplicates requested IDs; the scoped set
 	// shares organization, project and direct-parent Base checks in one statement.
-	query := "WITH " + issueVisibilityCandidateCTEDefs("$1", "$3", includeWorkspaceOwned, "i.id = ANY($2::uuid[])") +
+	query := "WITH " + issueVisibilityIDBatchCTEDefs(includeWorkspaceOwned) +
 		"SELECT id FROM issue_auth_visible"
 	rows, err := h.DB.Query(ctx, query, workspaceID, issueIDs, userID)
 	if err != nil {
