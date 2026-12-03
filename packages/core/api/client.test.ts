@@ -159,6 +159,21 @@ describe("ApiClient edit guards", () => {
   });
 });
 
+describe("ApiClient issue list category filters", () => {
+  it("sends distinct category URLs for the four first pages", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => Response.json({ issues: [], total: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("https://api.example.test");
+    const categories = ["unstarted", "started", "done", "closed"] as const;
+
+    await Promise.all(categories.map((status_category) => client.listIssues({ limit: 50, status_category })));
+    expect(fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("status_category")))
+      .toEqual(categories);
+    await client.listIssues({ status_categories: ["started", "done"] });
+    expect(new URL(fetchMock.mock.lastCall![0]).searchParams.get("status_categories")).toBe("started,done");
+  });
+});
+
 describe("ApiClient issue list totals", () => {
   it("serializes include_total=false for list-only callers", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ issues: [], total: 0 }), {

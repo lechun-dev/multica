@@ -1,3 +1,4 @@
+export { cachedIssueListRow } from "./cache-helpers";
 export * from "./store";
 export * from "./canonical-id";
 export * from "./queries";

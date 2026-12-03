@@ -1,6 +1,9 @@
+// @vitest-environment node
+import { QueryClient } from "@tanstack/react-query";
+import { issueListOptions } from "./queries";
 import { describe, expect, it } from "vitest";
 import type { Issue, IssueStatusCategory, ListIssuesCache } from "../types";
-import { insertByPosition, patchIssueInBuckets, patchNeedsInvalidation } from "./cache-helpers";
+import { cachedIssueListRow, insertByPosition, patchIssueInBuckets, patchNeedsInvalidation } from "./cache-helpers";
 import { statusCategoryOfKey, normalizeStatusPatch } from "./status-category";
 
 const WS_ID = "ws-1";
@@ -45,6 +48,21 @@ function cache(byStatus: ListIssuesCache["byStatus"]): ListIssuesCache {
 function ids(c: ListIssuesCache, status: IssueStatusCategory): string[] {
   return (c.byStatus[status]?.issues ?? []).map((i: Issue) => i.id);
 }
+
+describe("cachedIssueListRow", () => {
+  it("only reads a valid row from the requested workspace and visibility scope", async () => {
+    const qc = new QueryClient();
+    const key = issueListOptions(WS_ID).queryKey;
+    const issue = mk("a", "todo", 0);
+    qc.setQueryData(key, cache({ unstarted: { issues: [issue], total: 1 } }));
+    expect(cachedIssueListRow(qc, WS_ID, "a", true)).toEqual(issue);
+    expect(cachedIssueListRow(qc, "other", "a", true)).toBeUndefined();
+    expect(cachedIssueListRow(qc, WS_ID, "a", false)).toBeUndefined();
+    await qc.invalidateQueries({ queryKey: key });
+    expect(cachedIssueListRow(qc, WS_ID, "a", true)).toBeUndefined();
+    qc.clear();
+  });
+});
 
 describe("insertByPosition", () => {
   it("inserts at the position-sorted slot", () => {

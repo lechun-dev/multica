@@ -1,23 +1,15 @@
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useQuery } from "@tanstack/react-query";
 import { IssueChip } from "./issue-chip";
+import { IssueSurfaceVisibilityProvider } from "../surface/visibility-context";
 
-vi.mock("@tanstack/react-query", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQuery: vi.fn(),
+const api = vi.hoisted(() => ({ getIssue: vi.fn(), listIssues: vi.fn() }));
+vi.mock("@multica/core/api", async (load) => ({
+  ...(await load<typeof import("@multica/core/api")>()),
+  api,
 }));
-
-vi.mock("@multica/core/hooks", () => ({
-  useWorkspaceId: () => "workspace-1",
-}));
-
-vi.mock("@multica/core/issues/queries", () => ({
-  issueListOptions: () => ({ queryKey: ["issues"] }),
-  issueDetailOptions: (_workspaceId: string, issueId: string) => ({
-    queryKey: ["issue", issueId],
-  }),
-}));
+vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
 
 vi.mock("./status-icon", () => ({
   StatusIcon: ({ className }: { className?: string }) => (
@@ -25,29 +17,26 @@ vi.mock("./status-icon", () => ({
   ),
 }));
 
-const mockUseQuery = vi.mocked(useQuery);
+function renderChip(child: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{child}</QueryClientProvider>);
+}
 
 describe("IssueChip", () => {
   beforeEach(() => {
-    mockUseQuery.mockImplementation((options: { queryKey?: readonly unknown[] }) => {
-      if (options.queryKey?.[0] === "issues") {
-        return {
-          data: [
-            {
-              id: "issue-1",
-              identifier: "MUL-3405",
-              title: "A very long issue title that should stay inside a narrow chat bubble",
-              status: "todo",
-            },
-          ],
-        } as ReturnType<typeof useQuery>;
-      }
-      return { data: undefined } as ReturnType<typeof useQuery>;
+    vi.resetAllMocks();
+    api.listIssues.mockResolvedValue({ issues: [], total: 0 });
+    api.getIssue.mockResolvedValue({
+      id: "issue-1", identifier: "MUL-3405", status: "todo",
+      title: "A very long issue title that should stay inside a narrow chat bubble",
     });
   });
 
-  it("caps the chip against both its content and its container, and truncates the title", () => {
-    render(<IssueChip issueId="issue-1" />);
+  it("resolves one issue by ID and truncates its title within the chip", async () => {
+    renderChip(<IssueChip issueId="issue-1" />);
+    await screen.findByText("MUL-3405");
+    expect(api.getIssue).toHaveBeenCalledTimes(1);
+    expect(api.listIssues).not.toHaveBeenCalled();
 
     const chip = screen.getByText("MUL-3405").closest(".issue-mention");
     // 18rem bounds the chip against a long title so it cannot dominate a line
@@ -60,7 +49,8 @@ describe("IssueChip", () => {
   });
 
   it("truncates unresolved fallback labels inside the chip width", () => {
-    render(
+    api.getIssue.mockRejectedValue(new Error("not found"));
+    renderChip(
       <IssueChip
         issueId="missing-issue"
         fallbackLabel="MUL-999999999999999999999999999999999"
@@ -69,5 +59,18 @@ describe("IssueChip", () => {
 
     expect(screen.getByText("MUL-999999999999999999999999999999999"))
       .toHaveClass("min-w-0", "truncate");
+  });
+
+  it("does not request data before visibility is ready or for a presentation-only override", () => {
+    renderChip(<>
+      <IssueSurfaceVisibilityProvider ready={false} includeWorkspaceOwned={false}>
+        <IssueChip issueId="issue-1" fallbackLabel="Not ready" />
+      </IssueSurfaceVisibilityProvider>
+      <IssueChip issueId="issue-2">Current issue</IssueChip>
+    </>);
+    expect(screen.getByText("Not ready")).toBeInTheDocument();
+    expect(screen.getByText("Current issue")).toBeInTheDocument();
+    expect(api.getIssue).not.toHaveBeenCalled();
+    expect(api.listIssues).not.toHaveBeenCalled();
   });
 });

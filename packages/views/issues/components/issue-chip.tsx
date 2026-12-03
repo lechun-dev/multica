@@ -1,9 +1,9 @@
 "use client";
 
-import { issueStatusCategory } from "@multica/core/issues";
+import { cachedIssueListRow, issueStatusCategory } from "@multica/core/issues";
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { issueListOptions, issueDetailOptions } from "@multica/core/issues/queries";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { issueDetailOptions } from "@multica/core/issues/queries";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { StatusIcon } from "./status-icon";
 import {
@@ -63,19 +63,15 @@ export function IssueChip({
   const wsId = useWorkspaceId();
   const includeWorkspaceOwned = useIssueSurfaceIncludeWorkspaceOwned();
   const visibilityReady = useIssueSurfaceVisibilityReady();
-  const { data: issues = [] } = useQuery({
-    ...issueListOptions(wsId, undefined, includeWorkspaceOwned),
-    enabled: visibilityReady,
-  });
-  const listIssue = issues.find((i) => i.id === issueId);
-
-  // Fallback fetch for issues outside the first page of the list (e.g. Done).
-  const { data: detailIssue } = useQuery({
+  const queryClient = useQueryClient();
+  const canRead = visibilityReady && !!wsId && !!issueId && children === undefined;
+  const detail = useQuery({
     ...issueDetailOptions(wsId, issueId, includeWorkspaceOwned),
-    enabled: visibilityReady && !listIssue,
+    enabled: canRead,
+    placeholderData: () => canRead ? cachedIssueListRow(queryClient, wsId, issueId, includeWorkspaceOwned) : undefined,
   });
 
-  const issue = listIssue ?? detailIssue;
+  const issue = canRead && !detail.isError ? detail.data : undefined;
   const cls = className ? `${BASE_CLASS} ${className}` : BASE_CLASS;
 
   if (children !== undefined) {

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  cachedIssueListRow,
   issueBehavesAs,
   issueBehavesAsAny,
   issueStatusCategory,
@@ -107,14 +108,14 @@ import { QuickActionsSection } from "./quick-actions-section";
 import { PluginPanelSection } from "../../plugins";
 import { PullRequestList } from "./pull-request-list";
 import { useGitHubSettings } from "@multica/core/github";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@multica/core/auth";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useRecentContextStore } from "@multica/core/chat";
 import { useModalStore } from "@multica/core/modals";
-import { issueListOptions, issueDetailOptions, childIssuesOptions, childIssueProgressOptions, issueAttachmentsOptions } from "@multica/core/issues/queries";
+import { issueDetailOptions, childIssuesOptions, childIssueProgressOptions, issueAttachmentsOptions } from "@multica/core/issues/queries";
 import { projectDetailAllowMissingOptions } from "@multica/core/projects/queries";
 import { ProjectIcon } from "../../projects/components/project-icon";
 import { issueLabelsOptions } from "@multica/core/labels";
@@ -1215,7 +1216,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   const paths = useWorkspacePaths();
   const openModal = useModalStore((state) => state.open);
 
-  // Issue navigation — read from TQ list cache
+  const queryClient = useQueryClient();
   const wsId = useWorkspaceId();
   const { data: members = [] } = useQuery(memberListOptions(wsId));
   const { data: agents = [] } = useQuery(agentListOptions(wsId));
@@ -1228,10 +1229,6 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
     members.find((m) => m.user_id === user?.id)?.role ?? null;
   const canModerateComments =
     currentUserRole === "owner" || currentUserRole === "admin";
-  const { data: allIssues = [] } = useQuery({
-    ...issueListOptions(wsId, undefined, includeWorkspaceOwned),
-    enabled: visibilityReady,
-  });
   const { getActorName } = useActorName();
   const resolveStatusLabel = useStatusLabel(wsId);
   // Activity and issue visuals share the catalog's custom geometry and color;
@@ -1440,7 +1437,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
     // hides source context until a full page refresh.
     refetchOnMount: "always",
     initialData: () => {
-      const cached = allIssues.find((i) => i.id === id);
+      const cached = visibilityReady ? cachedIssueListRow(queryClient, wsId, id, includeWorkspaceOwned) : undefined;
       return cached?.description != null ? cached : undefined;
     },
   });
@@ -1876,7 +1873,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   const { data: parentIssue = null } = useQuery({
     ...issueDetailOptions(wsId, parentIssueId ?? "", includeWorkspaceOwned),
     enabled: visibilityReady && !!parentIssueId,
-    initialData: () => allIssues.find((i) => i.id === parentIssueId),
+    placeholderData: () => visibilityReady ? cachedIssueListRow(queryClient, wsId, parentIssueId, includeWorkspaceOwned) : undefined,
   });
 
   // Project segment in the breadcrumb. The issue's project_id is the source of

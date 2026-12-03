@@ -7,6 +7,7 @@ import { issueStatusKeys } from "@multica/core/issue-statuses";
 import { I18nProvider } from "@multica/core/i18n/react";
 import { toast } from "sonner";
 import { ApiError } from "@multica/core/api";
+import { refetchIssueUpdateHints } from "@multica/core/issues/ws-updaters";
 import { useResolvedExpandStore } from "@multica/core/issues/stores/resolved-expand-store";
 import {
   DEFAULT_SUB_ISSUE_ROW_PROPERTIES,
@@ -784,6 +785,15 @@ describe("IssueDetail (shared)", () => {
     // Reset project mock — individual tests override per case. Default fixture
     // has project_id: null so getProject is not invoked.
     mockApiObj.getProject.mockReset();
+  });
+
+  it("does not fetch the workspace list on detail mount or realtime refresh", async () => {
+    const { queryClient } = renderIssueDetail();
+    await screen.findByText("Started working on this");
+    const reads = mockApiObj.getIssue.mock.calls.length;
+    await act(() => refetchIssueUpdateHints(queryClient, "ws-1", new Set(["issue-1"])));
+    expect(mockApiObj.getIssue.mock.calls.length).toBeGreaterThan(reads);
+    expect(mockApiObj.listIssues).not.toHaveBeenCalled();
   });
 
   it("refreshes the task and timeline in place without clearing the comment draft", async () => {

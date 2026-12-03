@@ -1,10 +1,11 @@
+import type { QueryClient } from "@tanstack/react-query";
 import type {
   Issue,
   IssueStatusCategory,
   IssueStatusBucket,
   ListIssuesCache,
 } from "../types";
-import { PAGINATED_CATEGORIES } from "./queries";
+import { issueListOptions, PAGINATED_CATEGORIES } from "./queries";
 import { issueStatusCategory, normalizeStatusPatch } from "./status-category";
 
 const EMPTY_BUCKET: IssueStatusBucket = { issues: [], total: 0 };
@@ -35,6 +36,21 @@ export function findIssueLocation(
     if (found) return { status, issue: found };
   }
   return null;
+}
+
+// 2026-12-03 coder(lq): Read only the exact visibility scope; a point read must
+// not activate the workspace list or seed a detail with an invalidated row.
+export function cachedIssueListRow(
+  client: QueryClient,
+  wsId: string,
+  id: string | null | undefined,
+  includeWorkspaceOwned: boolean,
+): Issue | undefined {
+  if (!wsId || !id) return undefined;
+  const { queryKey } = issueListOptions(wsId, undefined, includeWorkspaceOwned);
+  const state = client.getQueryState(queryKey);
+  if (state?.status !== "success" || state.isInvalidated || !state.data) return undefined;
+  return findIssueLocation(state.data, id)?.issue;
 }
 
 /** Add an issue to its status bucket (no-op if already present). */
