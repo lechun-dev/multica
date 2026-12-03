@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.20",
+          date: "2026-12-03",
+          title: "タスク詳細の読み込みと一覧の絞り込み",
+          changes: [],
+          features: [],
+          improvements: [
+            "タスクの詳細を開いたり、タスクへのメンションを表示したりする際に、ワークスペースのタスク一覧を読み込まなくなりました。",
+          ],
+          fixes: [
+            "タスク一覧をステータスのカテゴリで絞り込む際に、条件が適用されず同じページが繰り返し取得される問題を修正しました。",
+          ],
+        },
+        {
           version: "0.5.19",
           date: "2026-12-03",
           title: "タスク一覧の閲覧権限チェック",

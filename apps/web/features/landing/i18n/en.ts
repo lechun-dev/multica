@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.20",
+        date: "2026-12-03",
+        title: "Issue detail loading and list filters",
+        changes: [],
+        features: [],
+        improvements: [
+          "Opening an issue or displaying an issue mention no longer loads the workspace issue list.",
+        ],
+        fixes: [
+          "Issue list requests now send the selected status categories instead of fetching the same unfiltered page.",
+        ],
+      },
+      {
         version: "0.5.19",
         date: "2026-12-03",
         title: "Issue list visibility checks",

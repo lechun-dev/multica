@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.20",
+          date: "2026-12-03",
+          title: "태스크 상세 정보 로딩 및 목록 필터",
+          changes: [],
+          features: [],
+          improvements: [
+            "태스크 상세 정보를 열거나 태스크 멘션을 표시할 때 워크스페이스의 태스크 목록을 추가로 불러오지 않습니다.",
+          ],
+          fixes: [
+            "상태 범주별로 목록을 조회할 때 필터가 적용되지 않아 같은 페이지를 반복해서 불러오던 문제를 수정했습니다.",
+          ],
+        },
+        {
           version: "0.5.19",
           date: "2026-12-03",
           title: "태스크 목록의 열람 권한 확인",

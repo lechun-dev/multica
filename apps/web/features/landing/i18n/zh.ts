@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.20",
+        date: "2026-12-03",
+        title: "任务详情加载与列表筛选",
+        changes: [],
+        features: [],
+        improvements: [
+          "打开任务详情或显示任务引用时，不再额外加载工作区任务列表。",
+        ],
+        fixes: [
+          "修复了按状态分类查询列表时未传递筛选条件、重复获取同一页任务的问题。",
+        ],
+      },
+      {
         version: "0.5.19",
         date: "2026-12-03",
         title: "任务列表权限查询",
