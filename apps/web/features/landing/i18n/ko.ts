@@ -269,6 +269,17 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.19",
+          date: "2026-12-03",
+          title: "태스크 목록의 열람 권한 확인",
+          changes: [],
+          features: [],
+          improvements: [
+            "태스크 목록은 다시 목록 전용 권한 쿼리를 사용합니다. 일괄 조회 최적화는 태스크 ID가 지정된 경우에만 적용되며 열람 범위는 그대로입니다.",
+          ],
+          fixes: [],
+        },
+        {
           version: "0.5.18",
           date: "2026-12-01",
           title: "태스크 열람 권한 일괄 확인",

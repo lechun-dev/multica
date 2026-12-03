@@ -294,6 +294,17 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.19",
+        date: "2026-12-03",
+        title: "任务列表权限查询",
+        changes: [],
+        features: [],
+        improvements: [
+          "任务列表恢复使用列表专用的权限查询，仅在按指定任务 ID 批量检查权限时使用批量优化。可见范围不变。",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.18",
         date: "2026-12-01",
         title: "任务批量可见性检查",

@@ -270,6 +270,17 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.19",
+          date: "2026-12-03",
+          title: "タスク一覧の閲覧権限チェック",
+          changes: [],
+          features: [],
+          improvements: [
+            "タスク一覧では一覧専用の権限クエリを再び使用します。一括チェックの最適化は、対象のタスク ID が指定された場合にのみ適用されます。閲覧できる範囲は変わりません。",
+          ],
+          fixes: [],
+        },
+        {
           version: "0.5.18",
           date: "2026-12-01",
           title: "タスクの閲覧権限の一括確認",

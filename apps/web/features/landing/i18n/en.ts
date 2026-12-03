@@ -294,6 +294,17 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.19",
+        date: "2026-12-03",
+        title: "Issue list visibility checks",
+        changes: [],
+        features: [],
+        improvements: [
+          "Issue lists once again use the list-specific permission query. The batch optimization is used only when checking a known set of issue IDs. Visibility rules are unchanged.",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.18",
         date: "2026-12-01",
         title: "Batch issue visibility checks",
