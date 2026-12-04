@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -116,6 +117,62 @@ func TestFrequentReadCacheCoalescesConcurrentMisses(t *testing.T) {
 	wg.Wait()
 	if calls.Load() != 1 {
 		t.Fatalf("database loads=%d want 1", calls.Load())
+	}
+}
+
+func TestIssueListWaitersRejoinAfterInvalidation(t *testing.T) {
+	for _, invalidateAgain := range []bool{false, true} {
+		t.Run(fmt.Sprint("invalidateAgain=", invalidateAgain), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				cache := NewFrequentReadCache(nil, t.Name())
+				h := &Handler{FrequentReadCache: cache}
+				const readers = 12
+				var calls atomic.Int32
+				first, second := make(chan struct{}), make(chan struct{})
+				read := h.CacheFrequentRead(func(w http.ResponseWriter, r *http.Request) {
+					switch calls.Add(1) {
+					case 1:
+						<-first
+						fmt.Fprint(w, `{"version":1}`)
+					case 2:
+						<-second
+						fmt.Fprint(w, `{"version":2}`)
+					default:
+						fmt.Fprint(w, `{"version":3}`)
+					}
+				})
+				done := make(chan string, readers)
+				for range readers {
+					go func() {
+						r := httptest.NewRequest(http.MethodGet, "/api/issues?limit=50", nil)
+						r.Header.Set("X-User-ID", "reader")
+						r.Header.Set("X-Workspace-ID", "ws")
+						done <- runFrequentCache(read, r).Body.String()
+					}()
+				}
+				synctest.Wait()
+				cache.InvalidateWorkspace("ws")
+				close(first)
+				synctest.Wait()
+				if got := calls.Load(); got != 2 {
+					t.Errorf("loads after invalidation: got %d, want 2", got)
+				}
+				want, loads := `{"version":2}`, int32(2)
+				if invalidateAgain {
+					cache.InvalidateWorkspace("ws")
+					want, loads = `{"version":3}`, 2+readers
+				}
+				close(second)
+				for range readers {
+					if got := <-done; got != want {
+						t.Fatalf("got %s, want %s", got, want)
+					}
+				}
+				if got := calls.Load(); got != loads {
+					t.Fatalf("total loads: got %d, want %d", got, loads)
+				}
+			})
+		})
 	}
 }
 

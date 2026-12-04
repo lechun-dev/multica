@@ -335,107 +335,120 @@ func (h *Handler) cacheReadResponse(next http.HandlerFunc, cache *FrequentReadCa
 		if h.ProjectAuth != nil {
 			phase = h.ProjectAuth.RolloutPhase()
 		}
-		identity := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%t|%s", generation, user, workspace, r.Method, r.URL.Path, r.URL.Query().Encode(), phase, projectauth.WorkspaceOwnerBypassEnabledFromEnvironment(), body)
-		key := fmt.Sprintf("%s%x", cache.prefix, sha256.Sum256([]byte(identity)))
-		serveHit := func() bool {
-			payload, err := cache.read(r.Context(), key)
-			if err != nil {
-				if !errors.Is(err, redis.Nil) {
-					metrics.RecordFallback(cacheKind, endpoint, "store_error")
-				}
-				return false
-			}
-			var response frequentReadResponse
-			if json.Unmarshal([]byte(payload), &response) != nil || response.Status != http.StatusOK || !json.Valid(response.Body) {
-				metrics.RecordFallback(cacheKind, endpoint, "invalid_payload")
-				return false
-			}
-			if cacheKind == "permission" && (response.ExpiresAt.IsZero() || !time.Now().Before(response.ExpiresAt)) {
-				return false
-			}
-			current, err := readGeneration(r.Context())
-			if err != nil || current != generation || (cacheKind == "permission" && !time.Now().Before(response.ExpiresAt)) {
-				return false
-			}
-			writeFrequentRead(w, response)
-			return true
-		}
-		if serveHit() {
-			lookupResult = "hit"
-			return
-		}
-		lookupResult = "miss"
-		result := cache.loads.DoChan(key, func() (any, error) {
-			// 2026-10-09 coder(lq): Another fill can finish between the outer miss
-			// and singleflight entry; recheck before starting another database read.
-			if payload, err := cache.read(r.Context(), key); err == nil {
-				var response frequentReadResponse
-				if json.Unmarshal([]byte(payload), &response) == nil && response.Status == http.StatusOK && json.Valid(response.Body) && (cacheKind != "permission" || (!response.ExpiresAt.IsZero() && time.Now().Before(response.ExpiresAt))) {
-					return response, nil
-				}
-			}
-			started := time.Now()
-			loadResult := "error"
-			defer func() { metrics.ObserveLoad(cacheKind, endpoint, loadResult, time.Since(started)) }()
-			capture := &frequentReadWriter{header: make(http.Header)}
-			loadRequest := r.Clone(r.Context())
-			loadRequest.Body = io.NopCloser(bytes.NewReader(body))
-			next(capture, loadRequest)
-			if err := r.Context().Err(); err != nil {
-				loadResult = "canceled"
-				return nil, err
-			}
-			response := frequentReadResponse{Status: capture.status, Body: capture.body.Bytes(), Headers: capture.header.Clone()}
-			if response.Status == 0 {
-				response.Status = http.StatusOK
-			}
-			if response.Status == http.StatusOK {
-				loadResult = "success"
-			}
-			if response.Status != http.StatusOK || capture.header.Get("Set-Cookie") != "" {
-				return response, nil
-			}
-			expiryWorkspace := workspace
-			if r.URL.Path == "/api/inbox/unread-summary" {
-				expiryWorkspace = ""
-			}
-			expiryCheckedAt := time.Now()
-			ttl := h.frequentReadExpiry(r.Context(), expiryWorkspace, user, started)
-			if cacheKind == "permission" && ttl != 0 {
-				response.ExpiresAt = expiryCheckedAt.Add(ttl)
-				ttl = time.Until(response.ExpiresAt)
-			}
-			current, err := readGeneration(r.Context())
-			if err == nil && current == generation && ttl > 0 && len(response.Body) <= frequentReadMaxPayload && r.Context().Err() == nil {
-				if encoded, err := json.Marshal(response); err == nil {
-					if err := cache.save(r.Context(), key, string(encoded), ttl); err != nil {
+		retrySharedList := cacheKind == "response" && endpoint == "issues" && r.Method == http.MethodGet
+		for nextGeneration := generation; ; {
+			generation := nextGeneration
+			identity := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%t|%s", generation, user, workspace, r.Method, r.URL.Path, r.URL.Query().Encode(), phase, projectauth.WorkspaceOwnerBypassEnabledFromEnvironment(), body)
+			key := fmt.Sprintf("%s%x", cache.prefix, sha256.Sum256([]byte(identity)))
+			serveHit := func() bool {
+				payload, err := cache.read(r.Context(), key)
+				if err != nil {
+					if !errors.Is(err, redis.Nil) {
 						metrics.RecordFallback(cacheKind, endpoint, "store_error")
 					}
+					return false
 				}
+				var response frequentReadResponse
+				if json.Unmarshal([]byte(payload), &response) != nil || response.Status != http.StatusOK || !json.Valid(response.Body) {
+					metrics.RecordFallback(cacheKind, endpoint, "invalid_payload")
+					return false
+				}
+				if cacheKind == "permission" && (response.ExpiresAt.IsZero() || !time.Now().Before(response.ExpiresAt)) {
+					return false
+				}
+				current, err := readGeneration(r.Context())
+				if err != nil || current != generation || (cacheKind == "permission" && !time.Now().Before(response.ExpiresAt)) {
+					return false
+				}
+				writeFrequentRead(w, response)
+				return true
 			}
-			return response, nil
-		})
-		select {
-		case <-r.Context().Done():
-			return
-		case loaded := <-result:
-			current, err := readGeneration(r.Context())
-			response, ok := loaded.Val.(frequentReadResponse)
-			expired := cacheKind == "permission" && !response.ExpiresAt.IsZero() && !time.Now().Before(response.ExpiresAt)
-			if err != nil || current != generation || loaded.Err != nil || !ok || expired {
-				reason := "generation_changed"
-				if err != nil {
-					reason = "generation_unavailable"
-				} else if loaded.Err != nil || !ok {
-					reason = "load_error"
-				} else if expired {
-					reason = "expired"
-				}
-				metrics.RecordFallback(cacheKind, endpoint, reason)
-				next(w, r)
+			if serveHit() {
+				lookupResult = "hit"
 				return
 			}
-			writeFrequentRead(w, response)
+			lookupResult = "miss"
+			result := cache.loads.DoChan(key, func() (any, error) {
+				// 2026-10-09 coder(lq): Another fill can finish between the outer miss
+				// and singleflight entry; recheck before starting another database read.
+				if payload, err := cache.read(r.Context(), key); err == nil {
+					var response frequentReadResponse
+					if json.Unmarshal([]byte(payload), &response) == nil && response.Status == http.StatusOK && json.Valid(response.Body) && (cacheKind != "permission" || (!response.ExpiresAt.IsZero() && time.Now().Before(response.ExpiresAt))) {
+						return response, nil
+					}
+				}
+				started := time.Now()
+				loadResult := "error"
+				defer func() { metrics.ObserveLoad(cacheKind, endpoint, loadResult, time.Since(started)) }()
+				capture := &frequentReadWriter{header: make(http.Header)}
+				loadRequest := r.Clone(r.Context())
+				loadRequest.Body = io.NopCloser(bytes.NewReader(body))
+				next(capture, loadRequest)
+				if err := r.Context().Err(); err != nil {
+					loadResult = "canceled"
+					return nil, err
+				}
+				response := frequentReadResponse{Status: capture.status, Body: capture.body.Bytes(), Headers: capture.header.Clone()}
+				if response.Status == 0 {
+					response.Status = http.StatusOK
+				}
+				if response.Status == http.StatusOK {
+					loadResult = "success"
+				}
+				if response.Status != http.StatusOK || capture.header.Get("Set-Cookie") != "" {
+					return response, nil
+				}
+				expiryWorkspace := workspace
+				if r.URL.Path == "/api/inbox/unread-summary" {
+					expiryWorkspace = ""
+				}
+				expiryCheckedAt := time.Now()
+				ttl := h.frequentReadExpiry(r.Context(), expiryWorkspace, user, started)
+				if cacheKind == "permission" && ttl != 0 {
+					response.ExpiresAt = expiryCheckedAt.Add(ttl)
+					ttl = time.Until(response.ExpiresAt)
+				}
+				current, err := readGeneration(r.Context())
+				if err == nil && current == generation && ttl > 0 && len(response.Body) <= frequentReadMaxPayload && r.Context().Err() == nil {
+					if encoded, err := json.Marshal(response); err == nil {
+						if err := cache.save(r.Context(), key, string(encoded), ttl); err != nil {
+							metrics.RecordFallback(cacheKind, endpoint, "store_error")
+						}
+					}
+				}
+				return response, nil
+			})
+			select {
+			case <-r.Context().Done():
+				return
+			case loaded := <-result:
+				current, err := readGeneration(r.Context())
+				response, ok := loaded.Val.(frequentReadResponse)
+				expired := cacheKind == "permission" && !response.ExpiresAt.IsZero() && !time.Now().Before(response.ExpiresAt)
+				if err != nil || current != generation || loaded.Err != nil || !ok || expired {
+					reason := "generation_changed"
+					if err != nil {
+						reason = "generation_unavailable"
+					} else if loaded.Err != nil || !ok {
+						reason = "load_error"
+					} else if expired {
+						reason = "expired"
+					}
+					metrics.RecordFallback(cacheKind, endpoint, reason)
+					// 2026-12-04 coder(lq): A mutation can invalidate one slow list
+					// while many callers await it. Rejoin under the new generation
+					// once rather than sending every waiter directly to the database.
+					if retrySharedList && loaded.Shared && reason == "generation_changed" {
+						retrySharedList = false
+						nextGeneration = current
+						continue
+					}
+					next(w, r)
+					return
+				}
+				writeFrequentRead(w, response)
+				return
+			}
 		}
 	}
 }
