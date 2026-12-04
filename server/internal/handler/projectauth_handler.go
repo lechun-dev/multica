@@ -430,24 +430,8 @@ func (scope issueVisibilitySQL) projectlessGrant(issueAlias, workspaceRef, userR
 			  AND constraint_row.expires_at IS NOT NULL
 			  AND constraint_row.expires_at <= now()
 		  )
-		  AND (
-			EXISTS (
-				SELECT 1
-				FROM projectauth_task_roles rr
-				JOIN projectauth_task_role_permissions rp ON rp.role_id = rr.id
-				WHERE rr.workspace_id = a.workspace_id
-				  AND rr.role_key = g.role_key
-				  AND rp.permission = 'project.view'
-			)
-			OR (
-				g.role_key IN ('owner', 'manager', 'member', 'viewer')
-				AND NOT EXISTS (
-					SELECT 1 FROM projectauth_task_roles rr
-					WHERE rr.workspace_id = a.workspace_id AND rr.role_key = g.role_key
-				)
-			)
-		  )
-	)`, workspaceRef, userRef, issueAlias, principal)
+		  AND %s
+	)`, workspaceRef, userRef, issueAlias, principal, scope.taskRoleViewPermission("g.role_key", "a.workspace_id"))
 }
 
 // 2026-09-05 coder(lq): Resolve the effective native creator for a task in
@@ -542,7 +526,12 @@ func systemRoleViewPermissionPredicate(roleExpr, workspaceExpr string) string {
 	)`, workspaceExpr, roleExpr, roleExpr, workspaceExpr, roleExpr)
 }
 
-func taskRoleViewPermissionPredicate(roleExpr, workspaceExpr string) string {
+const defaultTaskViewRolesSQL = "'owner', 'manager', 'member', 'viewer'"
+
+func (scope issueVisibilitySQL) taskRoleViewPermission(roleExpr, workspaceExpr string) string {
+	if scope.taskRolesMaterialized {
+		return roleExpr + " IN (SELECT role_key FROM issue_auth_task_view_roles)"
+	}
 	return fmt.Sprintf(`(
 		EXISTS (
 			SELECT 1
@@ -553,13 +542,13 @@ func taskRoleViewPermissionPredicate(roleExpr, workspaceExpr string) string {
 			  AND rp.permission = 'project.view'
 		)
 		OR (
-			%s IN ('owner', 'manager', 'member', 'viewer')
+			%s IN (%s)
 			AND NOT EXISTS (
 				SELECT 1 FROM projectauth_task_roles rr
 				WHERE rr.workspace_id = %s AND rr.role_key = %s
 			)
 		)
-	)`, workspaceExpr, roleExpr, roleExpr, workspaceExpr, roleExpr)
+	)`, workspaceExpr, roleExpr, roleExpr, defaultTaskViewRolesSQL, workspaceExpr, roleExpr)
 }
 
 // issueDirectAccessPredicate intentionally checks only grants attached to the
@@ -625,7 +614,7 @@ func (scope issueVisibilitySQL) directAccess(issueExpr, workspaceRef, userRef st
 		   OR (direct_issue.project_id IS NULL AND %s)
 		  )
 	)`, workspaceRef, userRef, issueExpr, grantSubject, roleHolder,
-		taskRoleViewPermissionPredicate("g.role_key", "direct_issue.workspace_id"),
+		scope.taskRoleViewPermission("g.role_key", "direct_issue.workspace_id"),
 		scope.projectlessGrant("direct_issue", workspaceRef, userRef))
 }
 

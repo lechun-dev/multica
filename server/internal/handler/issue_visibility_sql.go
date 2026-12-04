@@ -6,8 +6,9 @@ import "fmt"
 // Heavy reads reuse those same rules with statement-local materialized sets;
 // standalone checks remain live; human list reads may bind cached organization IDs.
 type issueVisibilitySQL struct {
-	materialized         bool
-	projectsMaterialized bool
+	materialized          bool
+	projectsMaterialized  bool
+	taskRolesMaterialized bool
 }
 
 // 2026-09-20 coder(lq): The table reads (rows/groups/facets) already open their
@@ -63,7 +64,23 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 	baseCandidateFilter := " AND (visible_issue.id IN (SELECT id FROM issue_auth_base_candidates))"
 	projectCandidateWhere := "visible_project.id IN (SELECT bi.project_id FROM issue bi WHERE bi.id IN (SELECT id FROM issue_auth_base_candidates))"
 	visibleCols := "c.id"
+	var taskRoleCTEs string
 	if mode == positionListCandidates {
+		issues.taskRolesMaterialized = true
+		// 2026-12-04 coder(lq): Both task-grant paths read this workspace's
+		// role catalog. A defined role with no view permission masks the
+		// built-in default; an absent built-in still grants view.
+		taskRoleCTEs = fmt.Sprintf(`issue_auth_task_role_defs AS MATERIALIZED (
+			SELECT r.role_key, p.role_id IS NOT NULL AS can_view
+			FROM projectauth_task_roles r
+			LEFT JOIN projectauth_task_role_permissions p ON p.role_id = r.id AND p.permission = 'project.view'
+			WHERE r.workspace_id = %s
+		), issue_auth_task_view_roles AS MATERIALIZED (
+			SELECT role_key FROM issue_auth_task_role_defs WHERE can_view
+			UNION ALL
+			SELECT k FROM unnest(ARRAY[%s]::text[]) AS defaults(k)
+			WHERE k NOT IN (SELECT role_key FROM issue_auth_task_role_defs)
+		), `, workspaceRef, defaultTaskViewRolesSQL)
 		candidateCols += ", i.position, i.created_at"
 		visibleCols += ", c.position, c.created_at"
 	}
@@ -85,7 +102,7 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 		baseCandidateFilter = " AND (TRUE)"
 		projectCandidateWhere = "TRUE"
 	}
-	return fmt.Sprintf(`issue_auth_organizations(organization_id) AS MATERIALIZED (
+	return taskRoleCTEs + fmt.Sprintf(`issue_auth_organizations(organization_id) AS MATERIALIZED (
 		%s
 	), issue_auth_candidates AS MATERIALIZED (
 		SELECT %s FROM issue i WHERE i.workspace_id = %s AND (%s)
