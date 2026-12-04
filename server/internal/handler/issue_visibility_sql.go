@@ -36,6 +36,7 @@ type issueVisibilityCandidateMode uint8
 const (
 	listCandidateIDs issueVisibilityCandidateMode = iota
 	explicitBatchRows
+	positionListCandidates
 )
 
 // 2026-12-03 coder(lq): Only callers supplying issue IDs opt into carrying ACL
@@ -61,6 +62,11 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 	baseSource := "issue"
 	baseCandidateFilter := " AND (visible_issue.id IN (SELECT id FROM issue_auth_base_candidates))"
 	projectCandidateWhere := "visible_project.id IN (SELECT bi.project_id FROM issue bi WHERE bi.id IN (SELECT id FROM issue_auth_base_candidates))"
+	visibleCols := "c.id"
+	if mode == positionListCandidates {
+		candidateCols += ", i.position, i.created_at"
+		visibleCols += ", c.position, c.created_at"
+	}
 	if mode == explicitBatchRows {
 		// 2026-12-01 coder(lq): Carry only the ACL inputs. Re-reading issue by ID
 		// for both the project set and Base multiplies heap lookups per batch.
@@ -91,13 +97,13 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 		SELECT visible_issue.id FROM %s visible_issue
 		WHERE visible_issue.workspace_id = %s%s AND %s
 	), issue_auth_visible AS MATERIALIZED (
-		SELECT c.id FROM issue_auth_candidates c
+		SELECT %s FROM issue_auth_candidates c
 		WHERE %s OR c.id IN (SELECT id FROM issue_auth_base)
 		  OR c.parent_issue_id IN (SELECT id FROM issue_auth_base)
 	)
 	`, organizationSQL, candidateCols, workspaceRef, candidateWhere, baseCTE,
 		workspaceRef, projectCandidateWhere, principals.projectAccess("visible_project.id", workspaceRef, userRef),
-		baseSource, workspaceRef, baseCandidateFilter, issues.base("visible_issue", workspaceRef, userRef), ownerClause)
+		baseSource, workspaceRef, baseCandidateFilter, issues.base("visible_issue", workspaceRef, userRef), visibleCols, ownerClause)
 }
 
 func issueVisibilityCTEs(workspaceRef, userRef string, includeWorkspaceOwned bool) string {

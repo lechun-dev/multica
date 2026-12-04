@@ -1310,6 +1310,34 @@ func (h *Handler) QueryIssues(w http.ResponseWriter, r *http.Request) {
 	h.ListIssues(w, r)
 }
 
+func issueListPageSQL(visibilityCTEs, whereSql, orderBy, limitRef, offsetRef string, includeTotal, narrowPositionPage bool) string {
+	// 2026-10-09 coder(lq): Count the authorized filtered set in the same
+	// statement as the page; an offset beyond the result keeps the exact fallback.
+	totalExpr := "0::bigint"
+	if includeTotal {
+		totalExpr = "COUNT(*) OVER()"
+	}
+	const listColumns = `i.id, i.workspace_id, i.title, i.description, i.status, i.priority,
+       i.assignee_type, i.assignee_id, i.creator_type, i.creator_id,
+       i.parent_issue_id, i.position, i.start_date, i.due_date, i.created_at, i.updated_at, i.last_activity_at, i.number, i.project_id, i.metadata, i.stage, i.properties,
+       i.revision, i.archived_at`
+	var pageFrom string
+	if narrowPositionPage {
+		// 2026-12-04 coder(lq): The visible ID set already includes every list
+		// filter. Count that narrow set and fetch payloads only for the page;
+		// the final order is explicit because a join need not preserve it.
+		totalExpr = "page.list_total"
+		pageFrom = fmt.Sprintf(`FROM (
+			SELECT i.id, COUNT(*) OVER() AS list_total FROM issue_auth_visible i
+			ORDER BY %s LIMIT %s OFFSET %s
+		) page JOIN issue i ON i.id = page.id AND i.workspace_id = $1
+		ORDER BY %s`, orderBy, limitRef, offsetRef, orderBy)
+	} else {
+		pageFrom = fmt.Sprintf(`FROM issue i WHERE %s ORDER BY %s LIMIT %s OFFSET %s`, whereSql, orderBy, limitRef, offsetRef)
+	}
+	return visibilityCTEs + "SELECT " + listColumns + ", " + totalExpr + " AS list_total " + pageFrom
+}
+
 func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
@@ -1812,10 +1840,16 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 		where = appendIssueWindow(where, addArg, windowPolicy, "$1", "i")
 	}
 
+	narrowPositionPage := false
 	if visibilityUserRef != "" && !missionAgentOwnerRead(r) {
+		narrowPositionPage = includeTotal && sortCol == "position"
 		includeWorkspaceOwned := r.URL.Query().Get("include_workspace_owned") != "false"
 		organizationSQL := h.organizationReadSQL(r, "$1", visibilityUserRef, addArg)
-		visibilityCTEs = "WITH " + issueVisibilityCandidateCTEDefsWithOrganizations("$1", visibilityUserRef, includeWorkspaceOwned, strings.Join(where, " AND "), organizationSQL)
+		mode := listCandidateIDs
+		if narrowPositionPage {
+			mode = positionListCandidates
+		}
+		visibilityCTEs = "WITH " + issueVisibilityDefs("$1", visibilityUserRef, includeWorkspaceOwned, strings.Join(where, " AND "), organizationSQL, mode)
 		where = append(where, "i.id IN (SELECT id FROM issue_auth_visible)")
 	}
 	whereSql := strings.Join(where, " AND ")
@@ -1855,21 +1889,8 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	offsetRef := addArg(int64(offset))
 	limitRef := addArg(int64(limit))
 
-	// 2026-10-09 coder(lq): Count the authorized filtered set in the same
-	// statement as the page; an offset beyond the result keeps the exact fallback.
-	totalExpr := "0::bigint"
-	if includeTotal {
-		totalExpr = "COUNT(*) OVER()"
-	}
 	var total int64
-	query := visibilityCTEs + fmt.Sprintf(`SELECT i.id, i.workspace_id, i.title, i.description, i.status, i.priority,
-       i.assignee_type, i.assignee_id, i.creator_type, i.creator_id,
-       i.parent_issue_id, i.position, i.start_date, i.due_date, i.created_at, i.updated_at, i.last_activity_at, i.number, i.project_id, i.metadata, i.stage, i.properties,
-       i.revision, i.archived_at, %s AS list_total
-FROM issue i
-WHERE %s
-ORDER BY %s
-LIMIT %s OFFSET %s`, totalExpr, whereSql, orderBy, limitRef, offsetRef)
+	query := issueListPageSQL(visibilityCTEs, whereSql, orderBy, limitRef, offsetRef, includeTotal, narrowPositionPage)
 
 	rows, err := h.DB.Query(ctx, query, args...)
 	if err != nil {

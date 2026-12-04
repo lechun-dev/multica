@@ -117,10 +117,35 @@ func TestIssueVisibilityCTEsMatchStandalonePolicy(t *testing.T) {
 			}
 		}
 	}
+	// 2026-12-04 coder(lq): An uncounted page uses the independent full-row
+	// plan. Compare complete payloads, including ties and empty offsets.
+	fx.Exec(t, "UPDATE issue SET position=0, created_at='2026-01-01T00:00:00Z' WHERE workspace_id=$1", ws)
+	comparePages := func() {
+		t.Helper()
+		for _, filter := range []string{"", "&project_id=" + privateProject} {
+			for _, offset := range []int{0, 2, expected + 10} {
+				var pages [2]struct {
+					Issues []IssueResponse `json:"issues"`
+					Total  int             `json:"total"`
+				}
+				for i, count := range []bool{true, false} {
+					path := fmt.Sprintf("/api/issues?limit=2&offset=%d&include_total=%t%s", offset, count, filter)
+					req := newRequestAs(user, http.MethodGet, path, nil)
+					req.Header.Set("X-Workspace-ID", ws)
+					testutil.Call(t, testHandler.ListIssues, req).Want(http.StatusOK).JSON(&pages[i])
+				}
+				if !reflect.DeepEqual(pages[0].Issues, pages[1].Issues) || pages[1].Total != 0 {
+					t.Fatalf("count changed page payload or order: offset=%d filter=%s", offset, filter)
+				}
+			}
+		}
+	}
+	comparePages()
 	check(t, user, true)
 	fx.Exec(t, "UPDATE projectauth_organizations SET parent_id = $1 WHERE id = $2", childOrg, org)
 	check(t, user, true)
 	fx.Exec(t, "UPDATE projectauth_organizations SET status = 'disabled' WHERE id = $1", org)
+	comparePages()
 	check(t, user, true)
 	// 2026-09-14 coder(lq): An empty role must disable the missing-role fallback.
 	fx.Insert(t, "project_permission_roles", testutil.Cols{"workspace_id": ws, "role_key": "viewer", "name": "No view"})
@@ -324,4 +349,41 @@ func benchmarkIssueVisibilitySQL(b *testing.B, projectCount int) {
 			}
 		})
 	}
+	b.Run("position_page", func(b *testing.B) {
+		const filter = "i.workspace_id = $1 AND i.archived_at IS NULL"
+		const visible = filter + " AND i.id IN (SELECT id FROM issue_auth_visible)"
+		const order = "i.position ASC, i.created_at DESC, i.id DESC"
+		for _, plan := range []struct {
+			name   string
+			narrow bool
+		}{{"wide", false}, {"narrow", true}} {
+			b.Run(plan.name, func(b *testing.B) {
+				mode := listCandidateIDs
+				if plan.narrow {
+					mode = positionListCandidates
+				}
+				ctes := "WITH " + issueVisibilityDefs("$1", "$2", true, filter, userOrganizationIDsSQL("$1", "$2"), mode)
+				sql := issueListPageSQL(ctes, visible, order, "$3", "$4", true, plan.narrow)
+				read := func() {
+					rows, err := testPool.Query(b.Context(), sql, ws, user, 50, 0)
+					if err != nil {
+						b.Fatal(err)
+					}
+					n := 0
+					for rows.Next() {
+						n++
+					}
+					if err := rows.Err(); err != nil || n != 50 {
+						b.Fatalf("rows=%d err=%v", n, err)
+					}
+				}
+				for range 10 {
+					read()
+				}
+				for b.Loop() {
+					read()
+				}
+			})
+		}
+	})
 }
