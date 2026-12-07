@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.21",
+        date: "2026-12-07",
+        title: "任务列表加载优化",
+        changes: [],
+        features: [],
+        improvements: [
+          "按手动顺序查看任务列表时，只加载当前页的任务详情，同一次查询不再重复读取任务角色权限。",
+        ],
+        fixes: [
+          "多个相同的列表请求遇到任务更新时，会合并重查，减少重复加载。",
+        ],
+      },
+      {
         version: "0.5.20",
         date: "2026-12-03",
         title: "任务详情加载与列表筛选",

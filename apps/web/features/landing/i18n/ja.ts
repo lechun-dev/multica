@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.21",
+          date: "2026-12-07",
+          title: "タスク一覧の読み込みを改善",
+          changes: [],
+          features: [],
+          improvements: [
+            "手動で並べた一覧では、現在のページのタスク詳細だけを取得し、同じクエリ内でタスクロールの権限を再利用します。",
+          ],
+          fixes: [
+            "同じ一覧を複数のリクエストで読み込み中にタスクが更新された場合、再取得をまとめて行うようにしました。",
+          ],
+        },
+        {
           version: "0.5.20",
           date: "2026-12-03",
           title: "タスク詳細の読み込みと一覧の絞り込み",

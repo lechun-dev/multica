@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.21",
+          date: "2026-12-07",
+          title: "태스크 목록 로딩 개선",
+          changes: [],
+          features: [],
+          improvements: [
+            "수동으로 정렬한 목록에서는 현재 페이지의 태스크 상세 정보만 불러오고, 같은 쿼리 안에서 태스크 역할 권한을 재사용합니다.",
+          ],
+          fixes: [
+            "같은 목록을 여러 번 요청하는 도중 태스크가 변경되면 중복 요청을 모아 목록을 다시 조회합니다.",
+          ],
+        },
+        {
           version: "0.5.20",
           date: "2026-12-03",
           title: "태스크 상세 정보 로딩 및 목록 필터",

@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.21",
+        date: "2026-12-07",
+        title: "Issue list performance",
+        changes: [],
+        features: [],
+        improvements: [
+          "Lists in manual order now fetch details only for the current page and reuse task role permissions within each query.",
+        ],
+        fixes: [
+          "When a task changes during identical list requests, those requests can share a single refresh.",
+        ],
+      },
+      {
         version: "0.5.20",
         date: "2026-12-03",
         title: "Issue detail loading and list filters",
