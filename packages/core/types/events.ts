@@ -122,6 +122,7 @@ export interface IssueUpdatedPayload {
   assignee_changed?: boolean;
   status_changed?: boolean;
   project_changed?: boolean;
+  parent_changed?: boolean;
 }
 
 export interface IssueDeletedPayload {

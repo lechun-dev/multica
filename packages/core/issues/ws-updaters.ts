@@ -1,3 +1,4 @@
+import { refreshTableAfterEdit } from "./table-refresh";
 import { issueStatusCategory } from "./status-category";
 import type { Query, QueryClient } from "@tanstack/react-query";
 import { issueKeys, issueListIncludesWorkspaceOwned } from "./queries";
@@ -426,6 +427,7 @@ export async function refetchIssueUpdateHints(
   qc: QueryClient,
   wsId: string,
   issueIds: ReadonlySet<string>,
+  ordinaryTableEdit = false,
 ) {
   const listKinds = new Set([
     "list", "my", "flat", "table-query", "assignee-groups",
@@ -445,13 +447,15 @@ export async function refetchIssueUpdateHints(
       // A hint cannot determine membership, ordering or counts, including an
       // issue entering a filtered window where it was not previously loaded.
       // Inactive views become stale; only mounted queries issue HTTP reads.
+      if (ordinaryTableEdit && key[2] === "table-query") return false;
       return listKinds.has(key[2] as string);
     },
   };
   // Also cancel initial reads with no data: an HTTP snapshot started before
   // the committed event must not land after the authoritative replacement.
+  const tables = ordinaryTableEdit ? refreshTableAfterEdit(qc, wsId) : undefined;
   await qc.cancelQueries(filters);
-  await qc.invalidateQueries(filters);
+  await Promise.all([tables, qc.invalidateQueries(filters)]);
 }
 
 export function onIssueUpdated(

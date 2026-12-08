@@ -1086,7 +1086,7 @@ export function useRealtimeSync(
     // Filtering by actor_id would block other tabs of the same user.
     // Instead, both mutations and WS handlers use dedup checks to be idempotent.
 
-    const pendingIssueUpdates = new Map<string, Set<string>>();
+    const pendingIssueUpdates = new Map<string, { ids: Set<string>; ordinary: boolean }>();
     const unsubIssueUpdated = ws.on("issue:updated", (p) => {
       const payload = p as IssueUpdatedPayload;
       const { issue } = payload;
@@ -1095,12 +1095,11 @@ export function useRealtimeSync(
       const wsId = getCurrentWsId();
       if (wsId) {
         if (!issue || typeof issue.title !== "string" || typeof issue.status !== "string") {
-          let ids = pendingIssueUpdates.get(wsId);
-          if (!ids) {
-            ids = new Set();
-            pendingIssueUpdates.set(wsId, ids);
-          }
-          ids.add(issueId);
+          const pending = pendingIssueUpdates.get(wsId) ?? { ids: new Set<string>(), ordinary: true };
+          pending.ids.add(issueId);
+          pending.ordinary &&= payload.parent_changed === false &&
+            payload.project_changed === false && payload.assignee_changed === false;
+          pendingIssueUpdates.set(wsId, pending);
           const timerKey = `issue-update:${wsId}`;
           // Fixed batching window: continuous updates cannot postpone reads
           // indefinitely. All affected details share one list refresh.
@@ -1109,7 +1108,7 @@ export function useRealtimeSync(
               const pending = pendingIssueUpdates.get(wsId);
               pendingIssueUpdates.delete(wsId);
               if (pending && getCurrentWsId() === wsId) {
-                void refetchIssueUpdateHints(qc, wsId, pending);
+                void refetchIssueUpdateHints(qc, wsId, pending.ids, pending.ordinary);
               }
             });
           }

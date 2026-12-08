@@ -146,6 +146,25 @@ describe("useRealtimeSync — permission-safe issue update hints", () => {
     unsubscribeList();
   });
 
+  it.each(["ordinary", "mixed", "older"] as const)("handles %s hint batches during a slow table read", async (kind) => {
+    const key = [...issueKeys.tableAll("ws-1"), "rows"];
+    let release!: (value: number) => void;
+    const load = vi.fn().mockImplementationOnce(() => new Promise<number>(resolve => { release = resolve; })).mockResolvedValue(2);
+    const observer = new QueryObserver(qc, { queryKey: key, queryFn: load });
+    const unsubscribe = observer.subscribe(() => {});
+    const ordinary = { issue_id: "a", project_changed: false, parent_changed: false, assignee_changed: false };
+    receive(kind === "older" ? { issue_id: "a" } : ordinary);
+    if (kind === "mixed") receive({ ...ordinary, issue_id: "b", parent_changed: true });
+    receive(ordinary);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(load).toHaveBeenCalledTimes(kind === "ordinary" ? 1 : 2);
+    release(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(qc.getQueryData(key)).toBe(2);
+    unsubscribe();
+  });
+
   it("processes a new batch while the previous batch's HTTP read is still pending", async () => {
     const key = issueKeys.detail("ws-1", "issue-1");
     const old = { id: "issue-1", status: "todo", revision: 1 };

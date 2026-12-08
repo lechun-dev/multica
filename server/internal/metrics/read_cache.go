@@ -9,6 +9,7 @@ import (
 // 2026-10-09 coder(lq): Fixed labels show whether short read caches reduce SQL
 // work or fall back under load, without exposing users, workspaces or filters.
 type ReadCacheMetrics struct {
+	TableDB       *prometheus.HistogramVec
 	Requests      *prometheus.CounterVec
 	Loads         *prometheus.HistogramVec
 	Fallbacks     *prometheus.CounterVec
@@ -17,6 +18,11 @@ type ReadCacheMetrics struct {
 
 func NewReadCacheMetrics() *ReadCacheMetrics {
 	return &ReadCacheMetrics{
+		TableDB: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "multica_issue_table_rows_db_duration_seconds",
+			Help:    "Cumulative driver time per table rows handler execution, split by pool acquisition and SQL round trips including result consumption.",
+			Buckets: []float64{.001, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 8, 10, 30},
+		}, []string{"phase"}),
 		Requests:      prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "multica", Subsystem: "read_cache", Name: "requests_total", Help: "Read cache lookups by cache, endpoint and result (hit, miss or bypass)."}, []string{"cache", "endpoint", "result"}),
 		Loads:         prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: "multica", Subsystem: "read_cache", Name: "load_duration_seconds", Help: "Actual response loads or organization database preloads, excluding singleflight followers.", Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 30}}, []string{"cache", "endpoint", "result"}),
 		Fallbacks:     prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "multica", Subsystem: "read_cache", Name: "fallbacks_total", Help: "Reasons a cache read uses live SQL or cannot store a reusable response."}, []string{"cache", "endpoint", "reason"}),
@@ -56,5 +62,5 @@ func (m *ReadCacheMetrics) RecordInvalidation(cache, scope, reason, result strin
 	}
 }
 func (m *ReadCacheMetrics) Collectors() []prometheus.Collector {
-	return []prometheus.Collector{m.Requests, m.Loads, m.Fallbacks, m.Invalidations}
+	return []prometheus.Collector{m.Requests, m.Loads, m.Fallbacks, m.Invalidations, m.TableDB}
 }

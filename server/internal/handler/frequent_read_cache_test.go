@@ -121,58 +121,66 @@ func TestFrequentReadCacheCoalescesConcurrentMisses(t *testing.T) {
 }
 
 func TestIssueListWaitersRejoinAfterInvalidation(t *testing.T) {
-	for _, invalidateAgain := range []bool{false, true} {
-		t.Run(fmt.Sprint("invalidateAgain=", invalidateAgain), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				cache := NewFrequentReadCache(nil, t.Name())
-				h := &Handler{FrequentReadCache: cache}
-				const readers = 12
-				var calls atomic.Int32
-				first, second := make(chan struct{}), make(chan struct{})
-				read := h.CacheFrequentRead(func(w http.ResponseWriter, r *http.Request) {
-					switch calls.Add(1) {
-					case 1:
-						<-first
-						fmt.Fprint(w, `{"version":1}`)
-					case 2:
-						<-second
-						fmt.Fprint(w, `{"version":2}`)
-					default:
-						fmt.Fprint(w, `{"version":3}`)
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/issues?limit=50", ""},
+		{http.MethodPost, "/api/issues/table/rows", `{"page":{"limit":50}}`},
+	} {
+		for _, invalidateAgain := range []bool{false, true} {
+			t.Run(fmt.Sprint(tc.method, "/invalidateAgain=", invalidateAgain), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					cache := NewFrequentReadCache(nil, t.Name())
+					h := &Handler{FrequentReadCache: cache}
+					const readers = 12
+					var calls atomic.Int32
+					first, second := make(chan struct{}), make(chan struct{})
+					read := h.CacheFrequentRead(func(w http.ResponseWriter, r *http.Request) {
+						if raw, err := io.ReadAll(r.Body); err != nil || string(raw) != tc.body {
+							t.Errorf("load received wrong request body: %q, %v", raw, err)
+						}
+						switch calls.Add(1) {
+						case 1:
+							<-first
+							fmt.Fprint(w, `{"version":1}`)
+						case 2:
+							<-second
+							fmt.Fprint(w, `{"version":2}`)
+						default:
+							fmt.Fprint(w, `{"version":3}`)
+						}
+					})
+					done := make(chan string, readers)
+					for range readers {
+						go func() {
+							r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+							r.Header.Set("X-User-ID", "reader")
+							r.Header.Set("X-Workspace-ID", "ws")
+							done <- runFrequentCache(read, r).Body.String()
+						}()
+					}
+					synctest.Wait()
+					cache.InvalidateWorkspace("ws")
+					close(first)
+					synctest.Wait()
+					if got := calls.Load(); got != 2 {
+						t.Errorf("loads after invalidation: got %d, want 2", got)
+					}
+					want, loads := `{"version":2}`, int32(2)
+					if invalidateAgain {
+						cache.InvalidateWorkspace("ws")
+						want, loads = `{"version":3}`, 2+readers
+					}
+					close(second)
+					for range readers {
+						if got := <-done; got != want {
+							t.Fatalf("got %s, want %s", got, want)
+						}
+					}
+					if got := calls.Load(); got != loads {
+						t.Fatalf("total loads: got %d, want %d", got, loads)
 					}
 				})
-				done := make(chan string, readers)
-				for range readers {
-					go func() {
-						r := httptest.NewRequest(http.MethodGet, "/api/issues?limit=50", nil)
-						r.Header.Set("X-User-ID", "reader")
-						r.Header.Set("X-Workspace-ID", "ws")
-						done <- runFrequentCache(read, r).Body.String()
-					}()
-				}
-				synctest.Wait()
-				cache.InvalidateWorkspace("ws")
-				close(first)
-				synctest.Wait()
-				if got := calls.Load(); got != 2 {
-					t.Errorf("loads after invalidation: got %d, want 2", got)
-				}
-				want, loads := `{"version":2}`, int32(2)
-				if invalidateAgain {
-					cache.InvalidateWorkspace("ws")
-					want, loads = `{"version":3}`, 2+readers
-				}
-				close(second)
-				for range readers {
-					if got := <-done; got != want {
-						t.Fatalf("got %s, want %s", got, want)
-					}
-				}
-				if got := calls.Load(); got != loads {
-					t.Fatalf("total loads: got %d, want %d", got, loads)
-				}
 			})
-		})
+		}
 	}
 }
 

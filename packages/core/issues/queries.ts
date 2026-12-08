@@ -499,9 +499,11 @@ export function issueIdentifierOptions(
     queryKey: includeWorkspaceOwned
       ? issueKeys.identifier(wsId, identifier)
       : ([...issueKeys.identifier(wsId, identifier), { includeWorkspaceOwned }] as const),
-    queryFn: async ({ signal }) => {
+    // 2026-12-08 coder(lq): A streamed mention can unmount and remount before
+    // its lookup returns. Keep that exact lookup alive for the next observer.
+    queryFn: async () => {
       try {
-        return await api.getIssue(identifier, { signal, includeWorkspaceOwned });
+        return await api.getIssue(identifier, { includeWorkspaceOwned });
       } catch (err) {
         // Unknown identifier / wrong workspace prefix → render as plain text.
         // Any other failure (401/5xx) must keep propagating so the query

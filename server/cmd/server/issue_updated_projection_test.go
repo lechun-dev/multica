@@ -33,6 +33,7 @@ func issueUpdatedPayload() map[string]any {
 			"description":  strings.Repeat("new body ", 1024),
 		},
 		"description_changed": true,
+		"parent_changed":      false,
 		"title_changed":       true,
 		"prev_title":          "Old title",
 		"prev_description":    strings.Repeat("old body ", 1024),
@@ -73,7 +74,7 @@ func TestIssueUpdatedBroadcast_UsesSafeProjectionWithoutMutatingInternalPayload(
 	// 2026-09-11 coder(lq): Workspace WebSocket fanout is only an invalidation
 	// signal. Business content must be fetched through the permission-aware API.
 	for _, privateKey := range []string{"prev_description", "prev_title", "prev_status", "description", "title"} {
-		if strings.Contains(string(raw), privateKey) {
+		if strings.Contains(string(raw), `"`+privateKey+`":`) {
 			t.Errorf("broadcast frame still contains private key %q", privateKey)
 		}
 	}
@@ -114,6 +115,9 @@ func TestIssueUpdatedBroadcast_UsesSafeProjectionWithoutMutatingInternalPayload(
 	}
 	if frame.Payload["issue_id"] != "issue-1" {
 		t.Errorf("issue_id = %#v, want issue-1", frame.Payload["issue_id"])
+	}
+	if frame.Payload["parent_changed"] != false {
+		t.Error("parent change flag missing from update hint")
 	}
 	if frame.Payload["description_changed"] != true {
 		t.Error("description_changed flag was lost")

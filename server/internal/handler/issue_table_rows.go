@@ -242,6 +242,11 @@ func (h *Handler) ListIssueTableRows(w http.ResponseWriter, r *http.Request) {
 	}
 	r, cancel := withIssueTableQueryTimeout(r)
 	defer cancel()
+	if h.FrequentReadCache != nil {
+		ctx, finish := h.FrequentReadCache.Metrics.TraceTableRead(r.Context())
+		defer finish()
+		r = r.WithContext(ctx)
+	}
 	snapshot, tx, err := h.beginIssueTableSnapshot(r.Context())
 	if err != nil {
 		slog.Warn("ListIssueTableRows snapshot failed", append(logger.RequestAttrs(r), "error", err)...)

@@ -129,7 +129,7 @@ func safeIssueProjection(payload map[string]any, updated bool) map[string]any {
 		projected["issue_id"] = issueID
 	}
 	if updated {
-		for _, key := range []string{"revision", "assignee_changed", "status_changed", "priority_changed", "project_changed", "start_date_changed", "due_date_changed", "description_changed", "title_changed"} {
+		for _, key := range []string{"revision", "assignee_changed", "status_changed", "priority_changed", "project_changed", "parent_changed", "start_date_changed", "due_date_changed", "description_changed", "title_changed"} {
 			if value, present := payload[key]; present {
 				projected[key] = value
 			}

@@ -335,7 +335,8 @@ func (h *Handler) cacheReadResponse(next http.HandlerFunc, cache *FrequentReadCa
 		if h.ProjectAuth != nil {
 			phase = h.ProjectAuth.RolloutPhase()
 		}
-		retrySharedList := cacheKind == "response" && endpoint == "issues" && r.Method == http.MethodGet
+		retrySharedList := cacheKind == "response" && ((endpoint == "issues" && r.Method == http.MethodGet) ||
+			(endpoint == "table_rows" && r.Method == http.MethodPost))
 		for nextGeneration := generation; ; {
 			generation := nextGeneration
 			identity := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%t|%s", generation, user, workspace, r.Method, r.URL.Path, r.URL.Query().Encode(), phase, projectauth.WorkspaceOwnerBypassEnabledFromEnvironment(), body)

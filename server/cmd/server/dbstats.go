@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/multica-ai/multica/server/internal/dbstartup"
+	"github.com/multica-ai/multica/server/internal/metrics"
 )
 
 const (
@@ -80,6 +81,9 @@ func newDBPool(ctx context.Context, dbURL string, connectTimeout time.Duration) 
 		cfg.MinConns = cfg.MaxConns
 	}
 
+	if metrics.ConfigFromEnv().Enabled() {
+		cfg.ConnConfig.Tracer = metrics.TableReadTracer{}
+	}
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
