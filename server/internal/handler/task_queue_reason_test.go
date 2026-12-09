@@ -16,16 +16,3 @@ func TestTaskQueueReason(t *testing.T) {
 		}
 	}
 }
-
-func TestTaskCapacityStatesMatchClaimAdmission(t *testing.T) {
-	for _, status := range []string{"dispatched", "running", "waiting_local_directory"} {
-		if !taskConsumesAgentCapacity(status) {
-			t.Fatalf("active status omitted: %s", status)
-		}
-	}
-	for _, status := range []string{"queued", "deferred", "completed", "failed", "cancelled", ""} {
-		if taskConsumesAgentCapacity(status) {
-			t.Fatalf("non-active status counted: %s", status)
-		}
-	}
-}

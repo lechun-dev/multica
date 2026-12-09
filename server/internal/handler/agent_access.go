@@ -363,9 +363,15 @@ func (h *Handler) accessibleAgentIDs(ctx context.Context, workspaceID, actorType
 	if err != nil {
 		return nil, false
 	}
-	agents, err := h.Queries.ListAllAgents(ctx, wsUUID)
+	catalog, err := h.Queries.ListAgentsForVisibility(ctx, wsUUID)
 	if err != nil {
 		return nil, false
+	}
+	// 2026-12-09 coder(lq): Reuse the visibility predicates without loading the
+	// full agent profiles for each snapshot, activity, and run-count request.
+	agents := make([]db.Agent, len(catalog))
+	for i, a := range catalog {
+		agents[i] = db.Agent{ID: a.ID, OwnerID: a.OwnerID, PermissionMode: a.PermissionMode}
 	}
 	targetsByAgent, ok := h.loadInvocationTargetsByAgent(ctx, agents)
 	if !ok {

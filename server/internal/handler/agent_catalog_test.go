@@ -23,8 +23,8 @@ func TestListOwnerAgentCatalog(t *testing.T) {
 		WHERE id = $1`, agentID); err != nil {
 		t.Fatal(err)
 	}
-	dbfx.Task(t, agentID, testutil.Cols{"status": "running"})
-	dbfx.Task(t, agentID, testutil.Cols{"status": "waiting_local_directory"})
+	dbfx.Task(t, agentID, testutil.Cols{"status": "running", "runtime_id": runtimeID})
+	dbfx.Task(t, agentID, testutil.Cols{"status": "waiting_local_directory", "runtime_id": runtimeID})
 	dbfx.Task(t, agentID, testutil.Cols{"status": "completed", "completed_at": time.Now().UTC()})
 
 	w := httptest.NewRecorder()

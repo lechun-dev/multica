@@ -7,12 +7,3 @@ func taskQueueReason(running int64, limit int32) string {
 	}
 	return "awaiting_claim"
 }
-
-func taskConsumesAgentCapacity(status string) bool {
-	switch status {
-	case "dispatched", "running", "waiting_local_directory":
-		return true
-	default:
-		return false
-	}
-}

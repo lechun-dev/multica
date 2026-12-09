@@ -206,7 +206,15 @@ func (h *Handler) ListOwnerAgentCatalog(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	tasks, err := h.Queries.ListWorkspaceAgentTaskSnapshot(ctx, workspaceUUID)
+	agentIDs := make([]pgtype.UUID, 0, len(entries))
+	for id, i := range rowByAgentID {
+		if entries[i].ArchivedAt == nil {
+			agentIDs = append(agentIDs, id)
+		}
+	}
+	tasks, err := h.Queries.ListWorkspaceAgentTaskSnapshot(ctx, db.ListWorkspaceAgentTaskSnapshotParams{
+		WorkspaceID: workspaceUUID, AgentIds: agentIDs,
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to get catalog workload")
 		return

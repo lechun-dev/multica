@@ -5697,6 +5697,49 @@ func (q *Queries) ListActiveTasksByIssueFamily(ctx context.Context, arg ListActi
 	return items, nil
 }
 
+const listAgentTaskCapacity = `-- name: ListAgentTaskCapacity :many
+SELECT a.id AS agent_id, a.max_concurrent_tasks, count(atq.id)::bigint AS active_task_count
+FROM agent a
+LEFT JOIN agent_task_queue atq ON atq.agent_id = a.id
+    AND atq.status IN ('dispatched', 'running', 'waiting_local_directory')
+WHERE a.workspace_id = $1 AND a.id = ANY($2::uuid[])
+GROUP BY a.id, a.max_concurrent_tasks
+`
+
+type ListAgentTaskCapacityParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	AgentIds    []pgtype.UUID `json:"agent_ids"`
+}
+
+type ListAgentTaskCapacityRow struct {
+	AgentID            pgtype.UUID `json:"agent_id"`
+	MaxConcurrentTasks int32       `json:"max_concurrent_tasks"`
+	ActiveTaskCount    int64       `json:"active_task_count"`
+}
+
+// 2026-12-09 coder(lq): Queue hints need only admission counts for requested
+// agents, not full profiles or each workspace agent's latest historical task.
+// Keep the capacity-bearing states aligned with CountRunningTasks.
+func (q *Queries) ListAgentTaskCapacity(ctx context.Context, arg ListAgentTaskCapacityParams) ([]ListAgentTaskCapacityRow, error) {
+	rows, err := q.db.Query(ctx, listAgentTaskCapacity, arg.WorkspaceID, arg.AgentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentTaskCapacityRow{}
+	for rows.Next() {
+		var i ListAgentTaskCapacityRow
+		if err := rows.Scan(&i.AgentID, &i.MaxConcurrentTasks, &i.ActiveTaskCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentTasks = `-- name: ListAgentTasks :many
 SELECT id, agent_id, issue_id, status, priority, dispatched_at, started_at, completed_at, result, error, created_at, context, runtime_id, session_id, work_dir, trigger_comment_id, chat_session_id, autopilot_run_id, attempt, max_attempts, parent_task_id, failure_reason, trigger_summary, force_fresh_session, is_leader_task, wait_reason, initiator_user_id, handoff_note, prepare_lease_expires_at, squad_id, runtime_mcp_overlay, escalation_for_task_id, fire_at, originator_user_id, runtime_connected_apps, coalesced_comment_ids, delivered_comment_ids, chat_input_task_id, chat_finalize_deferred_at, originator_source, delegated_from_task_id, retry_of_task_id, rerun_of_task_id, rule_version_id, trigger_evidence_kind, trigger_evidence_ref_id, accountable_user_id, session_rollout_missing, retired_session_id, quick_actions_disabled, regenerate_quick_actions_for, branch_name, durable_work_dir, channel_context_revision, comment_thread_id, cancelled_by_type, cancelled_by_id, cancelled_by_name, issue_snapshot FROM agent_task_queue
 WHERE agent_id = $1
@@ -5829,6 +5872,39 @@ func (q *Queries) ListAgents(ctx context.Context, workspaceID pgtype.UUID) ([]Ag
 			&i.ServiceTier,
 			&i.ConversationStarters,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentsForVisibility = `-- name: ListAgentsForVisibility :many
+SELECT id, owner_id, permission_mode FROM agent
+WHERE workspace_id = $1 AND kind = 'user'
+`
+
+type ListAgentsForVisibilityRow struct {
+	ID             pgtype.UUID `json:"id"`
+	OwnerID        pgtype.UUID `json:"owner_id"`
+	PermissionMode string      `json:"permission_mode"`
+}
+
+// 2026-12-09 coder(lq): Visibility checks need no profile, runtime configuration,
+// or credentials. Keep the same population, including archived user agents.
+func (q *Queries) ListAgentsForVisibility(ctx context.Context, workspaceID pgtype.UUID) ([]ListAgentsForVisibilityRow, error) {
+	rows, err := q.db.Query(ctx, listAgentsForVisibility, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentsForVisibilityRow{}
+	for rows.Next() {
+		var i ListAgentsForVisibilityRow
+		if err := rows.Scan(&i.ID, &i.OwnerID, &i.PermissionMode); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -6689,7 +6765,7 @@ func (q *Queries) ListUserAgentsByRuntimeForUpdate(ctx context.Context, runtimeI
 const listWorkspaceAgentTaskSnapshot = `-- name: ListWorkspaceAgentTaskSnapshot :many
 SELECT atq.id, atq.agent_id, atq.issue_id, atq.status, atq.priority, atq.dispatched_at, atq.started_at, atq.completed_at, atq.result, atq.error, atq.created_at, atq.context, atq.runtime_id, atq.session_id, atq.work_dir, atq.trigger_comment_id, atq.chat_session_id, atq.autopilot_run_id, atq.attempt, atq.max_attempts, atq.parent_task_id, atq.failure_reason, atq.trigger_summary, atq.force_fresh_session, atq.is_leader_task, atq.wait_reason, atq.initiator_user_id, atq.handoff_note, atq.prepare_lease_expires_at, atq.squad_id, atq.runtime_mcp_overlay, atq.escalation_for_task_id, atq.fire_at, atq.originator_user_id, atq.runtime_connected_apps, atq.coalesced_comment_ids, atq.delivered_comment_ids, atq.chat_input_task_id, atq.chat_finalize_deferred_at, atq.originator_source, atq.delegated_from_task_id, atq.retry_of_task_id, atq.rerun_of_task_id, atq.rule_version_id, atq.trigger_evidence_kind, atq.trigger_evidence_ref_id, atq.accountable_user_id, atq.session_rollout_missing, atq.retired_session_id, atq.quick_actions_disabled, atq.regenerate_quick_actions_for, atq.branch_name, atq.durable_work_dir, atq.channel_context_revision, atq.comment_thread_id, atq.cancelled_by_type, atq.cancelled_by_id, atq.cancelled_by_name, atq.issue_snapshot FROM agent_task_queue atq
 JOIN agent a ON a.id = atq.agent_id
-WHERE a.workspace_id = $1
+WHERE a.workspace_id = $1 AND a.id = ANY($2::uuid[])
   AND (atq.status IN ('queued', 'dispatched', 'running', 'waiting_local_directory')
     OR (atq.status='deferred' AND atq.context->>'wakeup_id' IS NOT NULL))
 
@@ -6704,8 +6780,13 @@ JOIN LATERAL (
   ORDER BY atq.completed_at DESC NULLS LAST, atq.created_at DESC, atq.id DESC
   LIMIT 1
 ) latest ON TRUE
-WHERE a.workspace_id = $1
+WHERE a.workspace_id = $1 AND a.id = ANY($2::uuid[])
 `
+
+type ListWorkspaceAgentTaskSnapshotParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	AgentIds    []pgtype.UUID `json:"agent_ids"`
+}
 
 // Returns the tasks the front-end reads off one workspace-wide snapshot:
 //   - All active tasks (queued / dispatched / running / waiting_local_directory)
@@ -6732,8 +6813,10 @@ WHERE a.workspace_id = $1
 // Deferred wakeup retries also remain visible as queued work.
 //
 // Both halves JOIN / scan agent because agent_task_queue has no workspace_id.
-func (q *Queries) ListWorkspaceAgentTaskSnapshot(ctx context.Context, workspaceID pgtype.UUID) ([]AgentTaskQueue, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceAgentTaskSnapshot, workspaceID)
+// 2026-12-09 coder(lq): Scope both halves to the caller's candidate agents
+// before loading task payloads. An empty candidate set must return no rows.
+func (q *Queries) ListWorkspaceAgentTaskSnapshot(ctx context.Context, arg ListWorkspaceAgentTaskSnapshotParams) ([]AgentTaskQueue, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceAgentTaskSnapshot, arg.WorkspaceID, arg.AgentIds)
 	if err != nil {
 		return nil, err
 	}

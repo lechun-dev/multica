@@ -3111,16 +3111,27 @@ func (h *Handler) ListWorkspaceAgentTaskSnapshot(w http.ResponseWriter, r *http.
 		return
 	}
 
-	tasks, err := h.Queries.ListWorkspaceAgentTaskSnapshot(r.Context(), parseUUID(workspaceID))
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to list agent task snapshot")
-		return
-	}
-
 	actorType, actorID := h.resolveActor(r, requestUserID(r), workspaceID)
 	allowed, ok := h.accessibleAgentIDs(r.Context(), workspaceID, actorType, actorID, member.Role)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "failed to resolve agent access")
+		return
+	}
+	if len(allowed) == 0 {
+		writeJSON(w, http.StatusOK, []AgentTaskResponse{})
+		return
+	}
+	agentIDs := make([]pgtype.UUID, 0, len(allowed))
+	for id := range allowed {
+		agentIDs = append(agentIDs, parseUUID(id))
+	}
+	// 2026-12-09 coder(lq): Resolve agent visibility before reading the snapshot;
+	// task/project permissions remain live and are checked on the resulting rows.
+	tasks, err := h.Queries.ListWorkspaceAgentTaskSnapshot(r.Context(), db.ListWorkspaceAgentTaskSnapshotParams{
+		WorkspaceID: parseUUID(workspaceID), AgentIds: agentIDs,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list agent task snapshot")
 		return
 	}
 	includeWorkspaceOwned := r.URL.Query().Get("include_workspace_owned") != "false"

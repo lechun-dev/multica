@@ -8,6 +8,12 @@ SELECT * FROM agent
 WHERE workspace_id = $1 AND kind = 'user'
 ORDER BY created_at ASC;
 
+-- name: ListAgentsForVisibility :many
+-- 2026-12-09 coder(lq): Visibility checks need no profile, runtime configuration,
+-- or credentials. Keep the same population, including archived user agents.
+SELECT id, owner_id, permission_mode FROM agent
+WHERE workspace_id = $1 AND kind = 'user';
+
 -- name: ListAllAgentsAnyKind :many
 -- Every agent row in the workspace, INCLUDING `kind = 'system'` execution
 -- carriers (agent builder sessions) that ListAllAgents deliberately hides.
@@ -1928,6 +1934,17 @@ LIMIT @max_per_tick::int;
 SELECT count(*) FROM agent_task_queue
 WHERE agent_id = $1 AND status IN ('dispatched', 'running', 'waiting_local_directory');
 
+-- name: ListAgentTaskCapacity :many
+-- 2026-12-09 coder(lq): Queue hints need only admission counts for requested
+-- agents, not full profiles or each workspace agent's latest historical task.
+-- Keep the capacity-bearing states aligned with CountRunningTasks.
+SELECT a.id AS agent_id, a.max_concurrent_tasks, count(atq.id)::bigint AS active_task_count
+FROM agent a
+LEFT JOIN agent_task_queue atq ON atq.agent_id = a.id
+    AND atq.status IN ('dispatched', 'running', 'waiting_local_directory')
+WHERE a.workspace_id = @workspace_id AND a.id = ANY(@agent_ids::uuid[])
+GROUP BY a.id, a.max_concurrent_tasks;
+
 -- name: GetAgentForClaimUpdate :one
 SELECT * FROM agent
 WHERE id = $1
@@ -2785,9 +2802,11 @@ ORDER BY agent_id, stat_date;
 -- Deferred wakeup retries also remain visible as queued work.
 --
 -- Both halves JOIN / scan agent because agent_task_queue has no workspace_id.
+-- 2026-12-09 coder(lq): Scope both halves to the caller's candidate agents
+-- before loading task payloads. An empty candidate set must return no rows.
 SELECT atq.* FROM agent_task_queue atq
 JOIN agent a ON a.id = atq.agent_id
-WHERE a.workspace_id = $1
+WHERE a.workspace_id = @workspace_id AND a.id = ANY(@agent_ids::uuid[])
   AND (atq.status IN ('queued', 'dispatched', 'running', 'waiting_local_directory')
     OR (atq.status='deferred' AND atq.context->>'wakeup_id' IS NOT NULL))
 
@@ -2802,7 +2821,7 @@ JOIN LATERAL (
   ORDER BY atq.completed_at DESC NULLS LAST, atq.created_at DESC, atq.id DESC
   LIMIT 1
 ) latest ON TRUE
-WHERE a.workspace_id = $1;
+WHERE a.workspace_id = @workspace_id AND a.id = ANY(@agent_ids::uuid[]);
 
 -- name: ListWorkspaceWorkingAgents :many
 -- Workspace-level source for consumers that show currently working agents.
