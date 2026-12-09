@@ -294,6 +294,20 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.22",
+        date: "2026-12-09",
+        title: "Table refresh and issue lookup improvements",
+        changes: [],
+        features: [],
+        improvements: [
+          "Table views reuse in-flight reads during ordinary issue updates and schedule at most one follow-up refresh per read.",
+          "Identical table requests can share one reload when an issue update invalidates an in-flight read.",
+        ],
+        fixes: [
+          "Issue identifier lookups remain in flight when their views briefly unmount, avoiding repeated cancellation and requests.",
+        ],
+      },
+      {
         version: "0.5.21",
         date: "2026-12-07",
         title: "Issue list performance",

@@ -294,6 +294,20 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.22",
+        date: "2026-12-09",
+        title: "表格刷新与任务编号查询优化",
+        changes: [],
+        features: [],
+        improvements: [
+          "更新任务普通字段时，表格复用正在进行的读取，并为每次读取最多追加一次刷新。",
+          "任务更新使并发的相同表格请求失效时，可合并一次重查，减少重复加载。",
+        ],
+        fixes: [
+          "任务引用短暂卸载再显示时，保留尚未完成的任务编号查询，避免反复取消和重复请求。",
+        ],
+      },
+      {
         version: "0.5.21",
         date: "2026-12-07",
         title: "任务列表加载优化",
