@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/pkg/projectauth"
 )
@@ -56,6 +59,42 @@ func TestIssueListPositionPageTaskRoleCatalog(t *testing.T) {
 				t.Fatalf("offset %d: total=%d IDs=%v, want ordered IDs %v", offset, page.Total, ids, want)
 			}
 		}
+		// 2026-12-09 coder(lq): List, batch, and progress reads share role
+		// semantics even when they do not use the counted position-page plan.
+		for _, mode := range []issueVisibilityCandidateMode{listCandidateIDs, explicitBatchRows} {
+			ctes := "WITH " + issueVisibilityDefs("$1", "$2", true, "TRUE", userOrganizationIDsSQL("$1", "$2"), mode)
+			var ids []string
+			fx.QueryRow(t, ctes+`SELECT array_agg(i.id::text ORDER BY i.position) FROM issue i
+				JOIN issue_auth_visible v ON v.id=i.id WHERE i.workspace_id=$1`, ws, reader).Scan(&ids)
+			if !slices.Equal(ids, want) {
+				t.Fatalf("mode %d: IDs=%v, want %v", mode, ids, want)
+			}
+		}
+		var batchIDs []pgtype.UUID
+		fx.QueryRow(t, "SELECT array_agg(id) FROM issue WHERE workspace_id=$1", ws).Scan(&batchIDs)
+		var batchVisible []string
+		fx.QueryRow(t, "WITH "+issueVisibilityIDBatchCTEDefs(true)+`SELECT array_agg(i.id::text ORDER BY i.position)
+			FROM issue i JOIN issue_auth_visible v ON v.id=i.id WHERE i.workspace_id=$1`, ws, batchIDs, reader).Scan(&batchVisible)
+		if !slices.Equal(batchVisible, want) {
+			t.Fatalf("explicit ID batch: IDs=%v, want %v", batchVisible, want)
+		}
+		req := newRequestAs(reader, http.MethodGet, "/api/issues/child-progress", nil)
+		req.Header.Set("X-Workspace-ID", ws)
+		var progress struct {
+			Progress []struct {
+				Parent string `json:"parent_issue_id"`
+				Total  int64  `json:"total"`
+				Done   int64  `json:"done"`
+			}
+		}
+		testutil.Call(t, h.ChildIssueProgress, req).Want(http.StatusOK).JSON(&progress)
+		if slices.Contains(want, parent) && slices.Contains(want, child) {
+			if len(progress.Progress) != 1 || progress.Progress[0].Parent != parent || progress.Progress[0].Total != 1 || progress.Progress[0].Done != 0 {
+				t.Fatalf("progress must include exactly the visible direct child: %+v", progress.Progress)
+			}
+		} else if len(progress.Progress) != 0 {
+			t.Fatalf("progress disclosed an inaccessible parent or child: %+v", progress.Progress)
+		}
 	}
 	check(parent, child)
 	viewer := defineRole(ws, "viewer")
@@ -71,9 +110,30 @@ func TestIssueListPositionPageTaskRoleCatalog(t *testing.T) {
 	check()
 }
 
+func TestIssueReadTaskRolesAreStatementScoped(t *testing.T) {
+	for _, scenario := range []struct {
+		name string
+		mode issueVisibilityCandidateMode
+	}{
+		{"general_list", listCandidateIDs},
+		{"explicit_id_batch", explicitBatchRows},
+		{"counted_position_page", positionListCandidates},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			sql := issueVisibilityDefs("$1", "$2", true, "TRUE", userOrganizationIDsSQL("$1", "$2"), scenario.mode)
+			if strings.Count(sql, "issue_auth_task_role_defs AS MATERIALIZED") != 1 ||
+				strings.Count(sql, "FROM projectauth_task_roles") != 1 ||
+				strings.Contains(sql, "FROM projectauth_task_roles rr") {
+				t.Fatal("materialized visibility must reuse one statement-scoped task-role catalog")
+			}
+		})
+	}
+}
+
 // 2026-12-04 coder(lq): Project-wide grants alone do not exercise repeated
 // task-role checks. Give both project and projectless tasks direct role grants.
-func BenchmarkIssueListDirectTaskRoles(b *testing.B) {
+func newIssueTaskRoleBenchmark(b *testing.B) (string, string) {
+	b.Helper()
 	b.Setenv("PROJECT_OWNER_BYPASS_ENABLED", "false")
 	ws := dbfx.Workspace(b, "Role benchmark", "task-role-bench")
 	reader := dbfx.User(b, "Role benchmark reader", "role-bench@example.test")
@@ -99,6 +159,11 @@ func BenchmarkIssueListDirectTaskRoles(b *testing.B) {
 	for _, table := range []string{"issue", "projectauth_access_grants", "projectauth_issue_access_grants", "projectauth_task_roles", "projectauth_task_role_permissions"} {
 		fx.Exec(b, "ANALYZE "+table)
 	}
+	return ws, reader
+}
+
+func BenchmarkIssueListDirectTaskRoles(b *testing.B) {
+	ws, reader := newIssueTaskRoleBenchmark(b)
 	const filter = "i.workspace_id = $1 AND i.archived_at IS NULL"
 	ctes := "WITH " + issueVisibilityDefs("$1", "$2", true, filter, "SELECT unnest($3::text[])", positionListCandidates)
 	sql := issueListPageSQL(ctes, filter+" AND i.id IN (SELECT id FROM issue_auth_visible)", "i.position ASC, i.created_at DESC, i.id DESC", "$4", "$5", true, true)
@@ -131,4 +196,72 @@ func BenchmarkIssueListDirectTaskRoles(b *testing.B) {
 			}
 		})
 	})
+}
+
+func BenchmarkIssueReadTaskRoleCatalog(b *testing.B) {
+	ws, reader := newIssueTaskRoleBenchmark(b)
+	fx := testutil.New(testPool, ws, testUserID)
+	// 2026-12-09 coder(lq): Mix project and projectless parents/children so
+	// the same fixture measures both direct-grant paths and inherited access.
+	fx.Exec(b, `UPDATE issue i SET parent_issue_id=p.id FROM issue p
+		WHERE i.workspace_id=$1 AND p.workspace_id=i.workspace_id
+		  AND p.number=i.number-((i.number-1)%4) AND p.id<>i.id`, ws)
+	fx.Exec(b, "ANALYZE issue")
+	var batch []pgtype.UUID
+	fx.QueryRow(b, "SELECT array_agg(id) FROM (SELECT id FROM issue WHERE workspace_id=$1 ORDER BY number LIMIT 32) i", ws).Scan(&batch)
+	const filter = "i.workspace_id=$1 AND i.archived_at IS NULL"
+	ctes := "WITH " + issueVisibilityDefs("$1", "$2", true, filter, "SELECT unnest($3::text[])", listCandidateIDs)
+	for _, scenario := range []struct {
+		name, sql string
+		args      []any
+	}{
+		{"uncounted_list", issueListPageSQL(ctes, filter+" AND i.id IN (SELECT id FROM issue_auth_visible)", "i.position ASC, i.created_at DESC, i.id DESC", "$4", "$5", false, false), []any{ws, reader, []string{}, 50, 0}},
+		{"child_progress", childIssueProgressAuthorizedSQL(true, "SELECT unnest($3::text[])"), []any{ws, reader, []string{}}},
+		{"batch_32", "WITH " + issueVisibilityIDBatchCTEDefs(true) + "SELECT id FROM issue_auth_visible", []any{ws, batch, reader}},
+	} {
+		b.Run(scenario.name, func(b *testing.B) {
+			read := func() {
+				rows, err := testPool.Query(b.Context(), scenario.sql, scenario.args...)
+				if err != nil {
+					b.Error(err)
+					return
+				}
+				n := 0
+				for rows.Next() {
+					n++
+				}
+				if err := rows.Err(); err != nil || n == 0 {
+					b.Errorf("rows=%d, err=%v", n, err)
+				}
+			}
+			for range 10 {
+				read()
+			}
+			b.Run("serial", func(b *testing.B) {
+				for b.Loop() {
+					read()
+				}
+			})
+			b.Run("parallel", func(b *testing.B) {
+				// 2026-12-09 coder(lq): Warm concurrent connections as well as
+				// serial reads before measuring prepared query execution.
+				var warm sync.WaitGroup
+				for range 8 {
+					warm.Go(func() {
+						for range 10 {
+							read()
+						}
+					})
+				}
+				warm.Wait()
+				b.ResetTimer()
+				b.SetParallelism(2)
+				b.RunParallel(func(pb *testing.PB) {
+					for pb.Next() {
+						read()
+					}
+				})
+			})
+		})
+	}
 }

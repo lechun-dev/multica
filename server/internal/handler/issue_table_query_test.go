@@ -302,6 +302,8 @@ func TestIssueTableQueryAddsProjectVisibilityWhenEnabled(t *testing.T) {
 		t.Fatalf("canonical project visibility grant predicate missing: %q", compiled.visibilityCTEs)
 	}
 	for _, fragment := range []string{
+		"issue_auth_task_role_defs AS MATERIALIZED",
+		"issue_auth_task_view_roles AS MATERIALIZED",
 		"issue_auth_projects AS MATERIALIZED",
 		"issue_auth_visible AS MATERIALIZED",
 		"visible_issue.project_id IS NOT NULL",
@@ -317,7 +319,7 @@ func TestIssueTableQueryAddsProjectVisibilityWhenEnabled(t *testing.T) {
 			t.Fatalf("visibility CTE must keep %q: %q", fragment, compiled.visibilityCTEs)
 		}
 	}
-	if !strings.HasPrefix(compiled.visibilityWithClause(), "WITH issue_auth_organizations") {
+	if compiled.visibilityWithClause() != "WITH "+compiled.visibilityCTEs+"\n" {
 		t.Fatalf("facet/count prefix must open the visibility set: %q", compiled.visibilityWithClause())
 	}
 	if len(compiled.args) != 2 {

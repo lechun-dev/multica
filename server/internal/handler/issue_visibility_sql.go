@@ -48,7 +48,7 @@ func issueVisibilityIDBatchCTEDefs(includeWorkspaceOwned bool) string {
 
 func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned bool, candidateWhere, organizationSQL string, mode issueVisibilityCandidateMode) string {
 	principals := issueVisibilitySQL{materialized: true}
-	issues := issueVisibilitySQL{materialized: true, projectsMaterialized: true}
+	issues := issueVisibilitySQL{materialized: true, projectsMaterialized: true, taskRolesMaterialized: true}
 	ownerClause := "FALSE"
 	if includeWorkspaceOwned {
 		ownerClause = fmt.Sprintf("(%s AND EXISTS (SELECT 1 FROM member m WHERE m.workspace_id = %s AND m.user_id = %s::uuid AND m.role = 'owner'))", workspaceOwnerBypassPredicate(workspaceRef), workspaceRef, userRef)
@@ -64,13 +64,10 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 	baseCandidateFilter := " AND (visible_issue.id IN (SELECT id FROM issue_auth_base_candidates))"
 	projectCandidateWhere := "visible_project.id IN (SELECT bi.project_id FROM issue bi WHERE bi.id IN (SELECT id FROM issue_auth_base_candidates))"
 	visibleCols := "c.id"
-	var taskRoleCTEs string
-	if mode == positionListCandidates {
-		issues.taskRolesMaterialized = true
-		// 2026-12-04 coder(lq): Both task-grant paths read this workspace's
-		// role catalog. A defined role with no view permission masks the
-		// built-in default; an absent built-in still grants view.
-		taskRoleCTEs = fmt.Sprintf(`issue_auth_task_role_defs AS MATERIALIZED (
+	// 2026-12-09 coder(lq): Reuse task roles for every materialized read,
+	// including progress and ID batches, not just counted position pages.
+	// A defined role without view permission still masks its built-in default.
+	taskRoleCTEs := fmt.Sprintf(`issue_auth_task_role_defs AS MATERIALIZED (
 			SELECT r.role_key, p.role_id IS NOT NULL AS can_view
 			FROM projectauth_task_roles r
 			LEFT JOIN projectauth_task_role_permissions p ON p.role_id = r.id AND p.permission = 'project.view'
@@ -81,6 +78,7 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 			SELECT k FROM unnest(ARRAY[%s]::text[]) AS defaults(k)
 			WHERE k NOT IN (SELECT role_key FROM issue_auth_task_role_defs)
 		), `, workspaceRef, defaultTaskViewRolesSQL)
+	if mode == positionListCandidates {
 		candidateCols += ", i.position, i.created_at"
 		visibleCols += ", c.position, c.created_at"
 	}
