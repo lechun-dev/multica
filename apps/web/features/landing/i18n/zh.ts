@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.23",
+        date: "2026-12-09",
+        title: "聊天回复修复与任务查询优化",
+        changes: [],
+        features: [],
+        improvements: [
+          "任务列表、子任务进度等查询复用同一条 SQL 内的角色权限结果，减少重复权限查询。",
+        ],
+        fixes: [
+          "修复执行记录内容不完整时，已完成的聊天回复可能显示两遍的问题。",
+        ],
+      },
+      {
         version: "0.5.22",
         date: "2026-12-09",
         title: "表格刷新与任务编号查询优化",

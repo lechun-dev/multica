@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.23",
+          date: "2026-12-09",
+          title: "チャット返信の修正とタスク検索の改善",
+          changes: [],
+          features: [],
+          improvements: [
+            "タスク一覧やサブタスクの進捗を取得するクエリ内でロール権限を再利用し、重複する権限検索を削減しました。",
+          ],
+          fixes: [
+            "実行履歴の内容が不完全な場合に、完了したチャット返信が二重に表示される問題を修正しました。",
+          ],
+        },
+        {
           version: "0.5.22",
           date: "2026-12-09",
           title: "テーブル更新とタスク番号の検索を改善",

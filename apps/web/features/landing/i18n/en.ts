@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.23",
+        date: "2026-12-09",
+        title: "Chat fixes and task query improvements",
+        changes: [],
+        features: [],
+        improvements: [
+          "Reuse role permissions within task-list and subtask-progress queries to reduce repeated permission lookups.",
+        ],
+        fixes: [
+          "Fixed duplicate display of completed chat replies when execution records are incomplete.",
+        ],
+      },
+      {
         version: "0.5.22",
         date: "2026-12-09",
         title: "Table refresh and issue lookup improvements",

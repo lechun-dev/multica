@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.23",
+          date: "2026-12-09",
+          title: "채팅 답변 수정 및 태스크 조회 개선",
+          changes: [],
+          features: [],
+          improvements: [
+            "태스크 목록과 하위 태스크 진행 상황을 조회하는 쿼리 안에서 역할 권한을 재사용하여 중복 권한 조회를 줄였습니다.",
+          ],
+          fixes: [
+            "실행 기록이 불완전한 경우 완료된 채팅 답변이 두 번 표시되던 문제를 수정했습니다.",
+          ],
+        },
+        {
           version: "0.5.22",
           date: "2026-12-09",
           title: "테이블 새로고침 및 태스크 번호 조회 개선",
