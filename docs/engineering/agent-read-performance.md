@@ -1,0 +1,91 @@
+# Scoped agent reads
+
+## Changes and compatibility
+
+- Resolve agent visibility before querying the task snapshot, and constrain both
+  the active-task and latest-outcome branches to candidate agent IDs. Keep the
+  workspace predicate even when the caller supplies IDs.
+- Retain all active rows, deferred wakeups, the latest completed/failed outcome,
+  existing response fields, and subsequent live task/project permission checks.
+  Empty candidates return no tasks, never the entire workspace.
+- Owner catalog workload reads use only its unarchived candidate agents.
+- Queue hints use one batch of admission counts for agents represented by queued
+  responses instead of loading every profile and another full task snapshot.
+  Counts include all of each candidate's dispatched, running and
+  waiting-local-directory tasks, not only tasks on the response page. Archived
+  and system agents remain eligible. Failed reads retain the neutral hint.
+- Shared web/desktop realtime handling merges task lifecycle and agent-directory
+  refreshes in fixed one-second windows, waits for slow reads, and retains one
+  trailing refresh. Progress events do not invalidate task projections. The
+  existing runtime-availability fallback polling remains enabled.
+
+No migration, API response change, or cross-request authorization cache is needed.
+Backend changes also apply to existing clients; realtime request batching requires
+the updated web or desktop client.
+
+## Synthetic comparison
+
+Measured on 2026-12-09 using PostgreSQL 17 on an Apple M1 Max. The checkout's
+managed environment created and migrated an isolated local database. No production
+or staging data was used.
+
+`BenchmarkAgentScopedReads` creates 120 agents with 32 tasks each: one queued, one
+running, and 30 completed. Each task carries a synthetic payload, and each agent
+has instructions. A snapshot therefore contains 360 rows before candidate
+filtering. Ten warmup reads precede each measurement; the table reports the median
+of three runs of 100 reads, with the Go process limited to one CPU. No frontend
+test suite ran concurrently with the recorded comparison.
+
+| Read path | Candidate agents | Before | After | Rows returned to the backend, before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Snapshot | 1 / 120 | 4.71 ms | 0.88 ms | 360 → 3 |
+| Snapshot | 12 / 120 | 4.58 ms | 2.21 ms | 360 → 36 |
+| Snapshot | 120 / 120 | 4.99 ms | 5.02 ms | 360 → 360 |
+| Queue-hint reads | 1 / 120 | 5.23 ms | 0.30 ms | 480 → 1 |
+| Queue-hint reads | 12 / 120 | 4.97 ms | 0.32 ms | 480 → 12 |
+| Queue-hint reads | 120 / 120 | 5.76 ms | 0.42 ms | 480 → 120 |
+
+Snapshot measurements share the generated decoder; the reference removes only
+the two candidate predicates and applies candidate filtering after reading.
+Queue-hint measurements compare the old two-read inputs (full profiles plus
+workspace snapshot) with the new aggregate read. They do not measure complete
+endpoint handling or client latency.
+
+The all-agents snapshot result is within run-to-run noise: the before samples
+ranged from 4.87 to 5.41 ms and the after samples from 4.90 to 5.44 ms. **No speedup
+is established for that case.** The scoped snapshot path is retained for its
+measured selective-candidate improvement; no separate all-agents fast path is
+added. The queue-hint change reduces transferred rows and read time even when all
+agents are candidates.
+
+These are synthetic query/decoding measurements, not a production CPU reduction
+claim. Visibility proportions, payload sizes, historical volume, request rate,
+and installed client versions affect the production result.
+
+## Reproduce and acceptance
+
+With this checkout's managed database available:
+
+```sh
+bash scripts/dev-env.sh exec -- bash -c 'cd server && ../scripts/go-test-with-agent-cli-guard.sh -- go test ./internal/handler -run "^$" -bench "^BenchmarkAgentScopedReads$" -benchtime=100x -count=3 -cpu=1'
+```
+
+Functional coverage lives beside the implementations:
+
+- `agent_snapshot_visibility_test.go`: agent visibility, candidate/workspace
+  isolation, empty arrays, task permission filtering, grant revocation and both
+  workspace-owned scopes.
+- `agent_test.go`: active rows, historical outcomes, cancellation exclusion,
+  deterministic latest-outcome selection and working-agent projections.
+- `task_queue_reason_db_test.go`: admission-count parity, complete capacity,
+  archived/system agents, workspace isolation and neutral failed-read behavior.
+- `use-realtime-sync-ws-instance.test.tsx`: stream batching, initial in-flight
+  reads, slow-read trailing refresh, final-state convergence, workspace switches
+  and cleanup. The agent-directory regression sends 20 events over four seconds:
+  the released dispatcher reads 20 times, and the updated dispatcher reads four.
+
+Staging still needs a browser check of task start/progress/completion/failure,
+reconnect and workspace navigation. Production acceptance compares request counts,
+endpoint latency, query execution deltas, and 15-second CPU peak frequency and
+duration under comparable activity, rather than treating a lower minute average
+as proof of resolution.

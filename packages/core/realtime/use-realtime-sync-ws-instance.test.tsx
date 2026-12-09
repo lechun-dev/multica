@@ -10,7 +10,7 @@ import { defaultStorage } from "../platform/storage";
 import { issueKeys } from "../issues/queries";
 import { chatKeys } from "../chat/queries";
 import { runtimeKeys } from "../runtimes/queries";
-import { workspaceWorkingAgentsKeys } from "../agents/queries";
+import { agentTaskSnapshotKeys, workspaceWorkingAgentsKeys } from "../agents/queries";
 import { workspaceKeys } from "../workspace/queries";
 import { issueStatusKeys } from "../issue-statuses/queries";
 import type { IssueTableQuerySpec } from "../types";
@@ -445,14 +445,20 @@ describe("useRealtimeSync — Table server membership invalidation", () => {
     unsubscribe();
   });
 
-  it.each(["facet", "projection"])("restarts an in-flight first %s request after completion instead of accepting its stale response", async (kind) => {
+  it.each(["facet", "projection", "snapshot", "execution", "agent"] as const)("restarts an in-flight first %s request after completion instead of accepting its stale response", async (kind) => {
     const { emit } = mountRealtime();
-    const queryKey = kind === "facet" ? workingFacet() : workspaceWorkingAgentsKeys.list("ws-1", "issue");
+    const queryKey = {
+      facet: workingFacet(),
+      projection: workspaceWorkingAgentsKeys.list("ws-1", "issue"),
+      snapshot: agentTaskSnapshotKeys.list("ws-1", false),
+      execution: issueKeys.tasks("i1"),
+      agent: workspaceKeys.agents("ws-1"),
+    }[kind];
     let finishFirst!: (value: number) => void;
     const queryFn = vi.fn(async () => 0).mockImplementationOnce(() => new Promise<number>((resolve) => { finishFirst = resolve; }));
     const observer = new QueryObserver(qc, { queryKey, queryFn });
     const unsubscribe = observer.subscribe(() => {});
-    emit("task:completed");
+    emit(kind === "agent" ? "agent:status" : "task:completed");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(queryFn).toHaveBeenCalledTimes(2);
     expect(observer.getCurrentResult().data).toBe(0);
@@ -462,17 +468,18 @@ describe("useRealtimeSync — Table server membership invalidation", () => {
     unsubscribe();
   });
 
-  it("lets slow refreshes finish and performs a trailing refresh for events received in flight", async () => {
+  it.each(["facet", "snapshot", "execution", "agent"] as const)("lets slow %s refreshes finish and performs a trailing refresh for events received in flight", async (kind) => {
     const { emit } = mountRealtime();
+    const queryKey = { facet: workingFacet(), snapshot: agentTaskSnapshotKeys.list("ws-1"), execution: issueKeys.tasks("i1"), agent: workspaceKeys.agents("ws-1") }[kind];
     let finishSlow!: (value: number) => void;
     const queryFn = vi.fn(async () => 0).mockImplementationOnce(() => new Promise<number>((resolve) => { finishSlow = resolve; }));
-    qc.setQueryData(workingFacet(), 1);
-    const observer = new QueryObserver(qc, { queryKey: workingFacet(), queryFn });
+    qc.setQueryData(queryKey, 1);
+    const observer = new QueryObserver(qc, { queryKey, queryFn });
     const unsubscribe = observer.subscribe(() => {});
-    emit("task:started");
+    emit(kind === "agent" ? "agent:status" : "task:started");
     await vi.advanceTimersByTimeAsync(1_000);
     for (let i = 0; i < 10; i++) {
-      emit("task:completed");
+      emit(kind === "agent" ? "agent:status" : "task:completed");
       await vi.advanceTimersByTimeAsync(200);
     }
     expect(queryFn).toHaveBeenCalledTimes(1);
@@ -498,6 +505,89 @@ describe("useRealtimeSync — Table server membership invalidation", () => {
     expect(qc.getQueryState(workingFacet())?.isInvalidated).toBe(false);
   });
 
+  it("does not refetch task snapshots or execution records for streamed progress", async () => {
+    const { emit } = mountRealtime();
+    const keys = [agentTaskSnapshotKeys.list("ws-1"), issueKeys.tasks("i1")];
+    const reads = keys.map((queryKey) => {
+      qc.setQueryData(queryKey, []);
+      const queryFn = vi.fn(async () => []);
+      const observer = new QueryObserver(qc, { queryKey, queryFn });
+      return { queryFn, unsubscribe: observer.subscribe(() => {}) };
+    });
+    try {
+      for (let i = 0; i < 10; i++) {
+        emit("task:progress");
+        await vi.advanceTimersByTimeAsync(200);
+      }
+      for (const { queryFn } of reads) expect(queryFn).not.toHaveBeenCalled();
+      emit("task:completed");
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (const { queryFn } of reads) expect(queryFn).toHaveBeenCalledTimes(1);
+    } finally {
+      reads.forEach(({ unsubscribe }) => unsubscribe());
+    }
+  });
+
+  it("batches lifecycle refreshes for both snapshot scopes without losing the final state", async () => {
+    const { emit } = mountRealtime();
+    let state = "running";
+    const keys = [
+      agentTaskSnapshotKeys.list("ws-1"),
+      agentTaskSnapshotKeys.list("ws-1", false),
+      issueKeys.tasks("i1"),
+    ];
+    const reads = keys.map((queryKey) => {
+      qc.setQueryData(queryKey, "queued");
+      const queryFn = vi.fn(async () => state);
+      const observer = new QueryObserver(qc, { queryKey, queryFn });
+      return { observer, queryFn, unsubscribe: observer.subscribe(() => {}) };
+    });
+    try {
+      for (let i = 0; i < 20; i++) {
+        emit("task:running");
+        await vi.advanceTimersByTimeAsync(200);
+      }
+      for (const { queryFn } of reads) expect(queryFn).toHaveBeenCalledTimes(4);
+      state = "completed";
+      emit("task:completed");
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (const { observer, queryFn } of reads) {
+        expect(queryFn).toHaveBeenCalledTimes(5);
+        expect(observer.getCurrentResult().data).toBe("completed");
+      }
+    } finally {
+      reads.forEach(({ unsubscribe }) => unsubscribe());
+    }
+  });
+
+  it("batches agent changes without refreshing the directory for task-only events", async () => {
+    const { emit } = mountRealtime();
+    let status = "working";
+    const queryKey = workspaceKeys.agents("ws-1");
+    qc.setQueryData(queryKey, "idle");
+    const queryFn = vi.fn(async () => status);
+    const observer = new QueryObserver(qc, { queryKey, queryFn });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      for (let i = 0; i < 20; i++) {
+        emit("agent:status");
+        await vi.advanceTimersByTimeAsync(200);
+      }
+      expect(queryFn).toHaveBeenCalledTimes(4);
+      status = "idle";
+      emit("agent:updated");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(queryFn).toHaveBeenCalledTimes(5);
+      expect(observer.getCurrentResult().data).toBe("idle");
+      emit("task:progress");
+      emit("task:completed");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(queryFn).toHaveBeenCalledTimes(5);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("keeps a queued refresh scoped to the workspace that received it", async () => {
     const { emit } = mountRealtime();
     qc.setQueryData(workingFacet(), []);
@@ -509,16 +599,31 @@ describe("useRealtimeSync — Table server membership invalidation", () => {
     expect(qc.getQueryState(workingFacet("ws-2"))?.isInvalidated).toBe(false);
   });
 
-  it("does not schedule a trailing refresh after unmounting during a slow request", async () => {
+  it.each(["task", "agent"] as const)("does not refetch queued %s records through a different workspace after navigation", async (kind) => {
+    const { emit } = mountRealtime();
+    const queryKey = kind === "task" ? issueKeys.tasks("i1") : workspaceKeys.agents("ws-1");
+    qc.setQueryData(queryKey, []);
+    const queryFn = vi.fn(async () => []);
+    const observer = new QueryObserver(qc, { queryKey, queryFn });
+    const unsubscribe = observer.subscribe(() => {});
+    emit(kind === "task" ? "task:completed" : "agent:updated");
+    vi.mocked(getCurrentWsId).mockReturnValue("ws-2");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(queryFn).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it.each(["facet", "snapshot", "agent"] as const)("does not schedule a trailing %s refresh after unmounting during a slow request", async (kind) => {
     const { emit, unmount } = mountRealtime();
+    const queryKey = { facet: workingFacet(), snapshot: agentTaskSnapshotKeys.list("ws-1"), agent: workspaceKeys.agents("ws-1") }[kind];
     let finish!: (value: number) => void;
     const queryFn = vi.fn(() => new Promise<number>((resolve) => { finish = resolve; }));
-    qc.setQueryData(workingFacet(), 1);
-    const observer = new QueryObserver(qc, { queryKey: workingFacet(), queryFn });
+    qc.setQueryData(queryKey, 1);
+    const observer = new QueryObserver(qc, { queryKey, queryFn });
     const unsubscribe = observer.subscribe(() => {});
-    emit("task:started");
+    emit(kind === "agent" ? "agent:status" : "task:started");
     await vi.advanceTimersByTimeAsync(1_000);
-    emit("task:completed");
+    emit(kind === "agent" ? "agent:status" : "task:completed");
     unmount();
     finish(0);
     await vi.advanceTimersByTimeAsync(2_000);

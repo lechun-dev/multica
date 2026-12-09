@@ -1,6 +1,7 @@
 "use client";
 
 import { inboxItemKey } from "../inbox/grouping";
+import { createWorkspaceRefreshQueue } from "./workspace-refresh-queue";
 
 import { useEffect, useRef } from "react";
 import { useQueryClient, type InfiniteData, type QueryClient, type QueryFilters } from "@tanstack/react-query";
@@ -738,8 +739,8 @@ async function refreshWorkingAgentQueries(qc: QueryClient, wsId: string): Promis
   await Promise.all(filters.map((filter) => qc.invalidateQueries(filter)));
 }
 
-function invalidateSquadMemberStatusQueries(qc: QueryClient, wsId: string): void {
-  qc.invalidateQueries({
+function squadMemberStatusFilter(wsId: string): QueryFilters {
+  return {
     predicate: (query) => {
       const key = query.queryKey;
       return (
@@ -749,7 +750,11 @@ function invalidateSquadMemberStatusQueries(qc: QueryClient, wsId: string): void
         key[4] === "members-status"
       );
     },
-  });
+  };
+}
+
+function invalidateSquadMemberStatusQueries(qc: QueryClient, wsId: string): void {
+  void qc.invalidateQueries(squadMemberStatusFilter(wsId));
 }
 
 export interface RealtimeSyncStores {
@@ -792,7 +797,7 @@ export function useRealtimeSync(
   useEffect(() => {
     if (!ws) return;
 
-    const refreshMap: Record<string, () => void> = {
+    const refreshMap: Record<string, (wsId?: string) => void | Promise<void>> = {
       inbox: () => {
         const wsId = getCurrentWsId();
         if (wsId) void onInboxInvalidate(qc, wsId);
@@ -803,17 +808,6 @@ export function useRealtimeSync(
         // workspace's items are read/archived, and light again when an unread
         // item is restored from the archive.
         void onInboxSummaryInvalidate(qc);
-      },
-      agent: () => {
-        const wsId = getCurrentWsId();
-        if (wsId) {
-          qc.invalidateQueries({ queryKey: workspaceKeys.agents(wsId) });
-          // Squad members status is derived per agent, so any agent
-          // change (status flip, archive, runtime swap) needs to refresh the
-          // per-squad members-status cache without refetching the static squad
-          // list summary.
-          invalidateSquadMemberStatusQueries(qc, wsId);
-        }
       },
       member: () => {
         const wsId = getCurrentWsId();
@@ -952,84 +946,42 @@ export function useRealtimeSync(
         // PR queries — the open issue detail page will refetch its own list.
         qc.invalidateQueries({ queryKey: ["github", "pull-requests"] });
       },
-      // Powers the agent presence cache: any task lifecycle change
-      // (dispatch / completed / failed / cancelled) refreshes the
-      // workspace-wide agent-task-snapshot query so per-agent presence
-      // reflects the change. task:message is NOT in this prefix path — it
-      // stays in specificEvents to avoid an invalidate storm during long runs.
-      task: () => {
-        const wsId = getCurrentWsId();
+      task: async (wsId = getCurrentWsId() ?? "") => {
         if (!wsId) return;
-        qc.invalidateQueries({ queryKey: agentTaskSnapshotKeys.list(wsId) });
-        // 30d activity series shares the same lifecycle signal — any task
-        // completion / failure shifts the histogram. (Dispatch alone
-        // doesn't change a completed_at-anchored series, but invalidating
-        // here keeps the WS-handler shape uniform; the resulting refetch
-        // is cheap.) Both the list (trailing 7d slice) and the detail
-        // panel read off this single cache.
-        qc.invalidateQueries({ queryKey: agentActivityKeys.last30d(wsId) });
-        // 30-day run count likewise increments per task lifecycle event.
-        qc.invalidateQueries({ queryKey: agentRunCountsKeys.last30d(wsId) });
-        // Per-agent task list (Activity tab "Recent work"). Prefix match
-        // catches every agent's list — the per-agent detail key sits
-        // under agentTasks/<wsId>/<agentId>.
-        qc.invalidateQueries({ queryKey: agentTasksKeys.all(wsId) });
-        // Per-issue task list (issue-detail Execution log). Prefix match
-        // across all issues — keeps the contract "any task: event makes
-        // every list-of-tasks query stale" so cache stays fresh even
-        // when the relevant component isn't currently mounted.
-        qc.invalidateQueries({ queryKey: ["issues", "tasks"] });
-        // Per-issue token usage card (issue-detail right rail). Same
-        // shape as the tasks invalidation above — any task lifecycle
-        // event shifts the aggregated usage numbers.
-        qc.invalidateQueries({ queryKey: ["issues", "usage"] });
-        // Squad members-status reads the same task lifecycle to flip
-        // working ↔ idle for each agent member.
-        invalidateSquadMemberStatusQueries(qc, wsId);
-        // Comment trigger previews answer "who would a send wake right
-        // now" — the pending-task dedup guard makes that answer
-        // queue-dependent, so any task lifecycle change must refresh an
-        // open composer's chips (e.g. an agent finishing its run becomes
-        // triggerable again mid-typing).
-        qc.invalidateQueries({ queryKey: issueKeys.commentTriggerPreviewAll() });
-        // Issue-trigger previews (assign/status/create/batch) are deliberately
-        // NOT invalidated here. Unlike comment triggers, the assign source
-        // (create / assignee change) cancels existing tasks before enqueuing, so
-        // a task event can never change its verdict; only the status source's
-        // pending dedup could, and that preview is advisory — the write path
-        // re-evaluates authoritatively, so a rare stale label is harmless.
-        // Refetching every mounted preview on every workspace task event caused
-        // visible flicker, so the preview now refetches only on input change
-        // (signature), mirroring its query design (MUL-3375).
+        const filters: QueryFilters[] = [
+          { queryKey: agentTaskSnapshotKeys.all(wsId) },
+          { queryKey: agentActivityKeys.last30d(wsId) },
+          { queryKey: agentRunCountsKeys.last30d(wsId) },
+          { queryKey: agentTasksKeys.all(wsId) },
+          { queryKey: ["issues", "tasks"] },
+          { queryKey: ["issues", "usage"] },
+          { queryKey: issueKeys.commentTriggerPreviewAll() },
+          squadMemberStatusFilter(wsId),
+        ];
+        // 2026-12-09 coder(lq): Lifecycle changes must supersede pre-event reads,
+        // including a first fetch with no cached data. The queue serializes later batches.
+        await Promise.all(filters.map((filter) => qc.cancelQueries(filter)));
+        await Promise.all(filters.map((filter) => qc.invalidateQueries(filter)));
       },
     };
 
-    const workingAgentTimers = new Map<string, ReturnType<typeof setTimeout>>();
-    const workingAgentInFlight = new Set<string>();
-    const workingAgentDirty = new Set<string>();
-    let disposed = false;
-    const scheduleWorkingAgentRefresh = (wsId: string) => {
-      // 2026-11-30 coder(lq): Flush one second after the FIRST event in a batch. Later events do
-      // not postpone it, so continuous activity cannot starve the projection.
-      // Capture the workspace now: navigation must not redirect a queued
-      // refresh into a different workspace's cache.
-      workingAgentDirty.add(wsId);
-      if (workingAgentTimers.has(wsId) || workingAgentInFlight.has(wsId)) return;
-      workingAgentTimers.set(wsId, setTimeout(async () => {
-        workingAgentTimers.delete(wsId);
-        workingAgentDirty.delete(wsId);
-        workingAgentInFlight.add(wsId);
-        try {
-          await refreshWorkingAgentQueries(qc, wsId);
-        } finally {
-          workingAgentInFlight.delete(wsId);
-          // 2026-11-30 coder(lq): Serialize slow requests: cancelling our own refresh every second
-          // would starve it under a continuous stream. Events received while
-          // it runs still get one trailing refresh, including the final stop.
-          if (!disposed && workingAgentDirty.has(wsId)) scheduleWorkingAgentRefresh(wsId);
-        }
-      }, 1_000));
-    };
+    const workingAgentRefresh = createWorkspaceRefreshQueue((wsId) => refreshWorkingAgentQueries(qc, wsId));
+    const taskRefresh = createWorkspaceRefreshQueue(async (wsId) => {
+      // 2026-12-09 coder(lq): Global per-issue keys must not refetch through a new
+      // workspace after navigation; reconnect recovery handles the previous cache.
+      if (getCurrentWsId() === wsId) await refreshMap.task!(wsId);
+    });
+    const agentRefresh = createWorkspaceRefreshQueue(async (wsId) => {
+      if (getCurrentWsId() !== wsId) return;
+      // 2026-12-09 coder(lq): Status bursts need the authoritative directory,
+      // but must not continually restart it or accept a pre-event first load.
+      const filters: QueryFilters[] = [
+        { queryKey: workspaceKeys.agents(wsId) },
+        squadMemberStatusFilter(wsId),
+      ];
+      await Promise.all(filters.map((filter) => qc.cancelQueries(filter)));
+      await Promise.all(filters.map((filter) => qc.invalidateQueries(filter)));
+    });
 
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const debouncedRefresh = (prefix: string, fn: () => void) => {
@@ -1063,6 +1015,9 @@ export function useRealtimeSync(
       // every message would flood the network. Specific chat handlers below
       // still receive it via ws.on() (a separate subscription channel).
       "task:message",
+      // 2026-12-09 coder(lq): Progress does not change task membership or run counts.
+      // Per-view listeners still receive it without reloading every task projection.
+      "task:progress",
       // task:completed / task:failed deliberately NOT here. They go through
       // both the task-prefix invalidate (refreshes the agent-task-snapshot
       // cache) AND the chat-specific ws.on() handlers below. The two
@@ -1075,7 +1030,17 @@ export function useRealtimeSync(
       const prefix = msg.type.split(":")[0] ?? "";
       if (prefix === "agent" || (prefix === "task" && msg.type !== "task:progress")) {
         const wsId = getCurrentWsId();
-        if (wsId) scheduleWorkingAgentRefresh(wsId);
+        if (wsId) workingAgentRefresh.schedule(wsId);
+      }
+      if (prefix === "agent") {
+        const wsId = getCurrentWsId();
+        if (wsId) agentRefresh.schedule(wsId);
+        return;
+      }
+      if (prefix === "task") {
+        const wsId = getCurrentWsId();
+        if (wsId) taskRefresh.schedule(wsId);
+        return;
       }
       const refresh = refreshMap[prefix];
       if (refresh) debouncedRefresh(prefix, refresh);
@@ -1909,10 +1874,9 @@ export function useRealtimeSync(
       if (aggregateRefreshTimer) clearTimeout(aggregateRefreshTimer);
       timers.forEach(clearTimeout);
       timers.clear();
-      disposed = true;
-      workingAgentTimers.forEach(clearTimeout);
-      workingAgentTimers.clear();
-      workingAgentDirty.clear();
+      workingAgentRefresh.dispose();
+      taskRefresh.dispose();
+      agentRefresh.dispose();
     };
   }, [ws, qc, authStore, onToast]);
 

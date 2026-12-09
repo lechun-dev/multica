@@ -105,6 +105,8 @@ Multica has two distinct WebSocket paths:
 
 WebSocket reduces latency, but the database remains the final state. Clients must recalibrate through queries after reconnecting. The daemon also keeps a polling path so that one disconnect cannot leave a queued task stuck forever.
 
+Web and desktop deliver task progress to view listeners without reloading task snapshots or execution lists. Task lifecycle events batch those reads in one-second windows. Agent changes use the same batching policy for directory and squad-member status reads. A slow refresh finishes before the next batch starts; events received during the read retain one follow-up refresh. Runtime-availability fallback polling is retained.
+
 ## Code path for one execution
 
 1. A user assigns an issue, mentions an agent, or an automation triggers.
