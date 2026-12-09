@@ -427,13 +427,20 @@ describe("ChatMessageList footer spacing", () => {
 });
 
 describe("ChatMessageList persisted reply fallback", () => {
-  it("shows the saved reply when the realtime timeline contains a projected text stub", async () => {
+  it.each([
+    { name: "no timeline", taskMessages: [] },
+    { name: "a projected text stub", taskMessages: [taskMsg(0, "text")] },
+    {
+      name: "a partial text fragment",
+      taskMessages: [taskMsg(0, "text", { content: "Hello!" })],
+    },
+    {
+      name: "only process activity",
+      taskMessages: [taskMsg(0, "thinking", { content: "Preparing a reply" })],
+    },
+  ])("renders the saved reply once with $name", async ({ taskMessages }) => {
     const qc = new QueryClient();
-    qc.setQueryData(chatKeys.taskMessages(TASK_ID), [
-      // Workspace-safe realtime events identify the timeline row but omit its
-      // private content; the persisted chat message remains authoritative.
-      taskMsg(0, "text"),
-    ]);
+    qc.setQueryData(chatKeys.taskMessages(TASK_ID), taskMessages);
 
     render(
       <I18nProvider locale="en" resources={TEST_RESOURCES}>
@@ -444,7 +451,7 @@ describe("ChatMessageList persisted reply fallback", () => {
                 id: "assistant-projected-timeline",
                 chat_session_id: "session-projected-timeline",
                 role: "assistant",
-                content: "Hello, Li Qun! How can I help you?",
+                content: "Hello! How can I help you?",
                 task_id: TASK_ID,
                 created_at: "2026-09-10T12:00:00Z",
                 elapsed_ms: 117_000,
@@ -458,8 +465,9 @@ describe("ChatMessageList persisted reply fallback", () => {
     );
 
     expect(
-      await screen.findByText("Hello, Li Qun! How can I help you?"),
+      await screen.findByText("Hello! How can I help you?"),
     ).toBeInTheDocument();
+    expect(screen.getAllByText("Hello! How can I help you?")).toHaveLength(1);
   });
 
   it("shows the saved reply when only an earlier progress message has content", async () => {
@@ -491,8 +499,41 @@ describe("ChatMessageList persisted reply fallback", () => {
       </I18nProvider>,
     );
 
-    expect(await screen.findByText("Looking into it.")).toBeInTheDocument();
-    expect(screen.getByText("The final answer is ready.")).toBeInTheDocument();
+    expect(await screen.findByText("The final answer is ready.")).toBeInTheDocument();
+    expect(screen.queryByText("Looking into it.")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("1 step"));
+    expect(screen.getByText("Looking into it.")).toBeInTheDocument();
+    expect(screen.getAllByText("The final answer is ready.")).toHaveLength(1);
+  });
+
+  it("retains transcript text for legacy messages with empty saved content", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(chatKeys.taskMessages(TASK_ID), [
+      taskMsg(0, "text", { content: "Reply from the transcript" }),
+    ]);
+
+    render(
+      <I18nProvider locale="en" resources={TEST_RESOURCES}>
+        <QueryClientProvider client={qc}>
+          <ChatMessageList
+            messages={[{
+              id: "legacy-empty-content",
+              chat_session_id: "session-1",
+              role: "assistant",
+              content: "",
+              task_id: TASK_ID,
+              created_at: "2026-09-17T00:00:00Z",
+            }]}
+            pendingTask={null}
+            availability="online"
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+
+    expect(await screen.findByText("Reply from the transcript")).toBeInTheDocument();
+    expect(screen.getAllByText("Reply from the transcript")).toHaveLength(1);
   });
 });
 
