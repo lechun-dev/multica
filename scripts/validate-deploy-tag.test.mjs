@@ -110,10 +110,94 @@ test("runs database migrations and waits for backend readiness", () => {
 
   assert.match(
     sharedWorkflow,
-    /compose run --rm --no-deps --entrypoint \.\/migrate backend up/,
+    /compose run --rm --no-deps --entrypoint \.\/migrate "\$backend_service" up/,
   );
   assert.match(sharedWorkflow, /http:\/\/127\.0\.0\.1:8080\/readyz/);
   assert.match(sharedWorkflow, /Backend did not become ready within 180 seconds/);
+});
+
+function workflowBlock(marker) {
+  return readWorkflow("deploy.yml").split(`# BEGIN ${marker}\n`)[1]
+    .split(`# END ${marker}`)[0]
+    .split("\n").map((line) => line.replace(/^ {12}/, "")).join("\n");
+}
+
+test("staging uses its own backend service and policy file without changing other environments", () => {
+  for (const [environment, service, policy] of [
+    ["production", "backend", "/tmp/multica-project-permission-rollout.yml"],
+    ["staging", "staging-backend", "docker-compose.staging-policy.yml"],
+    ["test", "backend", "/tmp/multica-project-permission-rollout.yml"],
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), "multica-deploy-service-"));
+    try {
+      const selection = workflowBlock("DEPLOY_BACKEND_SERVICE")
+        .replaceAll("${{ inputs.environment_name || 'production' }}", environment);
+      const result = spawnSync("sh", ["-c", `set -eu
+${selection}
+printf '%s\\n' "$backend_service" "$rollout_override"
+rollout_override=policy.yml
+${workflowBlock("WRITE_DEPLOY_POLICY")}`], { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(result.stdout.trim().split("\n"), [service, policy]);
+      const saved = readFileSync(join(dir, "policy.yml"), "utf8");
+      assert.deepEqual([...saved.matchAll(/^  ([\w-]+):$/gm)].map((match) => match[1]), [service]);
+      assert.ok(saved.includes("PROJECT_PERMISSION_ROLLOUT_PHASE: ${PROJECT_PERMISSION_ROLLOUT_PHASE:-}"));
+      assert.ok(saved.includes("PROJECT_OWNER_BYPASS_ENABLED: ${PROJECT_OWNER_BYPASS_ENABLED:-true}"));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test("pull, migration, readiness and verification consistently target the selected backend", () => {
+  for (const environment of ["production", "staging", "test"]) {
+    const service = environment === "staging" ? "staging-backend" : "backend";
+    const dir = mkdtempSync(join(tmpdir(), "multica-deploy-commands-"));
+    try {
+      writeFileSync(join(dir, ".env"), "MULTICA_IMAGE_TAG=v0.5.23\n", { mode: 0o600 });
+      const script = readWorkflow("deploy.yml").split("          script: |\n")[1]
+        .split("\n").map((line) => line.replace(/^ {12}/, "")).join("\n")
+        .replaceAll("${{ inputs.deploy_path || '/deploy/multica' }}", dir)
+        .replaceAll("${{ inputs.image_tag }}", "v0.5.24")
+        .replaceAll("${{ inputs.environment_name || 'production' }}", environment)
+        .replaceAll("${{ inputs.compose_project || 'multica' }}", "fixture")
+        .replaceAll("/tmp/multica-project-permission-rollout.yml", join(dir, "policy.yml"));
+      assert.doesNotMatch(script, /\$\{\{/);
+      // 2026-12-09 coder(lq): No installed Docker or database is invoked by this workflow regression.
+      const docker = `
+docker() {
+  printf '%s\\n' "$*" >> '${join(dir, "calls.log")}'
+  for arg in "$@"; do
+    case "$arg" in backend|staging-backend) [ "$arg" = '${service}' ] || return 42;; esac
+  done
+  case "$1" in
+    compose)
+      shift
+      while [ "$#" -gt 0 ]; do
+        case "$1" in -p|-f) shift 2;; *) break;; esac
+      done
+      case "$1" in
+        ps) printf '%s\\n' "$3";;
+        exec) case "$*" in *PROJECT_OWNER_BYPASS_ENABLED*) printf true;; esac;;
+        config) printf '%s\\n' fixture/multica-backend:v0.5.24 fixture/multica-web:v0.5.24;;
+      esac;;
+    inspect)
+      case "$3" in
+        *State.Running*) printf true;;
+        *Config.Image*) printf fixture/multica-backend:v0.5.24;;
+        *Image*) printf expected-id;;
+      esac;;
+    image) [ "$2" != inspect ] || printf expected-id;;
+  esac
+  return 0
+}
+`;
+      const result = spawnSync("sh", ["-c", `${docker}\n${script}`], { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status, 0, `${environment}: ${result.stderr}`);
+      const calls = readFileSync(join(dir, "calls.log"), "utf8");
+      assert.ok(calls.includes(`run --rm --no-deps --entrypoint ./migrate ${service} up`));
+      assert.ok(calls.includes(`exec -T ${service} wget -qO- http://127.0.0.1:8080/readyz`));
+      assert.equal(readFileSync(join(dir, ".env"), "utf8"), "MULTICA_IMAGE_TAG=v0.5.24\n");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
 });
 
 // 2026-10-20 coder(lq): Execute the exact remote persistence block against fixtures;
@@ -181,7 +265,7 @@ test("never replaces a missing or symlinked environment file", () => {
 
 test("a wrong tag or stale running image cannot be recorded as deployment success", () => {
   const workflow = readWorkflow("deploy.yml");
-  const start = workflow.indexOf("            for service in backend frontend; do");
+  const start = workflow.indexOf('            for service in "$backend_service" frontend; do');
   const end = workflow.indexOf("            # 2026-10-20 coder(lq): Persist only", start);
   assert.ok(start >= 0 && end > start);
   const verification = workflow.slice(start, end);
@@ -191,6 +275,7 @@ test("a wrong tag or stale running image cannot be recorded as deployment succes
       writeFileSync(join(dir, ".env"), "MULTICA_IMAGE_TAG=v0.5.5\n", { mode: 0o600 });
       const result = spawnSync("sh", ["-c", `set -eu
 image_tag=v0.5.10
+backend_service=backend
 scenario=${scenario}
 compose() { printf '%s\\n' "$3"; }
 docker() {

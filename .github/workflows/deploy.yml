@@ -77,9 +77,20 @@ jobs:
             if [ "${{ inputs.environment_name || 'production' }}" = "test" ] && [ -z "${PROJECT_PERMISSION_ROLLOUT_PHASE:-}" ]; then
               export PROJECT_PERMISSION_ROLLOUT_PHASE=writer
             fi
-            cat > /tmp/multica-project-permission-rollout.yml <<'YAML'
-            services:
-              backend:
+            # 2026-12-09 coder(lq): A staging backend on a shared data network
+            # must not register the production backend's service-name alias.
+            # BEGIN DEPLOY_BACKEND_SERVICE
+            backend_service=backend
+            rollout_override=/tmp/multica-project-permission-rollout.yml
+            if [ "${{ inputs.environment_name || 'production' }}" = "staging" ]; then
+              backend_service=staging-backend
+              rollout_override=docker-compose.staging-policy.yml
+            fi
+            # END DEPLOY_BACKEND_SERVICE
+            # BEGIN WRITE_DEPLOY_POLICY
+            {
+              printf 'services:\n  %s:\n' "$backend_service"
+              cat <<'YAML'
                 environment:
                   PROJECT_PERMISSION_ROLLOUT_PHASE: ${PROJECT_PERMISSION_ROLLOUT_PHASE:-}
                   # 2026-09-18 coder(lq): The deployment host keeps its own
@@ -87,31 +98,32 @@ jobs:
                   # override to ensure the host .env value reaches the backend.
                   PROJECT_OWNER_BYPASS_ENABLED: ${PROJECT_OWNER_BYPASS_ENABLED:-true}
             YAML
+            } > "$rollout_override"
+            # END WRITE_DEPLOY_POLICY
             # 2026-09-23 coder(lq): Every compose call carries the generated
             # override, so image pull, migration and startup all agree on the
             # permission policy.
             compose() {
-              docker compose -p "${{ inputs.compose_project || 'multica' }}" -f docker-compose.selfhost.yml -f docker-compose.selfhost.override.yml -f /tmp/multica-project-permission-rollout.yml "$@"
+              docker compose -p "${{ inputs.compose_project || 'multica' }}" -f docker-compose.selfhost.yml -f docker-compose.selfhost.override.yml -f "$rollout_override" "$@"
             }
             # 2026-09-02 coder(lq): Keep the compose sequence identical between
-            # staging and production. Only the target directory and compose
-            # project name vary, so both environments reuse the same image pull
-            # and recreate flow.
-            compose pull backend frontend
+            # staging and production. The target directory, project and backend
+            # service name vary; the image pull and recreate flow stay shared.
+            compose pull "$backend_service" frontend
 
             # 2026-09-23 coder(lq): Run migrations explicitly before replacing
             # the application. Remote overrides may replace the image entrypoint,
             # so relying on backend startup can leave the database schema stale.
-            compose run --rm --no-deps --entrypoint ./migrate backend up
-            compose up -d --no-build backend frontend
+            compose run --rm --no-deps --entrypoint ./migrate "$backend_service" up
+            compose up -d --no-build "$backend_service" frontend
 
             # 2026-09-23 coder(lq): A detached compose start only confirms that
             # containers were created. Require the backend readiness endpoint so
             # missing migrations and crash loops fail the deployment visibly.
-            backend_container="$(compose ps -q backend)"
+            backend_container="$(compose ps -q "$backend_service")"
             if [ -z "$backend_container" ]; then
               echo "Backend container was not created."
-              compose logs --no-color --tail=200 backend
+              compose logs --no-color --tail=200 "$backend_service"
               exit 1
             fi
 
@@ -121,10 +133,10 @@ jobs:
               running="$(docker inspect -f '{{.State.Running}}' "$backend_container" 2>/dev/null || true)"
               if [ "$running" != "true" ]; then
                 echo "Backend container stopped before becoming ready."
-                compose logs --no-color --tail=200 backend
+                compose logs --no-color --tail=200 "$backend_service"
                 exit 1
               fi
-              if compose exec -T backend wget -qO- http://127.0.0.1:8080/readyz >/dev/null 2>&1; then
+              if compose exec -T "$backend_service" wget -qO- http://127.0.0.1:8080/readyz >/dev/null 2>&1; then
                 ready=true
                 break
               fi
@@ -134,8 +146,8 @@ jobs:
 
             if [ "$ready" != "true" ]; then
               echo "Backend did not become ready within 180 seconds."
-              compose exec -T backend wget -O- http://127.0.0.1:8080/readyz || true
-              compose logs --no-color --tail=200 backend
+              compose exec -T "$backend_service" wget -O- http://127.0.0.1:8080/readyz || true
+              compose logs --no-color --tail=200 "$backend_service"
               exit 1
             fi
 
@@ -148,14 +160,14 @@ jobs:
               expected_owner_bypass="$(sed -n 's/^[[:space:]]*PROJECT_OWNER_BYPASS_ENABLED[[:space:]]*=[[:space:]]*//p' .env | tail -n 1 | tr -d '\r' | xargs)"
             fi
             expected_owner_bypass="${expected_owner_bypass:-true}"
-            actual_owner_bypass="$(compose exec -T backend sh -c 'printf %s "$PROJECT_OWNER_BYPASS_ENABLED"')"
+            actual_owner_bypass="$(compose exec -T "$backend_service" sh -c 'printf %s "$PROJECT_OWNER_BYPASS_ENABLED"')"
             if [ "$actual_owner_bypass" != "$expected_owner_bypass" ]; then
               echo "PROJECT_OWNER_BYPASS_ENABLED mismatch: expected '$expected_owner_bypass', backend received '$actual_owner_bypass'" >&2
               exit 1
             fi
             # 2026-10-20 coder(lq): Health alone does not prove the selected release is running.
             # Compare both the configured reference and immutable image ID before recording success.
-            for service in backend frontend; do
+            for service in "$backend_service" frontend; do
               container="$(compose ps -q "$service")"
               actual_image="$(docker inspect -f '{{.Config.Image}}' "$container")"
               if [ "${actual_image##*:}" != "$image_tag" ]; then

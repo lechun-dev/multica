@@ -111,6 +111,20 @@ tags created from their release branch.
 Test deployment is intentionally explicit. Publishing the mutable `latest`
 images from `main` no longer triggers a test deployment automatically.
 
+The staging host uses the `staging-backend` Compose service and points its web
+upstream at `http://staging-backend:8080`. Production and test continue to use
+`backend`. A staging backend attached to a shared data network must not also
+register the `backend` alias there. Renaming only the container does not remove
+the Compose service-name alias. The staging host's base and override files must
+use the staging service name, including frontend dependencies; preserve its
+existing database connection and named volumes. The deployment workflow writes
+its staging permission override separately from the production override.
+
+Tags created before this service-name change retain a deployment workflow that
+targets `backend`. Do not use that old workflow against a renamed staging stack;
+deploy with the updated policy instead. Existing image tags do not need to be
+changed, moved, or recreated for a host-only naming correction.
+
 ## Emergency vulnerability-scan bypass
 
 Use the bypass only when `govulncheck` itself or its live vulnerability database
