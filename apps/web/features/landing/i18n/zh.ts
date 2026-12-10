@@ -294,6 +294,20 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.24",
+        date: "2026-12-10",
+        title: "智能体目录刷新与任务身份显示",
+        changes: [],
+        features: [],
+        improvements: [
+          "网页版和桌面端智能体目录通过实时事件和断线重连更新，不再每 30 秒轮询在线智能体。",
+          "合并任务和智能体刷新事件，状态快照和队列容量查询只读取相关智能体的数据。",
+        ],
+        fixes: [
+          "统一任务列表、表格、动态、历史运行和执行日志中的智能体名称显示，不额外授予资料访问权限。",
+        ],
+      },
+      {
         version: "0.5.23",
         date: "2026-12-09",
         title: "聊天回复修复与任务查询优化",

@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Prepare the four-locale 0.5.24 release notes for agent directory refresh, scoped agent reads and issue display identities. This release-preparation change does not alter runtime behavior.
+
 2026-12-10: The shared web/desktop invocation directory stops polling online agents every 30 seconds. Existing agent/runtime events, reconnect recovery and stale-page focus refresh keep the same query path. Only an active unstable projection schedules a recheck five minutes after its last successful directory read; fresh offline/online results stop it. Hidden heartbeat timestamps remain private, and the separate Owner workload catalog refresh is unchanged. Contracts: `agent-directory-refresh.test.ts` and existing realtime refresh tests. No API, permission or database changes.
 
 2026-12-10: Issue actor, timeline and issue-run display identities reuse one deduplicated workspace-scoped agent resolver. Active and historical run responses add optional safe name/avatar projections without claim-only configuration; detail assignment controls, standalone run cards, execution-log avatars and transcript headers consume those projections. Transcript dialogs reuse the shared directory cache for older responses instead of making their own agent-directory request. Profile/invocation boundaries, member rules, existing issue lookup errors and best-effort timeline/run enrichment remain unchanged. Contracts: `TestIssueRunsProjectAgentDisplayIdentity`, issue actor/timeline tests, schema fallback tests, and detail/run/log/transcript regressions.

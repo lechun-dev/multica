@@ -294,6 +294,20 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.24",
+        date: "2026-12-10",
+        title: "Agent directory refresh and issue identities",
+        changes: [],
+        features: [],
+        improvements: [
+          "Web and desktop agent directories use live events and reconnect recovery instead of polling online agents every 30 seconds.",
+          "Batch task and agent refresh events and limit snapshot and queue-capacity reads to the relevant agents.",
+        ],
+        fixes: [
+          "Display agent names consistently in issue lists, tables, activity, historical runs, and execution logs without granting additional profile access.",
+        ],
+      },
+      {
         version: "0.5.23",
         date: "2026-12-09",
         title: "Chat fixes and task query improvements",
