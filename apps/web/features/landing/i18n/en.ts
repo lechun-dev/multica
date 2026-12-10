@@ -294,6 +294,22 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.25",
+        date: "2026-12-10",
+        title: "Issue queries, inbox reads and activity identities",
+        changes: [],
+        features: [],
+        improvements: [
+          "Reduce repeated permission work in issue lists, tables and subtask progress queries, and keep query settings local to each read transaction.",
+          "Share inbox unread summaries and use grouped notification reads while retaining every notification group.",
+        ],
+        fixes: [
+          "Exclude archived subtasks from progress totals.",
+          "Avoid unnecessary project detail and resource requests on issue pages while keeping task-only project relationships read-only.",
+          "Use timeline-provided agent names and avatars in historical activity without granting additional profile access.",
+        ],
+      },
+      {
         version: "0.5.24",
         date: "2026-12-10",
         title: "Agent directory refresh and issue identities",

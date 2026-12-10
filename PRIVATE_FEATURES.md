@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Prepare four-locale 0.5.25 release notes covering issue read transactions, grouped inbox reads, archived-child progress and task detail identities. This release-preparation change adds product notes only; runtime code is unchanged from v0.5.25-beta.3.
+
 2026-12-10: Issue detail reuses the shared authorized project list and task project summary rather than requesting full project details for summary-bearing responses. Task-only relationships remain read-only; project navigation and desktop local-directory reads require an accessible project, and web sessions without a local daemon do not fetch directory resources. Historical activity names and avatars reuse timeline-projected identities with directory-restricted profile links, matching comment display. Coverage: issue detail, project picker, local-directory hint and actor profile-link regressions. Backend authorization and response contracts are unchanged.
 
 2026-12-10: Authorized issue list, child-progress and table reads disable JIT only inside their read transactions, before executing the query. Query, scan, setup and commit failures return no partial response; transaction cleanup preserves pooled connection settings. Existing response shapes, count fallbacks and table snapshot isolation remain intact. Coverage: `TestIssueReadJITIsTransactionLocal` and the real-handler matrix in `TestIssueReadHandlersUseLocalJIT`.
