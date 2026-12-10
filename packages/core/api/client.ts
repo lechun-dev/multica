@@ -2894,8 +2894,9 @@ export class ApiClient {
 
   // Inbox
   async listInbox(includeWorkspaceOwned = true): Promise<InboxItem[]> {
-    const query = includeWorkspaceOwned ? "" : "?include_workspace_owned=false";
-    const raw = await this.fetch<unknown>(`/api/inbox${query}`);
+    const query = new URLSearchParams({ grouped: "true" });
+    if (!includeWorkspaceOwned) query.set("include_workspace_owned", "false");
+    const raw = await this.fetch<unknown>(`/api/inbox?${query}`);
     return parseWithFallback(raw, InboxItemListSchema, EMPTY_INBOX_ITEMS, {
       endpoint: "GET /api/inbox",
     });

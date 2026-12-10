@@ -6,7 +6,40 @@ FROM inbox_item i
 LEFT JOIN issue iss ON iss.id = i.issue_id
 WHERE i.workspace_id = $1 AND i.recipient_type = $2 AND i.recipient_id = $3 AND i.archived = false
   AND (i.issue_id IS NULL OR iss.archived_at IS NULL)
-ORDER BY i.created_at DESC;
+ORDER BY i.created_at DESC, i.id DESC;
+
+-- name: ListGroupedInboxItems :many
+-- 2026-12-10 coder(lq): Opt-in projection matching the existing client grouping.
+-- Keep every group, its newest row and its newest comment anchor; do not cap
+-- raw notifications or allow one noisy task to hide another task/action.
+WITH eligible AS MATERIALIZED (
+    SELECT i.id,
+           CASE WHEN i.type = 'task_access_request' THEN i.id ELSE COALESCE(i.issue_id, i.id) END AS group_id,
+           i.created_at,
+           NULLIF(i.details->>'comment_id', '') AS comment_id
+    FROM inbox_item i
+    WHERE i.workspace_id = $1 AND i.recipient_type = $2 AND i.recipient_id = $3
+      AND i.archived = false
+), newest AS (
+    SELECT DISTINCT ON (group_id) id
+    FROM eligible
+    ORDER BY group_id, created_at DESC, id DESC
+), anchors AS (
+    SELECT DISTINCT ON (group_id) id
+    FROM eligible
+    WHERE comment_id IS NOT NULL
+    ORDER BY group_id, created_at DESC, id DESC
+), selected_ids AS (
+    SELECT id FROM newest
+    UNION
+    SELECT id FROM anchors
+)
+SELECT i.*, iss.status AS issue_status, iss.priority AS issue_priority
+FROM inbox_item i
+JOIN selected_ids selected ON selected.id = i.id
+LEFT JOIN issue iss ON iss.id = i.issue_id
+WHERE i.issue_id IS NULL OR iss.archived_at IS NULL
+ORDER BY i.created_at DESC, i.id DESC;
 
 -- name: ListArchivedInboxItems :many
 -- 2026-10-20 coder(lq): Access requests group by notice ID throughout
@@ -177,7 +210,7 @@ FROM (
       AND i.recipient_id = $1
       AND i.archived = false
       AND (i.issue_id IS NULL OR iss.archived_at IS NULL)
-    ORDER BY i.workspace_id, CASE WHEN i.type = 'task_access_request' THEN i.id ELSE COALESCE(i.issue_id, i.id) END, i.created_at DESC
+    ORDER BY i.workspace_id, CASE WHEN i.type = 'task_access_request' THEN i.id ELSE COALESCE(i.issue_id, i.id) END, i.created_at DESC, i.id DESC
 ) newest
 WHERE newest.read = false
 GROUP BY newest.workspace_id;

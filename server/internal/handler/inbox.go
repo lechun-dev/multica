@@ -180,11 +180,29 @@ func (h *Handler) ListInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := h.Queries.ListInboxItems(r.Context(), db.ListInboxItemsParams{
-		WorkspaceID:   wsUUID,
-		RecipientType: "member",
-		RecipientID:   parseUUID(userID),
-	})
+	grouped := r.URL.Query().Get("grouped")
+	if grouped != "" && grouped != "true" && grouped != "false" {
+		writeError(w, http.StatusBadRequest, "invalid grouped")
+		return
+	}
+	var items []db.ListInboxItemsRow
+	var err error
+	if grouped == "true" {
+		// 2026-12-10 coder(lq): Reduce repeated notification payloads before the
+		// existing permission/window filters. Unversioned clients keep raw rows.
+		var rows []db.ListGroupedInboxItemsRow
+		rows, err = h.Queries.ListGroupedInboxItems(r.Context(), db.ListGroupedInboxItemsParams{
+			WorkspaceID: wsUUID, RecipientType: "member", RecipientID: parseUUID(userID),
+		})
+		items = make([]db.ListInboxItemsRow, len(rows))
+		for n, row := range rows {
+			items[n] = db.ListInboxItemsRow(row)
+		}
+	} else {
+		items, err = h.Queries.ListInboxItems(r.Context(), db.ListInboxItemsParams{
+			WorkspaceID: wsUUID, RecipientType: "member", RecipientID: parseUUID(userID),
+		})
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list inbox")
 		return
@@ -632,7 +650,7 @@ func (h *Handler) unreadInboxCountsWithinProjectPermissions(ctx context.Context,
 		JOIN member m ON m.workspace_id = i.workspace_id AND m.user_id = i.recipient_id
 		WHERE i.recipient_type = 'member' AND i.recipient_id = $1
 		  AND i.archived = false AND %s
-		ORDER BY i.workspace_id, CASE WHEN i.type = 'task_access_request' THEN i.id ELSE COALESCE(i.issue_id, i.id) END, i.created_at DESC
+		ORDER BY i.workspace_id, CASE WHEN i.type = 'task_access_request' THEN i.id ELSE COALESCE(i.issue_id, i.id) END, i.created_at DESC, i.id DESC
 	), visible AS MATERIALIZED (
 		SELECT policy.workspace_id, permitted.id
 		FROM (SELECT DISTINCT workspace_id FROM newest WHERE read = false AND issue_id IS NOT NULL) policy

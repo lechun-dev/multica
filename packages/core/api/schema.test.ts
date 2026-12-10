@@ -129,6 +129,24 @@ describe("ApiClient schema fallback", () => {
     });
   });
 
+  describe("grouped inbox", () => {
+    it("requests grouping without changing the array response contract", async () => {
+      stubFetchJson([]);
+      const client = new ApiClient("https://api.example.test");
+      await expect(client.listInbox(false)).resolves.toEqual([]);
+      const request = vi.mocked(fetch).mock.calls[0]?.[0];
+      const url = new URL(String(request));
+      expect(url.searchParams.get("grouped")).toBe("true");
+      expect(url.searchParams.get("include_workspace_owned")).toBe("false");
+    });
+
+    it("falls back safely when grouped items are malformed", async () => {
+      stubFetchJson({ items: "invalid" });
+      const client = new ApiClient("https://api.example.test");
+      await expect(client.listInbox()).resolves.toEqual([]);
+    });
+  });
+
   describe("listSkills", () => {
     const baseSkill = {
       id: "skill-1",

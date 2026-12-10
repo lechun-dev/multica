@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Sidebar unread badges use the shared account summary rather than mounting a full inbox list. New web/desktop list requests opt into a server-side projection retaining every notification group, its newest row and its newest comment anchor; access-request and issue-less actions stay independent. Requests without the additive grouped flag retain raw-array responses. List and unread summaries resolve timestamp ties by notification ID. Existing permission/window filters and response schemas are unchanged. Contracts: grouped inbox completeness/access tests, badge convergence/schema fallback tests and `BenchmarkInboxNotificationProjection`. Cursor pagination is not introduced by this change.
+
 2026-12-10: Materialized task list, table, batch and child-progress reads carry narrow ACL inputs through candidate sets instead of repeatedly loading issue rows. Direct-grant checks reuse their caller's workspace-scoped row; standalone ID checks still resolve it. Direct-parent inheritance, role overrides, expiry and exact totals remain unchanged. Contracts: visibility equivalence, task-role catalog and `BenchmarkIssueReadPlan` regressions. No API, schema, index or cross-request authorization cache changes.
 
 2026-12-10: Prepare the four-locale 0.5.24 release notes for agent directory refresh, scoped agent reads and issue display identities. This release-preparation change does not alter runtime behavior.
