@@ -82,6 +82,7 @@ describe("LocalDirectoryHint", () => {
   it("renders nothing when project_id is null", () => {
     const { container } = renderHint(null);
     expect(container.firstChild).toBeNull();
+    expect(mockListResources).not.toHaveBeenCalled();
   });
 
   it("renders nothing when there's no local daemon", () => {
@@ -97,6 +98,7 @@ describe("LocalDirectoryHint", () => {
     });
     const { container } = renderHint("proj-1");
     expect(container.firstChild).toBeNull();
+    expect(mockListResources).not.toHaveBeenCalled();
   });
 
   it("renders the hint when a local_directory resource matches this daemon", async () => {

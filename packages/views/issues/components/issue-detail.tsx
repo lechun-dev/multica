@@ -116,7 +116,7 @@ import { useWorkspaceId } from "@multica/core/hooks";
 import { useRecentContextStore } from "@multica/core/chat";
 import { useModalStore } from "@multica/core/modals";
 import { issueDetailOptions, childIssuesOptions, childIssueProgressOptions, issueAttachmentsOptions } from "@multica/core/issues/queries";
-import { projectDetailAllowMissingOptions } from "@multica/core/projects/queries";
+import { projectDetailAllowMissingOptions, projectListOptions } from "@multica/core/projects/queries";
 import { ProjectIcon } from "../../projects/components/project-icon";
 import { issueLabelsOptions } from "@multica/core/labels";
 import { propertyListOptions } from "@multica/core/properties";
@@ -685,7 +685,14 @@ function ActivityBlock({
         } else if (isDueDateChange) {
           leadIcon = <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />;
         } else {
-          leadIcon = <ActorAvatar actorType={entry.actor_type} actorId={entry.actor_id} size="sm" />;
+          leadIcon = <ActorAvatar
+            actorType={entry.actor_type}
+            actorId={entry.actor_id}
+            name={entry.actor_name}
+            avatarUrl={entry.actor_avatar_url}
+            profileRequiresDirectoryEntry
+            size="sm"
+          />;
         }
 
         return (
@@ -694,7 +701,7 @@ function ActivityBlock({
               {leadIcon}
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              <span className="shrink-0 font-medium">{getActorName(entry.actor_type, entry.actor_id)}</span>
+              <span className="shrink-0 font-medium">{entry.actor_name || getActorName(entry.actor_type, entry.actor_id)}</span>
               <span className="truncate">{formatActivity(entry, t, locale, getActorName, resolveStatusLabel)}</span>
               {(entry.coalesced_count ?? 1) > 1 &&
                 entry.action !== "task_completed" &&
@@ -1879,11 +1886,20 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
   // Project segment in the breadcrumb. The issue's project_id is the source of
   // truth — same URL renders the same breadcrumb regardless of entry path.
   const issueProjectId = issue?.project_id;
-  const { data: breadcrumbProject = null } = useQuery({
-    ...projectDetailAllowMissingOptions(wsId, issueProjectId ?? ""),
+  const projectSummary = issue?.project_summary;
+  const { data: projects = [], isSuccess: projectsLoaded } = useQuery({
+    ...projectListOptions(wsId),
     enabled: !!issueProjectId,
   });
-  const projectSummary = issue?.project_summary;
+  const listedProject = projects.find((project) => project.id === issueProjectId);
+  // 2026-12-10 coder(lq): Task identity does not grant project access. Reuse
+  // the picker's authorized list; only legacy payloads need a detail lookup.
+  const needsProjectLookup = !!issueProjectId && !projectSummary && !listedProject && projectsLoaded;
+  const { data: legacyProject = null } = useQuery({
+    ...projectDetailAllowMissingOptions(wsId, issueProjectId ?? ""),
+    enabled: needsProjectLookup,
+  });
+  const breadcrumbProject = listedProject ?? (needsProjectLookup ? legacyProject : null);
   const displayedProject = breadcrumbProject ?? projectSummary ?? null;
   const {
     data: childIssues = [],
@@ -3622,7 +3638,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
               </div>
             </div>
 
-            <LocalDirectoryHint projectId={issue?.project_id} />
+            <LocalDirectoryHint projectId={breadcrumbProject?.id} />
 
             {/* The "agent is working" live signal now lives in the header
                 (IssueAgentHeaderChip) so it stays in one fixed place and

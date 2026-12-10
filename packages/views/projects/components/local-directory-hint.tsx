@@ -39,7 +39,7 @@ export function LocalDirectoryHint({
   const daemon = useLocalDaemonStatus();
   const { data: resources = [] } = useQuery({
     ...projectResourcesOptions(wsId, projectId ?? ""),
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId && daemon.daemonId),
   });
 
   if (!projectId) return null;

@@ -61,6 +61,19 @@ describe("ProjectPicker", () => {
     expect(screen.queryByRole("button", { name: /no project/i })).not.toBeInTheDocument();
   });
 
+  it("displays a task-only project summary without enabling project changes", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    renderPicker({ projectId: "project-hidden", onUpdate,
+      projectSummary: { id: "project-hidden", title: "Read-only project", icon: null },
+    });
+    const trigger = screen.getByRole("button", { name: "Read-only project" });
+    expect(trigger).toBeDisabled();
+    await user.click(trigger);
+    expect(screen.queryByPlaceholderText(SEARCH_PLACEHOLDER)).not.toBeInTheDocument();
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it("renders the trigger alone — the pill carries no inline clear control", () => {
     // Regression: the clear × used to be an absolutely-positioned sibling
     // overlaying the trigger, and only the picker's own default trigger

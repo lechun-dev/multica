@@ -284,15 +284,21 @@ vi.mock("../../editor", async () => ({
 
 // Mock common components
 vi.mock("../../common/actor-avatar", () => ({
-  ActorAvatar: ({ actorType, actorId }: any) => (
-    <span data-testid="actor-avatar">
+  ActorAvatar: ({ actorType, actorId, name, avatarUrl, profileRequiresDirectoryEntry }: any) => (
+    <span data-testid="actor-avatar" data-name={name} data-avatar-url={avatarUrl} data-profile-requires-directory-entry={profileRequiresDirectoryEntry}>
       {actorType}:{actorId}
     </span>
   ),
 }));
 
 vi.mock("../../projects/components/project-picker", () => ({
-  ProjectPicker: () => <span data-testid="project-picker">Project</span>,
+  ProjectPicker: ({ disabled, projectSummary }: { disabled?: boolean; projectSummary?: { title: string } }) => (
+    <button data-testid="project-picker" disabled={disabled}>{projectSummary?.title ?? "Project"}</button>
+  ),
+}));
+
+vi.mock("../../projects/components/local-directory-hint", () => ({
+  LocalDirectoryHint: ({ projectId }: { projectId?: string | null }) => <span data-testid="local-directory-hint" data-project-id={projectId} />,
 }));
 
 // Mock api
@@ -785,6 +791,7 @@ describe("IssueDetail (shared)", () => {
     // Reset project mock — individual tests override per case. Default fixture
     // has project_id: null so getProject is not invoked.
     mockApiObj.getProject.mockReset();
+    mockApiObj.listProjects.mockResolvedValue({ projects: [] });
   });
 
   it("does not fetch the workspace list on detail mount or realtime refresh", async () => {
@@ -1173,6 +1180,47 @@ describe("IssueDetail (shared)", () => {
     // The whole project segment is a single AppLink pointing at the project
     // detail route under the active workspace slug.
     expect(projectLink.closest("a")).toHaveAttribute("href", "/test/projects/p-1");
+  });
+
+  it("uses the task project summary without requesting inaccessible project details or resources", async () => {
+    mockApiObj.getIssue.mockResolvedValue({ ...mockIssue, project_id: "p-hidden",
+      project_summary: { id: "p-hidden", title: "Task-only project", icon: null },
+    });
+    mockApiObj.getProject.mockRejectedValue(new ApiError("denied", 403, "Forbidden"));
+    renderIssueDetail();
+    await screen.findByText("TES-1 Implement authentication");
+    expect(await screen.findByText("Task-only project")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("project-picker")).toBeDisabled());
+    expect(mockApiObj.getProject).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Task-only project" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("local-directory-hint")).not.toHaveAttribute("data-project-id");
+  });
+
+  it("reuses the accessible project list for navigation and project controls", async () => {
+    const project = { id: "p-visible", title: "Accessible project", icon: null };
+    mockApiObj.getIssue.mockResolvedValue({ ...mockIssue, project_id: project.id, project_summary: project });
+    mockApiObj.listProjects.mockResolvedValue({ projects: [project] });
+    renderIssueDetail();
+    expect(await screen.findByRole("link", { name: "Accessible project" })).toHaveAttribute("href", "/test/projects/p-visible");
+    expect(screen.getByTestId("project-picker")).not.toBeDisabled();
+    expect(screen.getByTestId("local-directory-hint")).toHaveAttribute("data-project-id", "p-visible");
+    expect(mockApiObj.getProject).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("resolves historical activity identity from the timeline projection when present=%s", async (projected) => {
+    mockApiObj.listTimeline.mockResolvedValue([{
+      type: "activity", id: "activity-history", actor_type: "agent",
+      actor_id: projected ? "outside-directory" : "agent-1",
+      ...(projected ? { actor_name: "Historical agent", actor_avatar_url: "https://example.com/agent.png" } : {}),
+      action: "task_completed", details: {}, created_at: "2026-01-18T00:00:00Z",
+    }]);
+    renderIssueDetail();
+    expect(await screen.findByText(projected ? "Historical agent" : "Claude Agent")).toBeInTheDocument();
+    if (projected) {
+      const avatar = screen.getAllByTestId("actor-avatar").find((element) => element.dataset.name === "Historical agent");
+      expect(avatar).toHaveAttribute("data-avatar-url", "https://example.com/agent.png");
+      expect(avatar).toHaveAttribute("data-profile-requires-directory-entry", "true");
+    }
   });
 
   it("renders properties sidebar with all core rows plus set optional rows", async () => {

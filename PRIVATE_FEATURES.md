@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Issue detail reuses the shared authorized project list and task project summary rather than requesting full project details for summary-bearing responses. Task-only relationships remain read-only; project navigation and desktop local-directory reads require an accessible project, and web sessions without a local daemon do not fetch directory resources. Historical activity names and avatars reuse timeline-projected identities with directory-restricted profile links, matching comment display. Coverage: issue detail, project picker, local-directory hint and actor profile-link regressions. Backend authorization and response contracts are unchanged.
+
 2026-12-10: Authorized issue list, child-progress and table reads disable JIT only inside their read transactions, before executing the query. Query, scan, setup and commit failures return no partial response; transaction cleanup preserves pooled connection settings. Existing response shapes, count fallbacks and table snapshot isolation remain intact. Coverage: `TestIssueReadJITIsTransactionLocal` and the real-handler matrix in `TestIssueReadHandlersUseLocalJIT`.
 
 2026-12-10: Child-progress aggregates exclude archived children in authorization and creation-window paths while retaining archived parents as permission sources. Visible/hidden totals continue to cover every active child in their existing scopes. Coverage: `TestChildIssueProgressExcludesArchivedChildren`, `TestIssueCreationWindowChildProgressKeepsFullTotals` and `TestIssueVisibilityCandidatesPreserveDirectParentBase`.
