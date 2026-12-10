@@ -87,7 +87,7 @@ func TestProjectBoundVisibilityPredicatesIncludeTaskCreatorFallback(t *testing.T
 	if !strings.Contains(predicate, "i.project_id IS NOT NULL") {
 		t.Fatalf("predicate is missing the project-bound branch: %s", predicate)
 	}
-	if !strings.Contains(predicate, "direct_issue.project_id IS NULL") {
+	if !strings.Contains(predicate, "i.project_id IS NULL") {
 		t.Fatalf("predicate is missing the projectless branch: %s", predicate)
 	}
 	for _, fragment := range []string{

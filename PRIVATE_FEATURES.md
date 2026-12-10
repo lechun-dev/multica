@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Materialized task list, table, batch and child-progress reads carry narrow ACL inputs through candidate sets instead of repeatedly loading issue rows. Direct-grant checks reuse their caller's workspace-scoped row; standalone ID checks still resolve it. Direct-parent inheritance, role overrides, expiry and exact totals remain unchanged. Contracts: visibility equivalence, task-role catalog and `BenchmarkIssueReadPlan` regressions. No API, schema, index or cross-request authorization cache changes.
+
 2026-12-10: Prepare the four-locale 0.5.24 release notes for agent directory refresh, scoped agent reads and issue display identities. This release-preparation change does not alter runtime behavior.
 
 2026-12-10: The shared web/desktop invocation directory stops polling online agents every 30 seconds. Existing agent/runtime events, reconnect recovery and stale-page focus refresh keep the same query path. Only an active unstable projection schedules a recheck five minutes after its last successful directory read; fresh offline/online results stop it. Hidden heartbeat timestamps remain private, and the separate Owner workload catalog refresh is unchanged. Contracts: `agent-directory-refresh.test.ts` and existing realtime refresh tests. No API, permission or database changes.

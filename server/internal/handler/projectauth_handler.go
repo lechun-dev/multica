@@ -398,7 +398,7 @@ func (scope issueVisibilitySQL) base(issueAlias, workspaceRef, userRef string) s
 	)`, issueCreatorAccessPredicate(issueAlias, workspaceRef, userRef),
 		issueAlias, issueAlias, userRef,
 		issueAlias, issueAlias, issueAlias, userRef,
-		scope.directAccess(issueAlias+".id", workspaceRef, userRef),
+		scope.directAccessForRow(issueAlias, workspaceRef, userRef),
 		issueAlias, issueAlias, issueAlias,
 		scope.projectAccess(issueAlias+".project_id", workspaceRef, userRef))
 }
@@ -561,34 +561,40 @@ func issueDirectAccessPredicate(issueExpr, workspaceRef, userRef string) string 
 }
 
 func (scope issueVisibilitySQL) directAccess(issueExpr, workspaceRef, userRef string) string {
+	return fmt.Sprintf(`EXISTS (SELECT 1 FROM issue direct_issue
+  WHERE direct_issue.id = %s AND direct_issue.workspace_id = %s
+  AND %s)`, issueExpr, workspaceRef, scope.directAccessForRow("direct_issue", workspaceRef, userRef))
+}
+
+// 2026-12-10 coder(lq): The caller already has the workspace-scoped task row.
+// Reuse it rather than performing another primary-key lookup for every ACL check.
+func (scope issueVisibilitySQL) directAccessForRow(issueAlias, workspaceRef, userRef string) string {
 	grantSubject := scope.principal("g")
 	roleHolder := scope.principal("rg")
 	return fmt.Sprintf(`EXISTS (
 		WITH auth_subject AS (
-			SELECT %s::uuid AS workspace_id, %s::uuid AS user_id
+			SELECT %[2]s::uuid AS workspace_id, %[3]s::uuid AS user_id
 		)
 		SELECT 1
-		FROM issue direct_issue
-		CROSS JOIN auth_subject a
-		WHERE direct_issue.id = %s
-		  AND direct_issue.workspace_id = a.workspace_id
+		FROM auth_subject a
+		WHERE %[1]s.workspace_id = a.workspace_id
 		  AND (
-		   (direct_issue.project_id IS NOT NULL AND EXISTS (
+		   (%[1]s.project_id IS NOT NULL AND EXISTS (
 			SELECT 1
 			FROM projectauth_access_grants g
-			WHERE g.workspace_id = direct_issue.workspace_id
-			  AND g.project_id = direct_issue.project_id
-			  AND g.issue_id = direct_issue.id
+			WHERE g.workspace_id = %[1]s.workspace_id
+			  AND g.project_id = %[1]s.project_id
+			  AND g.issue_id = %[1]s.id
 			  AND (
-				%s
+				%[4]s
 				OR (g.subject_type = 'role' AND EXISTS (
 					SELECT 1
 					FROM projectauth_access_grants rg
-					WHERE rg.workspace_id = direct_issue.workspace_id
-					  AND rg.project_id = direct_issue.project_id
-					  AND rg.issue_id = direct_issue.id
+					WHERE rg.workspace_id = %[1]s.workspace_id
+					  AND rg.project_id = %[1]s.project_id
+					  AND rg.issue_id = %[1]s.id
 					  AND rg.role_key IS NOT NULL
-					  AND %s
+					  AND %[5]s
 					  AND NOT EXISTS (
 						SELECT 1 FROM projectauth_grant_constraints role_constraint
 						WHERE role_constraint.workspace_id = rg.workspace_id
@@ -608,14 +614,14 @@ func (scope issueVisibilitySQL) directAccess(issueExpr, workspaceRef, userRef st
 			  )
 			  AND (
 				g.permission = 'project.view'
-				OR (g.role_key IS NOT NULL AND %s)
+				OR (g.role_key IS NOT NULL AND %[6]s)
 			  )
 		   ))
-		   OR (direct_issue.project_id IS NULL AND %s)
+		   OR (%[1]s.project_id IS NULL AND %[7]s)
 		  )
-	)`, workspaceRef, userRef, issueExpr, grantSubject, roleHolder,
-		scope.taskRoleViewPermission("g.role_key", "direct_issue.workspace_id"),
-		scope.projectlessGrant("direct_issue", workspaceRef, userRef))
+	)`, issueAlias, workspaceRef, userRef, grantSubject, roleHolder,
+		scope.taskRoleViewPermission("g.role_key", issueAlias+".workspace_id"),
+		scope.projectlessGrant(issueAlias, workspaceRef, userRef))
 }
 
 // 2026-08-31 coder(lq): Keep project-list visibility in one SQL adapter so

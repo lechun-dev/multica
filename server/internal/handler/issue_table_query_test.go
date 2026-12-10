@@ -307,9 +307,8 @@ func TestIssueTableQueryAddsProjectVisibilityWhenEnabled(t *testing.T) {
 		"issue_auth_projects AS MATERIALIZED",
 		"issue_auth_visible AS MATERIALIZED",
 		"visible_issue.project_id IS NOT NULL",
-		// The projectless arm is reached through the direct-grant subquery, which
-		// names its own alias; see the canonical predicate above.
-		"direct_issue.project_id IS NULL",
+		// The direct-grant check reuses the already-loaded candidate row.
+		"visible_issue.project_id IS NULL",
 		"visible_issue.creator_type = 'member'",
 		"visible_issue.assignee_type = 'member'",
 		"FROM projectauth_access_grants g",

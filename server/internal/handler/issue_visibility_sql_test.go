@@ -214,13 +214,13 @@ func TestIssueVisibilityCandidatesPreserveDirectParentBase(t *testing.T) {
 }
 
 func TestIssueVisibilityCandidateSources(t *testing.T) {
-	// 2026-12-03 coder(lq): The candidate source is a caller contract, not a
-	// property inferred from the filter text. Both reads still use the same ACL.
+	// 2026-12-10 coder(lq): Lists and ID batches reuse their candidate ACL
+	// inputs, including the requested tasks and their direct parents.
 	const ids = "i.id = ANY($2::uuid[])"
 	list := issueVisibilityCandidateCTEDefs("$1", "$3", true, ids)
 	batch := issueVisibilityIDBatchCTEDefs(true)
 	for _, tt := range []struct{ name, sql, source string }{
-		{"list", list, "issue"},
+		{"list", list, "issue_auth_base_candidates"},
 		{"explicit batch", batch, "issue_auth_base_candidates"},
 	} {
 		if !strings.Contains(tt.sql, "FROM "+tt.source+" visible_issue") || !strings.Contains(tt.sql, ids) {
@@ -386,4 +386,17 @@ func benchmarkIssueVisibilitySQL(b *testing.B, projectCount int) {
 			})
 		}
 	})
+}
+
+func TestIssueMaterializedVisibilityDoesNotReloadEachIssue(t *testing.T) {
+	for _, mode := range []issueVisibilityCandidateMode{listCandidateIDs, explicitBatchRows, positionListCandidates} {
+		sql := issueVisibilityDefs("$1", "$2", true, "i.archived_at IS NULL", "SELECT unnest($3::text[])", mode)
+		if strings.Contains(sql, "FROM issue direct_issue") {
+			t.Errorf("mode %d reloads each candidate inside its direct-grant check", mode)
+		}
+	}
+	// Standalone permission checks still resolve an issue from its ID.
+	if !strings.Contains(issueDirectAccessPredicate("$3", "$1", "$2"), "FROM issue direct_issue") {
+		t.Fatal("standalone checks must retain their workspace-scoped issue lookup")
+	}
 }
