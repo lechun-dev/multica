@@ -141,5 +141,6 @@ func childIssueProgressAuthorizedSQL(includeWorkspaceOwned bool, organizationSou
 	JOIN issue_auth_visible child_visible ON child_visible.id = i.id
 	JOIN issue_auth_visible parent_visible ON parent_visible.id = i.parent_issue_id
 	WHERE i.workspace_id = $1
+	  AND i.archived_at IS NULL
 	GROUP BY i.parent_issue_id`, terminalIssueStatusSetSQL("$1"))
 }

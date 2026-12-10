@@ -80,7 +80,7 @@ func TestIssueVisibilityCTEsMatchStandalonePolicy(t *testing.T) {
 		oldProgress := fmt.Sprintf(`SELECT i.parent_issue_id, count(*)::bigint total,
 			count(*) FILTER (WHERE issue_effective_status(i.workspace_id, i.status) IN ('done', 'cancelled'))::bigint done
 			FROM issue i JOIN issue p ON p.id = i.parent_issue_id AND p.workspace_id = i.workspace_id
-			WHERE i.workspace_id = $1 AND %s AND %s GROUP BY i.parent_issue_id`,
+			WHERE i.workspace_id = $1 AND i.archived_at IS NULL AND %s AND %s GROUP BY i.parent_issue_id`,
 			issueProjectVisibilityPredicateWithWorkspaceScope("i", "$1", "$2", includeOwned),
 			issueProjectVisibilityPredicateWithWorkspaceScope("p", "$1", "$2", includeOwned))
 		var before, after []byte
@@ -196,6 +196,9 @@ func TestIssueVisibilityCandidatesPreserveDirectParentBase(t *testing.T) {
 		}
 		if got := fx.Count(t, ctes+"SELECT count(*) FROM issue_auth_visible", ws, reader, private); got != want {
 			t.Fatalf("visible count=%d want=%d", got, want)
+		}
+		if got := fx.Count(t, "SELECT COALESCE(sum(total), 0) FROM ("+childIssueProgressAuthorizedSQL(true)+") progress", ws, reader); got != want {
+			t.Fatalf("active child must retain its archived parent's ACL source: total=%d want=%d", got, want)
 		}
 		if got := fx.Count(t, ctes+"SELECT count(*) FROM issue_auth_visible WHERE id = $4", ws, reader, private, grandchild); got != 0 {
 			t.Fatal("grandparent-only access propagated to grandchild")

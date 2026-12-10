@@ -407,6 +407,9 @@ func TestIssueCreationWindowChildProgressKeepsFullTotals(t *testing.T) {
 	workspaceID := dbfx.Workspace(t, "Progress issue window", "progress-window-"+uuid.NewString())
 	dbfx.Member(t, workspaceID, testUserID, "owner")
 	parentID := dbfx.Issue(t, "progress parent", testutil.Cols{"workspace_id": workspaceID, "number": 100})
+	_ = dbfx.Issue(t, "archived done child", testutil.Cols{
+		"workspace_id": workspaceID, "number": 3, "parent_issue_id": parentID, "status": "done", "archived_at": testutil.Raw("now()"),
+	})
 	_ = dbfx.Issue(t, "hidden done child", testutil.Cols{
 		"workspace_id": workspaceID, "number": 1, "parent_issue_id": parentID, "status": "done",
 	})

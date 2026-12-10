@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Child-progress aggregates exclude archived children in authorization and creation-window paths while retaining archived parents as permission sources. Visible/hidden totals continue to cover every active child in their existing scopes. Coverage: `TestChildIssueProgressExcludesArchivedChildren`, `TestIssueCreationWindowChildProgressKeepsFullTotals` and `TestIssueVisibilityCandidatesPreserveDirectParentBase`.
+
 2026-12-10: The mounted web/desktop sidebar reuses its shared unread summary for the active badge and workspace-switcher indicators without querying the inbox list. Coverage: the actual sidebar wiring regression in `app-sidebar.test.tsx` alongside the shared inbox badge query tests.
 
 2026-12-10: Sidebar unread badges use the shared account summary rather than mounting a full inbox list. New web/desktop list requests opt into a server-side projection retaining every notification group, its newest row and its newest comment anchor; access-request and issue-less actions stay independent. Requests without the additive grouped flag retain raw-array responses. List and unread summaries resolve timestamp ties by notification ID. Existing permission/window filters and response schemas are unchanged. Contracts: grouped inbox completeness/access tests, badge convergence/schema fallback tests and `BenchmarkInboxNotificationProjection`. Cursor pagination is not introduced by this change.

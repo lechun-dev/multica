@@ -3003,6 +3003,7 @@ func (h *Handler) ChildIssueProgress(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN visible_issue_ids child_visible ON child_visible.id = i.id
 		WHERE i.workspace_id = $1
 		  AND i.parent_issue_id IS NOT NULL
+		  AND i.archived_at IS NULL
 		GROUP BY i.parent_issue_id`, issueWindowVisibleSetSQL("$1", "$2"), terminalIssueStatusSetSQL("$1"))
 		rows, err := h.DB.Query(r.Context(), query, wsUUID, policy.limit)
 		if err != nil {
