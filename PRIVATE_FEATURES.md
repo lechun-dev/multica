@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Authorized issue list, child-progress and table reads disable JIT only inside their read transactions, before executing the query. Query, scan, setup and commit failures return no partial response; transaction cleanup preserves pooled connection settings. Existing response shapes, count fallbacks and table snapshot isolation remain intact. Coverage: `TestIssueReadJITIsTransactionLocal` and the real-handler matrix in `TestIssueReadHandlersUseLocalJIT`.
+
 2026-12-10: Child-progress aggregates exclude archived children in authorization and creation-window paths while retaining archived parents as permission sources. Visible/hidden totals continue to cover every active child in their existing scopes. Coverage: `TestChildIssueProgressExcludesArchivedChildren`, `TestIssueCreationWindowChildProgressKeepsFullTotals` and `TestIssueVisibilityCandidatesPreserveDirectParentBase`.
 
 2026-12-10: The mounted web/desktop sidebar reuses its shared unread summary for the active badge and workspace-switcher indicators without querying the inbox list. Coverage: the actual sidebar wiring regression in `app-sidebar.test.tsx` alongside the shared inbox badge query tests.

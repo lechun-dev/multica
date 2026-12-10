@@ -1882,7 +1882,19 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	var total int64
 	query := issueListPageSQL(visibilityCTEs, whereSql, orderBy, limitRef, offsetRef, includeTotal, narrowPositionPage)
 
-	rows, err := h.DB.Query(ctx, query, args...)
+	readDB := h.DB
+	var readTx pgx.Tx
+	if h.ProjectAuth != nil && h.ProjectAuth.Enabled() {
+		var err error
+		readTx, err = h.beginIssueRead(ctx)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to list issues")
+			return
+		}
+		defer readTx.Rollback(context.Background())
+		readDB = readTx
+	}
+	rows, err := readDB.Query(ctx, query, args...)
 	if err != nil {
 		slog.Warn("ListIssues query failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to list issues")
@@ -1937,7 +1949,7 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 		// the same args minus the OFFSET and LIMIT params (last two added).
 		countQuery := visibilityCTEs + fmt.Sprintf(`SELECT COUNT(*) FROM issue i WHERE %s`, whereSql)
 		countArgs := args[:filterArgCount]
-		if err := h.DB.QueryRow(ctx, countQuery, countArgs...).Scan(&total); err != nil {
+		if err := readDB.QueryRow(ctx, countQuery, countArgs...).Scan(&total); err != nil {
 			// 2026-09-20 coder(lq): Surface the failure instead of degrading to
 			// len(issues). A swallowed count error answered HTTP 200 with a total
 			// that described the page rather than the result set, so pagination
@@ -1949,6 +1961,12 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if readTx != nil {
+		if err := readTx.Commit(ctx); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to list issues")
+			return
+		}
+	}
 	prefix := h.getIssuePrefix(ctx, wsUUID)
 	ids := make([]pgtype.UUID, len(issues))
 	for i, issue := range issues {
@@ -2967,7 +2985,13 @@ func (h *Handler) ChildIssueProgress(w http.ResponseWriter, r *http.Request) {
 			return fmt.Sprintf("$%d", len(args))
 		}
 		query := childIssueProgressAuthorizedSQL(includeWorkspaceOwned, h.organizationReadSQL(r, "$1", "$2", addArg))
-		rows, err := h.DB.Query(r.Context(), query, args...)
+		tx, err := h.beginIssueRead(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to get child issue progress")
+			return
+		}
+		defer tx.Rollback(context.Background())
+		rows, err := tx.Query(r.Context(), query, args...)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to get child issue progress")
 			return
@@ -2986,6 +3010,10 @@ func (h *Handler) ChildIssueProgress(w http.ResponseWriter, r *http.Request) {
 			resp = append(resp, entry)
 		}
 		if err := rows.Err(); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to get child issue progress")
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to get child issue progress")
 			return
 		}

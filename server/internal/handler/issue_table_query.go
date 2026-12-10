@@ -51,6 +51,12 @@ func (h *Handler) beginIssueTableSnapshot(ctx context.Context) (*Handler, pgx.Tx
 		_ = tx.Rollback(context.Background())
 		return nil, nil, err
 	}
+	if h.ProjectAuth != nil && h.ProjectAuth.Enabled() {
+		if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+			_ = tx.Rollback(context.Background())
+			return nil, nil, err
+		}
+	}
 	snapshot := *h
 	snapshot.DB = tx
 	snapshot.Queries = db.New(tx)
