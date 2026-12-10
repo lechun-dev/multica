@@ -18,6 +18,7 @@ import {
   decrementBucketTotal,
   findIssueLocation,
   moveBucketTotal,
+  mergeIssuePatch,
   patchIssueInBuckets,
   patchNeedsInvalidation,
   removeIssueFromBuckets,
@@ -339,9 +340,8 @@ export function applyIssueChange(
   },
 ): IssueCacheChangeResult {
   const { changed, baseIssue, acceptCurrent = () => true } = opts;
-  // Normalize ONCE, at the door. Every write below is a `{...entity, ...patch}`
-  // spread, and an optimistic `{status}` patch would otherwise leave the stale
-  // status_category on the entity while the card moves buckets. (MUL-6243)
+  // Normalize ONCE, at the door. An optimistic `{status}` patch would otherwise
+  // leave the stale status_category while the card moves buckets. (MUL-6243)
   const patch = normalizeStatusPatch(rawPatch);
   const prevLists: [QueryKey, ListIssuesCache][] = [];
   const prevFlatLists: [QueryKey, IssueFlatCache][] = [];
@@ -489,7 +489,7 @@ export function applyIssueChange(
         if (issue.id !== id) return issue;
         if (!acceptCurrent(issue)) return issue;
         found = issue;
-        return { ...issue, ...patch };
+        return mergeIssuePatch(issue, patch);
       }),
     }));
     if (found) {
@@ -513,7 +513,7 @@ export function applyIssueChange(
       if (row.issue.id !== id) return row;
       if (!acceptCurrent(row.issue)) return row;
       found = row.issue;
-      return { ...row, issue: { ...row.issue, ...patch } };
+      return { ...row, issue: mergeIssuePatch(row.issue, patch) };
     });
     if (!found) continue;
     if (!prevIssue) prevIssue = found;
@@ -523,10 +523,7 @@ export function applyIssueChange(
 
   const prevDetail = qc.getQueryData<Issue>(issueKeys.detail(wsId, id));
   if (prevDetail && acceptCurrent(prevDetail)) {
-    qc.setQueryData<Issue>(issueKeys.detail(wsId, id), {
-      ...prevDetail,
-      ...patch,
-    });
+    qc.setQueryData<Issue>(issueKeys.detail(wsId, id), mergeIssuePatch(prevDetail, patch));
     if (!prevIssue) prevIssue = prevDetail;
   }
 

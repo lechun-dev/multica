@@ -312,6 +312,32 @@ describe("TableView cell editors under data refresh", () => {
     } as unknown as ApiClient);
   });
 
+  it("renders server-provided actor names without adding private agents to the picker", async () => {
+    serverIssues = [{
+      ...makeIssue("named", "Named task", "todo"),
+      assignee_type: "agent",
+      assignee_id: "private-agent",
+      assignee_name: "Task assignee",
+      creator_type: "agent",
+      creator_id: "private-author",
+      creator_name: "Task author",
+    }];
+    const surfaceKey = `test-names-${Math.floor(Math.random() * 1e9)}`;
+    getIssueSurfaceViewStore(surfaceKey).setState({
+      tableColumns: [{ key: "title" }, { key: "assignee" }, { key: "creator" }],
+    });
+    renderWithI18n(
+      <QueryClientProvider client={queryClient}>
+        <Harness childProgressMap={new Map()} surfaceKey={surfaceKey} />
+      </QueryClientProvider>,
+    );
+    const row = (await screen.findByText("MUL-named")).closest("tr")!;
+    expect(within(row).getByText("Task author")).toBeInTheDocument();
+    await userEvent.setup().click(within(row).getByRole("button", { name: "Task assignee" }));
+    expect(screen.getAllByText("Task assignee")).toHaveLength(1);
+    expect(screen.getByPlaceholderText("Assign to...")).toBeInTheDocument();
+  });
+
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();

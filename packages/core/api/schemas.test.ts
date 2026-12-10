@@ -48,6 +48,7 @@ import {
   InboxUnreadSummarySchema,
   IssueTriggerPreviewSchema,
   ListIssuesResponseSchema,
+  IssueTableRowsResponseSchema,
   ListPropertiesResponseSchema,
   MALFORMED_RUNTIME_MODEL_LIST_REQUEST,
   RuntimeModelListRequestSchema,
@@ -291,6 +292,27 @@ describe("ChatSessionSchema", () => {
   });
 });
 describe("IssueSchema (via ListIssuesResponseSchema)", () => {
+  it("keeps table actor names optional and isolates malformed display fields", () => {
+    for (const names of [
+      { assignee_name: "Task assignee", creator_name: "Task author" },
+      { assignee_name: null, creator_name: null },
+      {},
+      { assignee_name: 42, creator_name: { name: "bad" } },
+    ]) {
+      const parsed = IssueTableRowsResponseSchema.parse({
+        query_fingerprint: "test", total: 1, branch_total: 1,
+        rows: [{ issue: { ...baseIssue, ...names }, direct_child_count: 0 }],
+      });
+      expect(parsed.rows).toHaveLength(1);
+      expect(parsed.rows[0]?.issue.id).toBe(baseIssue.id);
+      expect(parsed.rows[0]?.issue.assignee_name).toBe(
+        typeof names.assignee_name === "number" ? undefined : names.assignee_name,
+      );
+      expect(parsed.rows[0]?.issue.creator_name).toBe(
+        names.creator_name && typeof names.creator_name === "object" ? undefined : names.creator_name,
+      );
+    }
+  });
   // A custom status key can be derived rather than readable — "客户确认" becomes
   // `in_review_2` — so the display name travels with it. The field has to
   // survive a server that predates it, since an issue that fails validation

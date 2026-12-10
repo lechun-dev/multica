@@ -44,6 +44,8 @@ export function canAssignAgent(
 interface AssigneePickerProps {
   assigneeType: IssueAssigneeType | null;
   assigneeId: string | null;
+  /** 2026-12-10 coder(lq): Display-only identity from an authorized issue, not an assignable agent. */
+  assigneeName?: string | null;
   /**
    * `true` when a batch selection spans different assignees ("mixed"): no row
    * is checked, including the unassigned row. Distinct from `assigneeType` /
@@ -93,6 +95,7 @@ export function AssigneePicker(props: AssigneePickerProps) {
 function AssigneePickerImpl({
   assigneeType,
   assigneeId,
+  assigneeName,
   mixed = false,
   onUpdate,
   trigger: customTrigger,
@@ -152,7 +155,7 @@ function AssigneePickerImpl({
 
   const triggerLabel =
     assigneeType && assigneeId
-      ? getActorName(assigneeType, assigneeId)
+      ? assigneeName || getActorName(assigneeType, assigneeId)
       : t(($) => $.pickers.assignee.trigger_unassigned);
 
   return (
@@ -171,7 +174,7 @@ function AssigneePickerImpl({
       trigger={
         customTrigger ? customTrigger : assigneeType && assigneeId ? (
           <>
-            <ActorAvatar actorType={assigneeType} actorId={assigneeId} size="sm" enableHoverCard showStatusDot />
+            <ActorAvatar actorType={assigneeType} actorId={assigneeId} name={assigneeName || undefined} profileRequiresDirectoryEntry={!!assigneeName} size="sm" enableHoverCard showStatusDot />
             <span className="truncate">{triggerLabel}</span>
           </>
         ) : (

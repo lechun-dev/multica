@@ -342,37 +342,28 @@ func validateIssueEnum(w http.ResponseWriter, field, value string, allowed []str
 	return false
 }
 
-// fillStatusCategories resolves status_category for responses whose status is
-// CUSTOM. The pure builders below map built-ins directly and leave custom
-// statuses empty, so this is the step that makes the
-// field authoritative on every payload a client caches or buckets by.
-//
-// Uses one Resolver for the whole slice: built-in statuses cost no query, and a
-// page full of custom ones costs one catalog read rather than one per row. The
-// Resolver includes ARCHIVED statuses, because an issue left on an archived
-// status still belongs in its category's column. (MUL-6243)
-// fillActorNames projects the display name of each issue's assignee and creator.
-// One directory query per actor kind serves the whole page, and it runs for
-// ordinary reads: the browser's own directory cache could not name an actor that
-// belongs to another workspace or no longer has a row, which surfaced as
-// "Unknown Agent" on the task detail.
+// 2026-12-09 coder(lq): Resolve only agent identities already exposed by this
+// authorized response, including archived authors, without reading full profiles.
 func (h *Handler) fillActorNames(ctx context.Context, workspaceID pgtype.UUID, issues []IssueResponse) error {
-	needMembers, needAgents := false, false
-	for _, issue := range issues {
-		if issue.AssigneeType != nil && issue.AssigneeID != nil {
-			switch *issue.AssigneeType {
-			case "member":
-				needMembers = true
-			case "agent":
-				needAgents = true
-			}
-		}
-		switch issue.CreatorType {
+	needMembers := false
+	var agentIDs []pgtype.UUID
+	agentSeen := make(map[string]struct{})
+	collectActor := func(actorType, actorID string) {
+		switch actorType {
 		case "member":
 			needMembers = true
 		case "agent":
-			needAgents = true
+			if _, exists := agentSeen[actorID]; !exists {
+				agentSeen[actorID] = struct{}{}
+				agentIDs = append(agentIDs, parseUUID(actorID))
+			}
 		}
+	}
+	for _, issue := range issues {
+		if issue.AssigneeType != nil && issue.AssigneeID != nil {
+			collectActor(*issue.AssigneeType, *issue.AssigneeID)
+		}
+		collectActor(issue.CreatorType, issue.CreatorID)
 	}
 	memberNames := map[string]string{}
 	if needMembers {
@@ -385,8 +376,11 @@ func (h *Handler) fillActorNames(ctx context.Context, workspaceID pgtype.UUID, i
 		}
 	}
 	agentNames := map[string]string{}
-	if needAgents {
-		rows, err := h.Queries.ListAllAgents(ctx, workspaceID)
+	if len(agentIDs) > 0 {
+		rows, err := h.Queries.GetAgentsByIDsInWorkspace(ctx, db.GetAgentsByIDsInWorkspaceParams{
+			WorkspaceID: workspaceID,
+			Ids:         agentIDs,
+		})
 		if err != nil {
 			return err
 		}
@@ -417,6 +411,15 @@ func (h *Handler) fillActorNames(ctx context.Context, workspaceID pgtype.UUID, i
 	return nil
 }
 
+// fillStatusCategories resolves status_category for responses whose status is
+// CUSTOM. The pure builders below map built-ins directly and leave custom
+// statuses empty, so this is the step that makes the
+// field authoritative on every payload a client caches or buckets by.
+//
+// Uses one Resolver for the whole slice: built-in statuses cost no query, and a
+// page full of custom ones costs one catalog read rather than one per row. The
+// Resolver includes ARCHIVED statuses, because an issue left on an archived
+// status still belongs in its category's column. (MUL-6243)
 func (h *Handler) fillStatusCategories(ctx context.Context, wsID pgtype.UUID, resps []IssueResponse) {
 	fill := h.newStatusCategoryFiller(ctx, wsID)
 	for i := range resps {

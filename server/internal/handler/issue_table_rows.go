@@ -522,7 +522,7 @@ SELECT i.id, i.workspace_id, i.title, i.description, i.status, i.priority,
 	labelsByIssue := baseHandler.labelsByIssue(r.Context(), compiled.workspaceID, issueIDs)
 	// One Resolver for the page — see newStatusCategoryFiller. (MUL-6243)
 	fillTableRow := baseHandler.newStatusCategoryFiller(r.Context(), compiled.workspaceID)
-	responseRows := make([]issueTableRowResponse, len(scanned))
+	issues := make([]IssueResponse, len(scanned))
 	for index, row := range scanned {
 		issue := issueListRowToResponse(row.issue, prefix)
 		fillTableRow(&issue)
@@ -531,8 +531,18 @@ SELECT i.id, i.workspace_id, i.title, i.description, i.status, i.priority,
 			labels = []LabelResponse{}
 		}
 		issue.Labels = &labels
+		issues[index] = issue
+	}
+	// 2026-12-10 coder(lq): Name only actors on this authorized page; display
+	// identity must not depend on the caller's agent invocation directory.
+	if err := baseHandler.fillActorNames(r.Context(), compiled.workspaceID, issues); err != nil {
+		writeIssueTableQueryFailure(w, r, "failed to read actor names")
+		return
+	}
+	responseRows := make([]issueTableRowResponse, len(scanned))
+	for index, row := range scanned {
 		responseRows[index] = issueTableRowResponse{
-			Issue:            issue,
+			Issue:            issues[index],
 			DirectChildCount: row.childCount,
 		}
 	}

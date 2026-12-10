@@ -216,6 +216,42 @@ describe("applyIssueChange", () => {
     expect(result.staleKeys).toEqual([]);
   });
 
+  it.each([
+    { label: "reassignment", patch: { assignee_id: "other" }, expected: undefined },
+    { label: "actor type change", patch: { assignee_type: "agent" as const }, expected: undefined },
+    { label: "unassignment", patch: { assignee_id: null, assignee_type: null }, expected: undefined },
+    { label: "authoritative name", patch: { assignee_id: "other", assignee_name: "New actor" }, expected: "New actor" },
+    { label: "explicit null name", patch: { assignee_name: null }, expected: null },
+    { label: "unchanged identity", patch: { assignee_id: "me", assignee_type: "member" as const }, expected: "Original actor" },
+    { label: "unrelated edit", patch: { title: "Renamed" }, expected: "Original actor" },
+  ])("keeps assignee names bound to identity across caches: $label", ({ patch, expected }) => {
+    const original = { ...issue(), assignee_name: "Original actor" };
+    const detailKey = issueKeys.detail(WS_ID, original.id);
+    qc.setQueryData<ListIssuesCache>(wsKey, bucketed([original]));
+    qc.setQueryData<IssueFlatCache>(flatKey, {
+      pages: [{ issues: [original], total: 1 }], pageParams: [0],
+    });
+    qc.setQueryData<IssueTableRowsResponse>(tableRowKey, {
+      query_fingerprint: "sha256:table", group_key: null, parent_id: null,
+      total: 1, rows: [{ issue: original, direct_child_count: 0 }],
+      branch_total: 1, next_cursor: null,
+    });
+    qc.setQueryData(detailKey, original);
+
+    const result = applyIssueChange(qc, WS_ID, original.id, patch, {
+      changed: issueChangedDims(patch, original), baseIssue: original,
+    });
+    const readNames = () => [
+      qc.getQueryData<ListIssuesCache>(wsKey)?.byStatus.unstarted?.issues[0]?.assignee_name,
+      qc.getQueryData<IssueFlatCache>(flatKey)?.pages[0]?.issues[0]?.assignee_name,
+      qc.getQueryData<IssueTableRowsResponse>(tableRowKey)?.rows[0]?.issue.assignee_name,
+      qc.getQueryData<Issue>(detailKey)?.assignee_name,
+    ];
+    expect(readNames()).toEqual(Array(4).fill(expected));
+    rollbackIssueChange(qc, WS_ID, original.id, result);
+    expect(readNames()).toEqual(Array(4).fill("Original actor"));
+  });
+
   it("patches a loaded flat row without refetching an unrelated position window", () => {
     qc.setQueryData<IssueFlatCache>(flatKey, {
       pages: [{ issues: [issue()], total: 1 }],

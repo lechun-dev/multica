@@ -1375,6 +1375,8 @@ export const IssueSchema = z.object({
   priority: z.string(),
   assignee_type: z.string().nullable(),
   assignee_id: z.string().nullable(),
+  // 2026-12-10 coder(lq): List, detail and table share display identities;
+  // missing or malformed names must not discard a mixed-version task page.
   assignee_name: z.string().nullable().optional().catch(undefined),
   creator_type: z.string(),
   creator_id: z.string(),

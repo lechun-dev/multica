@@ -138,6 +138,21 @@ export function insertByPosition(issues: Issue[], issue: Issue): Issue[] {
   return [...issues.slice(0, idx), issue, ...issues.slice(idx)];
 }
 
+export function mergeIssuePatch(issue: Issue, patch: Partial<Issue>): Issue {
+  // 2026-12-10 coder(lq): A projected name belongs to an actor identity, not
+  // the task; edits and realtime patches must not carry it to a new assignee.
+  const assigneeChanged =
+    (patch.assignee_id !== undefined && patch.assignee_id !== issue.assignee_id) ||
+    (patch.assignee_type !== undefined && patch.assignee_type !== issue.assignee_type);
+  return {
+    ...issue,
+    ...patch,
+    assignee_name: patch.assignee_name !== undefined
+      ? patch.assignee_name
+      : assigneeChanged ? undefined : issue.assignee_name,
+  };
+}
+
 /**
  * Merge `patch` into the issue with `id`. If `patch.status` differs from the
  * current bucket, the issue moves to the new bucket and both buckets' totals
@@ -156,7 +171,7 @@ export function patchIssueInBuckets(
   // Normalized so the merged entity's status_category matches the bucket it
   // lands in; a bare spread would keep the previous category. (MUL-6243)
   const patch = normalizeStatusPatch(rawPatch);
-  const merged: Issue = { ...loc.issue, ...patch };
+  const merged = mergeIssuePatch(loc.issue, patch);
 
   // Resolve the DESTINATION category before comparing anything. `loc.status` is
   // a CATEGORY (the bucket key) while `patch.status` is a status KEY, so

@@ -1183,6 +1183,7 @@ function IssueTableBodyCell({
           <AssigneePicker
             assigneeType={issue.assignee_type}
             assigneeId={issue.assignee_id}
+            assigneeName={issue.assignee_name}
             onUpdate={onUpdate}
             align="start"
             open={editorOpen}
@@ -1265,10 +1266,12 @@ function IssueTableBodyCell({
           <ActorAvatar
             actorType={issue.creator_type}
             actorId={issue.creator_id}
+            name={issue.creator_name || undefined}
+            profileRequiresDirectoryEntry
             size="sm"
           />
           <span className="truncate">
-            {meta.getActorName(issue.creator_type, issue.creator_id)}
+            {issue.creator_name || meta.getActorName(issue.creator_type, issue.creator_id)}
           </span>
         </span>
       );
