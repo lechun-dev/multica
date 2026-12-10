@@ -346,17 +346,13 @@ func validateIssueEnum(w http.ResponseWriter, field, value string, allowed []str
 // authorized response, including archived authors, without reading full profiles.
 func (h *Handler) fillActorNames(ctx context.Context, workspaceID pgtype.UUID, issues []IssueResponse) error {
 	needMembers := false
-	var agentIDs []pgtype.UUID
-	agentSeen := make(map[string]struct{})
+	var agentIDs []string
 	collectActor := func(actorType, actorID string) {
 		switch actorType {
 		case "member":
 			needMembers = true
 		case "agent":
-			if _, exists := agentSeen[actorID]; !exists {
-				agentSeen[actorID] = struct{}{}
-				agentIDs = append(agentIDs, parseUUID(actorID))
-			}
+			agentIDs = append(agentIDs, actorID)
 		}
 	}
 	for _, issue := range issues {
@@ -375,18 +371,9 @@ func (h *Handler) fillActorNames(ctx context.Context, workspaceID pgtype.UUID, i
 			memberNames[uuidToString(row.UserID)] = row.UserName
 		}
 	}
-	agentNames := map[string]string{}
-	if len(agentIDs) > 0 {
-		rows, err := h.Queries.GetAgentsByIDsInWorkspace(ctx, db.GetAgentsByIDsInWorkspaceParams{
-			WorkspaceID: workspaceID,
-			Ids:         agentIDs,
-		})
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			agentNames[uuidToString(row.ID)] = row.Name
-		}
+	identities, err := h.loadAgentDisplayIdentities(ctx, workspaceID, agentIDs)
+	if err != nil {
+		return err
 	}
 	nameFor := func(actorType, actorID string) *string {
 		var name string
@@ -394,7 +381,7 @@ func (h *Handler) fillActorNames(ctx context.Context, workspaceID pgtype.UUID, i
 		case "member":
 			name = memberNames[actorID]
 		case "agent":
-			name = agentNames[actorID]
+			name = identities[actorID].Name
 		}
 		if name == "" {
 			return nil

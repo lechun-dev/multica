@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -94,6 +95,7 @@ type issueActorNameReads struct {
 	db.DBTX
 	fullReads   int
 	scopedReads int
+	failScoped  bool
 	agentIDs    []pgtype.UUID
 }
 
@@ -104,6 +106,9 @@ func (r *issueActorNameReads) Query(ctx context.Context, query string, args ...a
 	if strings.HasPrefix(query, "-- name: GetAgentsByIDsInWorkspace :many") {
 		r.scopedReads++
 		r.agentIDs = append(r.agentIDs, args[1].([]pgtype.UUID)...)
+		if r.failScoped {
+			return nil, errors.New("display identity unavailable")
+		}
 	}
 	return r.DBTX.Query(ctx, query, args...)
 }
@@ -276,4 +281,129 @@ func TestIssueActorNamesUsePageScopedReads(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestIssueRunsProjectAgentDisplayIdentity(t *testing.T) {
+	ws := dbfx.Workspace(t, "Run identities", "run-identities-"+uuid.NewString())
+	fx := testutil.New(testPool, ws, testUserID)
+	fx.Member(t, ws, testUserID, "owner")
+	rt := fx.Runtime(t, "Run identity runtime")
+	active := fx.Agent(t, "Private run agent", rt, testutil.Cols{"permission_mode": "private", "avatar_url": "https://example.test/agent.png"})
+	archived := fx.Agent(t, "Archived run agent", rt, testutil.Cols{"archived_at": testutil.Raw("now()")})
+	system := fx.Agent(t, "System run agent", rt, testutil.Cols{"kind": "system"})
+	foreign := dbfx.Agent(t, "Foreign run agent", dbfx.Runtime(t, "Foreign runtime"))
+	issue := fx.Issue(t, "Run display identity")
+	for _, id := range []string{active, active, archived, system, foreign} {
+		fx.Task(t, id, testutil.Cols{"issue_id": issue, "runtime_id": rt, "status": "running"})
+	}
+	type runIdentity struct {
+		AgentID   string `json:"agent_id"`
+		AgentName string `json:"agent_name"`
+		Avatar    string `json:"agent_avatar_url"`
+		Agent     any    `json:"agent"`
+	}
+	for _, endpoint := range []string{"history", "active history", "active endpoint", "unavailable identity"} {
+		t.Run(endpoint, func(t *testing.T) {
+			reads := &issueActorNameReads{DBTX: testPool, failScoped: endpoint == "unavailable identity"}
+			h := *testHandler
+			h.Queries = db.New(reads)
+			path := "/api/issues/" + issue + "/task-runs"
+			if endpoint == "active history" {
+				path += "?active=true"
+			}
+			req := withURLParam(newRequest(http.MethodGet, path, nil), "id", issue)
+			req.Header.Set("X-Workspace-ID", ws)
+			var body []runIdentity
+			if endpoint == "active endpoint" {
+				var out struct {
+					Tasks []runIdentity `json:"tasks"`
+				}
+				testutil.Call(t, h.GetActiveTaskForIssue, req).Want(http.StatusOK).JSON(&out)
+				body = out.Tasks
+			} else {
+				testutil.Call(t, h.ListTasksByIssue, req).Want(http.StatusOK).JSON(&body)
+			}
+			if len(body) != 5 {
+				t.Fatalf("runs = %d, want 5", len(body))
+			}
+			for _, row := range body {
+				want := ""
+				avatar := ""
+				if !reads.failScoped {
+					if row.AgentID == active {
+						want = "Private run agent"
+						avatar = "https://example.test/agent.png"
+					}
+					if row.AgentID == archived {
+						want = "Archived run agent"
+					}
+				}
+				if row.AgentName != want || row.Avatar != avatar {
+					t.Errorf("identity = %q / %q, want %q / %q", row.AgentName, row.Avatar, want, avatar)
+				}
+				if row.Agent != nil {
+					t.Fatal("display metadata must not include claim-only agent configuration")
+				}
+			}
+			if reads.fullReads != 0 || reads.scopedReads != 1 || len(reads.agentIDs) != 4 {
+				t.Fatalf("expected one distinct-ID batch, got full=%d scoped=%d IDs=%v", reads.fullReads, reads.scopedReads, reads.agentIDs)
+			}
+		})
+	}
+	t.Run("foreign issue is rejected before identity enrichment", func(t *testing.T) {
+		for _, activeEndpoint := range []bool{false, true} {
+			reads := &issueActorNameReads{DBTX: testPool}
+			h := *testHandler
+			h.Queries = db.New(reads)
+			req := withURLParam(newRequest(http.MethodGet, "/api/issues/"+issue+"/task-runs", nil), "id", issue)
+			handler := h.ListTasksByIssue
+			if activeEndpoint {
+				handler = h.GetActiveTaskForIssue
+			}
+			testutil.Call(t, handler, req).Want(http.StatusNotFound)
+			if reads.scopedReads != 0 {
+				t.Fatal("unreadable issue must not enrich identities")
+			}
+		}
+	})
+
+	t.Run("empty history", func(t *testing.T) {
+		empty := fx.Issue(t, "Empty run history")
+		reads := &issueActorNameReads{DBTX: testPool}
+		h := *testHandler
+		h.Queries = db.New(reads)
+		req := withURLParam(newRequest(http.MethodGet, "/api/issues/"+empty+"/task-runs", nil), "id", empty)
+		req.Header.Set("X-Workspace-ID", ws)
+		var body []runIdentity
+		testutil.Call(t, h.ListTasksByIssue, req).Want(http.StatusOK).JSON(&body)
+		if len(body) != 0 || reads.scopedReads != 0 || reads.fullReads != 0 {
+			t.Fatal("empty history must not load identities")
+		}
+	})
+}
+
+func TestActorDisplayIdentityErrorPolicies(t *testing.T) {
+	agent := createHandlerTestAgent(t, "Display metadata error", nil)
+	issue := dbfx.Issue(t, "Display metadata policy", testutil.Cols{"assignee_type": "agent", "assignee_id": agent})
+	comment := dbfx.Comment(t, issue, "Historical reply", testutil.Cols{"author_type": "agent", "author_id": agent})
+	reads := &issueActorNameReads{DBTX: testPool, failScoped: true}
+	h := *testHandler
+	h.Queries = db.New(reads)
+	req := withURLParam(newRequest(http.MethodGet, "/api/issues/"+issue, nil), "id", issue)
+	testutil.Call(t, h.GetIssue, req).Want(http.StatusInternalServerError)
+	req = withURLParam(newRequest(http.MethodGet, "/api/issues/"+issue+"/timeline", nil), "id", issue)
+	var entries []TimelineEntry
+	testutil.Call(t, h.ListTimeline, req).Want(http.StatusOK).JSON(&entries)
+	found := false
+	for _, entry := range entries {
+		if entry.ID == comment {
+			found = true
+			if entry.ActorName != "" {
+				t.Fatal("failed metadata must remain absent")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("identity failure must not hide the authorized comment")
+	}
 }

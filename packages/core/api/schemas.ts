@@ -1923,6 +1923,8 @@ export const AgentTaskSchema = z.object({
   cancelled_by: TaskCancellationActorSchema.optional().catch(undefined),
   id: z.string(),
   agent_id: z.string().default(""),
+  agent_name: z.string().optional().catch(undefined),
+  agent_avatar_url: z.string().optional().catch(undefined),
   runtime_id: z.string().default(""),
   issue_id: z.string().default(""),
   status: z.string().default("cancelled"),

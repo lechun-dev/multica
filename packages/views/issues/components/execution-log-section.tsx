@@ -379,7 +379,7 @@ export function ActiveTaskRow({
         {showTranscript && (
           <TranscriptButton
             task={task}
-            agentName=""
+            agentName={task.agent_name ?? ""}
             isLive={task.status === "running"}
             title={t(($) => $.execution_log.transcript_tooltip)}
             onOpenChange={onTranscriptOpenChange}
@@ -519,7 +519,7 @@ function PastRow({ task, issueId }: { task: AgentTask; issueId: string }) {
         )}
       </RowStatus>
       <RowActions>
-        <TranscriptButton task={task} agentName="" title={t(($) => $.execution_log.transcript_tooltip)} />
+        <TranscriptButton task={task} agentName={task.agent_name ?? ""} title={t(($) => $.execution_log.transcript_tooltip)} />
         {canRetry && (
           <Tooltip>
             <TooltipTrigger
@@ -571,6 +571,9 @@ function RowShell({
         <ActorAvatar
           actorType="agent"
           actorId={task.agent_id}
+          name={task.agent_name}
+          avatarUrl={task.agent_avatar_url}
+          profileRequiresDirectoryEntry
           size="sm"
           enableHoverCard
         />

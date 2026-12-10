@@ -18,11 +18,16 @@ vi.mock("./use-trace-issue-labels", () => ({
   useTraceIssueLabels: () => (text: string) => text.replaceAll("01a07eca-8e82-775e-be06-e4a97ccfa299", "DEV-17"),
 }));
 
+vi.mock("@multica/core/workspace/hooks", () => ({
+  useActorName: () => ({ getActorName: () => "Directory runner" }),
+}));
+
 const copyTextMock = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 
 vi.mock("@multica/core/api", () => ({
   api: {
     getAgent: vi.fn().mockResolvedValue(null),
+    listAgents: vi.fn().mockResolvedValue([]),
     listRuntimes: vi.fn().mockResolvedValue([]),
   },
 }));
@@ -220,6 +225,7 @@ function renderDialog(
     task?: AgentTask;
     isLive?: boolean;
     locale?: SupportedLocale;
+    agentName?: string;
   } = {},
 ) {
   return renderWithI18n(
@@ -228,7 +234,7 @@ function renderDialog(
       onOpenChange={vi.fn()}
       task={options.task ?? baseTask}
       items={dialogItems}
-      agentName="Codex"
+      agentName={options.agentName ?? "Codex"}
       isLive={options.isLive}
     />,
     { locale: options.locale },
@@ -1166,5 +1172,21 @@ describe("tool output completeness", () => {
 
     expect(screen.queryByText(/only the beginning was kept/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/cannot be confirmed|completeness/i)).not.toBeInTheDocument();
+  });
+});
+
+
+describe("run display identity", () => {
+  it("uses response identity over caller hints without loading another directory", () => {
+    vi.mocked(api.listAgents).mockClear();
+    renderDialog([], { task: { ...baseTask, agent_name: "Archived runner" }, agentName: "" });
+    expect(screen.getByText("Archived runner")).toBeInTheDocument();
+    expect(api.listAgents).not.toHaveBeenCalled();
+  });
+  it("reuses the shared resolver for older responses without a display projection", () => {
+    vi.mocked(api.listAgents).mockClear();
+    renderDialog([], { agentName: "" });
+    expect(screen.getByText("Directory runner")).toBeInTheDocument();
+    expect(api.listAgents).not.toHaveBeenCalled();
   });
 });

@@ -1488,3 +1488,20 @@ describe("workspace subscription contract", () => {
     );
   });
 });
+
+describe("issue run display identity", () => {
+  it("preserves safe names and avatars without requiring a full agent profile", async () => {
+    stubFetchJson([{ id: "run", agent_name: "Archived agent", agent_avatar_url: "https://example.test/avatar.png" }]);
+    const runs = await new ApiClient("https://api.example.test").listTasksByIssue("issue");
+    expect(runs[0]).toMatchObject({ agent_name: "Archived agent", agent_avatar_url: "https://example.test/avatar.png" });
+  });
+  it("keeps old and malformed run metadata usable", async () => {
+    stubFetchJson([{ id: "old" }, { id: "malformed", agent_name: 42, agent_avatar_url: {} }]);
+    const runs = await new ApiClient("https://api.example.test").listTasksByIssue("issue");
+    expect(runs).toHaveLength(2);
+    for (const run of runs) {
+      expect(run.agent_name).toBeUndefined();
+      expect(run.agent_avatar_url).toBeUndefined();
+    }
+  });
+});

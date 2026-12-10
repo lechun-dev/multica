@@ -20,12 +20,21 @@
   their names; missing, system and cross-workspace agents remain unnamed. Empty
   or member-only responses perform no agent-name lookup. Member-name handling
   and error responses are unchanged.
+- Issue actors, timeline authors and issue run records share the same deduplicated
+  workspace-scoped agent display lookup. Issue-run responses carry optional
+  `agent_name` and `agent_avatar_url`, not claim-only agent configuration. Active
+  and historical run cards, execution-log avatars and transcript headers use
+  this metadata; transcript dialogs no longer fetch their own agent directory.
+  Older responses still use the existing shared directory cache. Run and timeline
+  enrichment remains best effort; required issue-name lookup errors retain their
+  existing behavior. Member identity rules are unchanged.
 - Shared web/desktop realtime handling merges task lifecycle and agent-directory
   refreshes in fixed one-second windows, waits for slow reads, and retains one
   trailing refresh. Progress events do not invalidate task projections. The
   existing runtime-availability fallback polling remains enabled.
 
-No migration, API response change, or cross-request authorization cache is needed.
+No migration or cross-request authorization cache is needed. The optional run
+display fields are additive and tolerate missing or malformed values.
 Backend changes also apply to existing clients; realtime request batching requires
 the updated web or desktop client.
 

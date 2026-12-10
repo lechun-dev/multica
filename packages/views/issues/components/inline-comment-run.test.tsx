@@ -17,7 +17,7 @@ vi.mock("@multica/core/workspace/hooks", () => ({ useActorName: () => ({ getActo
 vi.mock("../../common/actor-avatar", () => ({ ActorAvatar: () => <span /> }));
 vi.mock("../../editor", () => ({ ReadonlyContent: ({ content }: { content: string }) => <div>{content}</div> }));
 vi.mock("../../common/task-transcript/agent-transcript-dialog", () => ({
-  AgentTranscriptDialog: ({ contentState, isLive }: { contentState?: ReactNode; isLive?: boolean }) => <div role="dialog" data-live={isLive}>{contentState ?? "Full transcript"}</div>,
+  AgentTranscriptDialog: ({ contentState, isLive, agentName }: { contentState?: ReactNode; isLive?: boolean; agentName: string }) => <div role="dialog" aria-label={agentName} data-live={isLive}>{contentState ?? "Full transcript"}</div>,
   StepBody: ({ item }: { item: { content?: string; output?: string } }) => <div data-testid="step-body">{item.content ?? item.output}</div>,
 }));
 
@@ -398,4 +398,17 @@ describe("queue admission hints", () => {
     setup(task({ status: "queued", queue_reason: "agent_capacity_full" }));
     expect(screen.getAllByText("Agent execution capacity is full.").length).toBeGreaterThan(0);
   });
+});
+
+it("uses the run identity rather than the directory for a historical standalone run and its log", () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { unmount } = renderWithI18n(<QueryClientProvider client={client}>
+    <InlineCommentRun run={{ task: task({ agent_name: "Archived runner", status: "completed" }), hasReply: false }} showIdentity />
+  </QueryClientProvider>);
+  expect(screen.getByText("Archived runner")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /View activity/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Open full log" }));
+  expect(screen.getByRole("dialog", { name: "Archived runner" })).toBeInTheDocument();
+  unmount();
+  client.clear();
 });

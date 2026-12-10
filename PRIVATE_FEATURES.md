@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-10: Issue actor, timeline and issue-run display identities reuse one deduplicated workspace-scoped agent resolver. Active and historical run responses add optional safe name/avatar projections without claim-only configuration; detail assignment controls, standalone run cards, execution-log avatars and transcript headers consume those projections. Transcript dialogs reuse the shared directory cache for older responses instead of making their own agent-directory request. Profile/invocation boundaries, member rules, existing issue lookup errors and best-effort timeline/run enrichment remain unchanged. Contracts: `TestIssueRunsProjectAgentDisplayIdentity`, issue actor/timeline tests, schema fallback tests, and detail/run/log/transcript regressions.
+
 2026-12-10: Issue list, detail and table pages resolve only the distinct agent identities already exposed by authorized task rows, using workspace-scoped name projections rather than full profiles. Archived user-agent names remain available; missing, system and foreign-workspace identities remain unnamed. Display-only names do not populate the invocation directory or grant profile access. Table assignee and creator cells use the projected names; cached reassignment clears a previous actor's name while preserving server-provided names and rollback. Contracts: `TestIssueActorNamesUsePageScopedReads`, `TestIssueTableActorNamesDoNotGrantAgentAccess`, `TestIssueDetailProjectsAgentActorNames`, `BenchmarkIssueActorNameReads`, API schema, table-editing and issue cache-coordinator regressions. No schema migration or cross-request cache is introduced.
 
 

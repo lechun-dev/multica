@@ -2992,6 +2992,17 @@ describe("IssueDetail (shared)", () => {
     expect(rendered).toEqual(["comment-confirm", "comment-step2", "comment-step3"]);
   });
 
+  it.each([null, "2026-12-10T00:00:00Z"])("uses projected actor names in detail with archived_at=%s", async (archived_at) => {
+    mockApiObj.getIssue.mockResolvedValue({ ...mockIssue, archived_at,
+      assignee_type: "agent", assignee_id: "outside-directory", assignee_name: "Projected assignee",
+      creator_type: "agent", creator_id: "outside-directory", creator_name: "Projected creator",
+    });
+    const { queryClient, unmount } = renderIssueDetail();
+    expect(await screen.findByText("Projected assignee")).toBeInTheDocument();
+    expect(screen.getByText("Projected creator")).toBeInTheDocument();
+    unmount();
+    queryClient.clear();
+  });
 });
 
 describe("groupSubIssuesByStage", () => {

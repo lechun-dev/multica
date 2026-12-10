@@ -298,6 +298,9 @@ export interface TaskCancellationActor {
 }
 
 export interface AgentTask {
+  /** 2026-12-10 coder(lq): Authorized-run display metadata never grants profile or invocation access. */
+  agent_name?: string;
+  agent_avatar_url?: string;
   /** Server-observed queue admission hint; absence does not imply capacity is full. */
   queue_reason?: "awaiting_claim" | "agent_capacity_full" | (string & {});
   wakeup_id?: string;

@@ -63,7 +63,7 @@ export function InlineCommentRun({ run, className, viewState, showIdentity = fal
   const { t } = useT("issues");
   const { t: tAgents } = useT("agents");
   const { getActorName } = useActorName();
-  const name = getActorName("agent", task.agent_id);
+  const name = task.agent_name || getActorName("agent", task.agent_id);
   const status = useStatusLabel(task.status, task.queue_reason);
   const statusText = cancellationActorLabel(task, tAgents) ?? status;
   const active = isActiveCommentRun(task);
@@ -150,7 +150,7 @@ export function InlineCommentRun({ run, className, viewState, showIdentity = fal
       className={cn("@container/run min-w-0 py-2", className)} data-run-id={task.id}>
       <div ref={animationVisibility.ref} className="flex min-h-7 min-w-0 items-center gap-2" data-run-summary-row>
         {showIdentity && <>
-          <ActorAvatar actorType="agent" actorId={task.agent_id} size="md" enableHoverCard />
+          <ActorAvatar actorType="agent" actorId={task.agent_id} name={name} avatarUrl={task.agent_avatar_url} profileRequiresDirectoryEntry size="md" enableHoverCard />
           <span className="max-w-[30%] shrink-0 truncate text-body font-medium" title={name}>{name}</span>
         </>}
         <span className={cn("flex min-w-0 max-w-[50%] shrink-0 items-center gap-1.5 whitespace-nowrap text-caption text-muted-foreground", showProgress && "sr-only")}

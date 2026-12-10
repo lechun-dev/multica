@@ -14,12 +14,12 @@ vi.mock("@multica/core/chat/queries", () => ({
 }));
 
 vi.mock("../../common/actor-avatar", () => ({
-  ActorAvatar: () => <span data-testid="actor-avatar" />,
+  ActorAvatar: ({ name, avatarUrl, profileRequiresDirectoryEntry }: { name?: string; avatarUrl?: string; profileRequiresDirectoryEntry?: boolean }) => <span data-testid="actor-avatar" data-name={name} data-avatar={avatarUrl} data-directory-only={profileRequiresDirectoryEntry} />,
 }));
 
 vi.mock("../../common/task-transcript", () => ({
-  TranscriptButton: ({ title }: { title?: string }) => (
-    <button type="button">{title ?? "Transcript"}</button>
+  TranscriptButton: ({ title, agentName }: { title?: string; agentName: string }) => (
+    <button type="button" data-agent-name={agentName}>{title ?? "Transcript"}</button>
   ),
 }));
 
@@ -457,4 +457,23 @@ describe("IssueUsageTotal pricing", () => {
     // 1M input tokens at $7/M, without any refetch.
     expect(screen.getByText("$7.00")).toBeInTheDocument();
   });
+});
+
+it("passes run display identity to the active log action and avatar", () => {
+  renderWithI18n(<ActiveTaskRow task={makeTask({ agent_name: "Run agent", agent_avatar_url: "https://example.test/avatar.png" })} issueId="issue-1" />);
+  expect(screen.getByRole("button", { name: "View transcript" })).toHaveAttribute("data-agent-name", "Run agent");
+  expect(screen.getByTestId("actor-avatar")).toHaveAttribute("data-name", "Run agent");
+  expect(screen.getByTestId("actor-avatar")).toHaveAttribute("data-avatar", "https://example.test/avatar.png");
+  expect(screen.getByTestId("actor-avatar")).toHaveAttribute("data-directory-only", "true");
+});
+
+it("passes the same display identity through a historical execution-log row", () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(issueKeys.tasks("issue-1"), [makeTask({ status: "completed", agent_name: "Historical agent" })]);
+  const { unmount } = renderWithI18n(<QueryClientProvider client={client}><ExecutionLogSection issueId="issue-1" /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /Show past runs/ }));
+  expect(screen.getByRole("button", { name: "View transcript" })).toHaveAttribute("data-agent-name", "Historical agent");
+  expect(screen.getByTestId("actor-avatar")).toHaveAttribute("data-name", "Historical agent");
+  unmount();
+  client.clear();
 });

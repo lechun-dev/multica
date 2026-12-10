@@ -248,9 +248,8 @@ func (h *Handler) ListTimeline(w http.ResponseWriter, r *http.Request) {
 // an otherwise authorized timeline unavailable.
 func (h *Handler) hydrateTimelineActors(ctx context.Context, workspaceID pgtype.UUID, entries []TimelineEntry) {
 	memberIDs := make([]pgtype.UUID, 0)
-	agentIDs := make([]pgtype.UUID, 0)
+	agentIDs := make([]string, 0)
 	memberSeen := make(map[string]struct{})
-	agentSeen := make(map[string]struct{})
 	for i := range entries {
 		entry := &entries[i]
 		id, err := util.ParseUUID(entry.ActorID)
@@ -264,10 +263,7 @@ func (h *Handler) hydrateTimelineActors(ctx context.Context, workspaceID pgtype.
 				memberIDs = append(memberIDs, id)
 			}
 		case "agent":
-			if _, exists := agentSeen[entry.ActorID]; !exists {
-				agentSeen[entry.ActorID] = struct{}{}
-				agentIDs = append(agentIDs, id)
-			}
+			agentIDs = append(agentIDs, entry.ActorID)
 		}
 	}
 
@@ -285,20 +281,7 @@ func (h *Handler) hydrateTimelineActors(ctx context.Context, workspaceID pgtype.
 		}
 	}
 
-	agentNames := make(map[string]string)
-	agentAvatars := make(map[string]string)
-	if len(agentIDs) > 0 {
-		params := db.GetAgentsByIDsInWorkspaceParams{WorkspaceID: workspaceID, Ids: agentIDs}
-		if agents, err := h.Queries.GetAgentsByIDsInWorkspace(ctx, params); err == nil {
-			for _, agent := range agents {
-				id := uuidToString(agent.ID)
-				agentNames[id] = agent.Name
-				if agent.AvatarUrl.Valid {
-					agentAvatars[id] = h.resolveAvatarURL(agent.AvatarUrl.String)
-				}
-			}
-		}
-	}
+	identities, _ := h.loadAgentDisplayIdentities(ctx, workspaceID, agentIDs)
 
 	for i := range entries {
 		entry := &entries[i]
@@ -307,8 +290,8 @@ func (h *Handler) hydrateTimelineActors(ctx context.Context, workspaceID pgtype.
 			entry.ActorName = memberNames[entry.ActorID]
 			entry.ActorAvatarURL = memberAvatars[entry.ActorID]
 		case "agent":
-			entry.ActorName = agentNames[entry.ActorID]
-			entry.ActorAvatarURL = agentAvatars[entry.ActorID]
+			entry.ActorName = identities[entry.ActorID].Name
+			entry.ActorAvatarURL = identities[entry.ActorID].AvatarURL
 		}
 	}
 }

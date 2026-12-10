@@ -2436,7 +2436,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
                     only a fallback for payloads from older backends. */}
                 {issue.assignee_type && issue.assignee_id ? (
                   <>
-                    <ActorAvatar actorType={issue.assignee_type} actorId={issue.assignee_id} size="sm" />
+                    <ActorAvatar actorType={issue.assignee_type} actorId={issue.assignee_id} name={issue.assignee_name ?? undefined} profileRequiresDirectoryEntry={issue.assignee_type === "agent"} size="sm" />
                     <span className="truncate">{issue.assignee_name || getActorName(issue.assignee_type, issue.assignee_id)}</span>
                   </>
                 ) : (
@@ -2494,7 +2494,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
             <StatusPicker status={issue.status} onUpdate={handleUpdateField} align="start" />
           </PropRow>
           <PropRow label={t(($) => $.detail.prop_assignee)}>
-            <AssigneePicker assigneeType={issue.assignee_type} assigneeId={issue.assignee_id} onUpdate={handleUpdateField} align="start" />
+            <AssigneePicker assigneeType={issue.assignee_type} assigneeId={issue.assignee_id} assigneeName={issue.assignee_name} onUpdate={handleUpdateField} align="start" />
           </PropRow>
           <PropRow label={t(($) => $.detail.prop_project)}>
             <ProjectPicker
@@ -2765,7 +2765,7 @@ export function IssueDetail({ issueId, onDelete, onDone, doneActionLabel, doneAc
         </button>
         {detailsOpen && <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 pl-2">
           <PropRow label={t(($) => $.detail.prop_created_by)}>
-            <ActorAvatar actorType={issue.creator_type} actorId={issue.creator_id} size="sm" enableHoverCard />
+            <ActorAvatar actorType={issue.creator_type} actorId={issue.creator_id} name={issue.creator_name ?? undefined} profileRequiresDirectoryEntry={issue.creator_type === "agent"} size="sm" enableHoverCard />
             <span className="cursor-pointer truncate">{issue.creator_name || getActorName(issue.creator_type, issue.creator_id)}</span>
           </PropRow>
           <PropRow label={t(($) => $.detail.prop_created)}>

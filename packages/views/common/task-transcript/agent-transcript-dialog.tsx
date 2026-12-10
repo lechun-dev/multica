@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, forwardRef } from "react";
+import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useTraceIssueLabels } from "./use-trace-issue-labels";
 import { Virtuoso, type VirtuosoHandle, type Components } from "react-virtuoso";
@@ -336,7 +337,8 @@ export function AgentTranscriptDialog({
   const [copied, showCopied] = useCopyFeedback();
   const [copiedWorkdir, showCopiedWorkdir] = useCopyFeedback();
   const [copiedBranch, showCopiedBranch] = useCopyFeedback();
-  const [directoryAgentName, setDirectoryAgentName] = useState("");
+  const { getActorName } = useActorName();
+  const displayAgentName = task.agent_name || agentName || getActorName("agent", task.agent_id);
   const [runtimeInfo, setRuntimeInfo] = useState<AgentRuntime | null>(null);
   const workdirCopyTarget = useMemo(
     () => resolveWorkdirCopyTarget([task]),
@@ -620,17 +622,11 @@ export function AgentTranscriptDialog({
     virtuosoRef.current?.scrollToIndex({ index: 0, align: "start", behavior: "auto" });
   }, [followCtl, displayCount]);
 
-  // Fetch agent and runtime metadata when dialog opens
+  // 2026-12-10 coder(lq): Identity comes from the run response or the shared
+  // directory cache, never a second uncoordinated directory request on open.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-
-    setDirectoryAgentName("");
-    if (task.agent_id && !agentName) {
-      api.listAgents({ include_archived: true }).then((agents) => {
-        if (!cancelled) setDirectoryAgentName(agents.find((agent) => agent.id === task.agent_id)?.name ?? "");
-      }).catch(() => {});
-    }
 
     if (task.runtime_id) {
       api.listRuntimes().then((runtimes) => {
@@ -641,7 +637,7 @@ export function AgentTranscriptDialog({
     }
 
     return () => { cancelled = true; };
-  }, [open, agentName, task.agent_id, task.runtime_id]);
+  }, [open, task.runtime_id]);
 
   // Elapsed time for live tasks
   useEffect(() => {
@@ -902,14 +898,14 @@ export function AgentTranscriptDialog({
                 foreground entity — avatar + medium weight. */}
             <div className="flex min-w-0 items-center gap-2">
               {task.agent_id ? (
-                <ActorAvatar actorType="agent" actorId={task.agent_id} size="sm" enableHoverCard />
+                <ActorAvatar actorType="agent" actorId={task.agent_id} name={displayAgentName} avatarUrl={task.agent_avatar_url} profileRequiresDirectoryEntry size="sm" enableHoverCard />
               ) : (
                 <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-info/10 text-info">
                   <Bot className="h-3 w-3" />
                 </div>
               )}
               <span className="truncate font-medium text-body">
-                {agentName || directoryAgentName}
+                {displayAgentName}
               </span>
             </div>
             {/* Provenance, one muted secondary unit set apart from the agent:

@@ -373,6 +373,8 @@ type AgentTaskResponse struct {
 
 	ID                   string                 `json:"id"`
 	AgentID              string                 `json:"agent_id"`
+	AgentName            string                 `json:"agent_name,omitempty"`
+	AgentAvatarURL       string                 `json:"agent_avatar_url,omitempty"`
 	RuntimeID            string                 `json:"runtime_id"`
 	IssueID              string                 `json:"issue_id"`
 	WorkspaceID          string                 `json:"workspace_id"`
