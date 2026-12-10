@@ -30,8 +30,17 @@
   existing behavior. Member identity rules are unchanged.
 - Shared web/desktop realtime handling merges task lifecycle and agent-directory
   refreshes in fixed one-second windows, waits for slow reads, and retains one
-  trailing refresh. Progress events do not invalidate task projections. The
-  existing runtime-availability fallback polling remains enabled.
+  trailing refresh. Progress events do not invalidate task projections.
+- The shared invocation directory no longer polls online agents every 30 seconds.
+  Initial reads, existing agent/runtime events and reconnects retain their query
+  path. Returning to a page refreshes a directory older than five minutes.
+  Only an unarchived `unstable` runtime projection schedules a recheck five
+  minutes after its last successful directory read; a subsequent offline/online
+  result stops the timer. New observers reuse that deadline and in-flight reads
+  are not restarted. Failed reads keep normal query retries, not a tight timer.
+  Hidden runtime heartbeat timestamps remain private: without a newer event,
+  the displayed unstable-to-offline transition can lag by up to five minutes.
+  The separate Owner catalog workload refresh is unchanged.
 
 No migration or cross-request authorization cache is needed. The optional run
 display fields are additive and tolerate missing or malformed values.
@@ -123,6 +132,9 @@ Functional coverage lives beside the implementations:
   workspace and actor-kind isolation, private-agent display without invocation
   or profile access, table page boundaries, missing actors, page-wide deduplication,
   and no agent read for empty/member-only results.
+- `agent-directory-refresh.test.ts`: no idle online/offline polling, cold-load
+  sharing, unstable expiry, multiple observers, recovery, slow/error reads,
+  stale-page focus refresh and observer cleanup.
 - `use-realtime-sync-ws-instance.test.tsx`: stream batching, initial in-flight
   reads, slow-read trailing refresh, final-state convergence, workspace switches
   and cleanup. The agent-directory regression sends 20 events over four seconds:

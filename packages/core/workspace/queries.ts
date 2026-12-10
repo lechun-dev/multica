@@ -47,22 +47,34 @@ export function memberListOptions(wsId: string) {
   });
 }
 
+const agentAvailabilityRecheckMs = 5 * 60_000;
+
 export function agentListOptions(wsId: string) {
   return queryOptions({
     queryKey: workspaceKeys.agents(wsId),
     queryFn: () =>
       api.listAgents({ workspace_id: wsId, include_archived: true }),
-    // Projected unstable can age offline without an event; polling online also
-    // covers a missed demotion. Offline recovery is event/reconnect-driven.
-    refetchInterval: (query) =>
-      query.state.data?.some(
-        (agent) =>
-          !agent.archived_at &&
-          (agent.runtime_availability === "online" ||
-            agent.runtime_availability === "unstable"),
-      )
-        ? 30_000
-        : false,
+    staleTime: agentAvailabilityRecheckMs,
+    refetchOnWindowFocus: true,
+    // 2026-12-10 coder(lq): Only unstable projections age without a WS event.
+    // Recheck after the server's five-minute grace window without exposing a
+    // private runtime's heartbeat. Anchor to the read so new observers cannot
+    // postpone it; online/offline directories rely on events and reconnects.
+    refetchInterval: (query) => {
+      if (
+        query.state.status !== "success" ||
+        query.state.fetchStatus !== "idle" ||
+        !query.state.data?.some(
+          (agent) => !agent.archived_at && agent.runtime_availability === "unstable",
+        )
+      ) {
+        return false;
+      }
+      return Math.max(
+        1,
+        query.state.dataUpdatedAt + agentAvailabilityRecheckMs - Date.now(),
+      );
+    },
   });
 }
 
