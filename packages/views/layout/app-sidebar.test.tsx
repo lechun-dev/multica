@@ -6,6 +6,7 @@ vi.mock("@multica/core/issue-statuses/hooks", () => ({
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@multica/core/api";
+import { useQuery } from "@tanstack/react-query";
 import { renderWithI18n } from "../test/i18n";
 import { AppSidebar } from "./app-sidebar";
 
@@ -163,7 +164,8 @@ vi.mock("@multica/core/api", async (importOriginal) => {
     },
   };
 });
-vi.mock("@multica/core/inbox/queries", () => ({
+vi.mock("@multica/core/inbox/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/inbox/queries")>()),
   inboxKeys: {
     list: (wsId: string, includeWorkspaceOwned = true) => [
       "inbox",
@@ -206,7 +208,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     invitationApi.mutations.push(options);
     return { isPending: false, mutate: vi.fn() };
   },
-  useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) => {
+  useQuery: vi.fn(({ queryKey }: { queryKey: readonly unknown[] }) => {
     if (queryKey[0] === "pins") return { data: pins.current };
     if (queryKey[0] === "issue") return detail.current;
     if (queryKey[0] === "inbox" && queryKey[1] === "unread-summary") return { data: summary.current };
@@ -214,12 +216,34 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     if (queryKey[0] === "workspaces") return { data: workspaces.current };
     if (queryKey[0] === "chat" && queryKey[2] === "sessions") return { data: chatSessions.current };
     return { data: [] };
-  },
+  }),
   useQueryClient: () => ({ fetchQuery: vi.fn(), invalidateQueries: invitationApi.invalidateQueries }),
 }));
 
 beforeEach(() => {
   inboxItems.current = [];
+  vi.mocked(useQuery).mockClear();
+});
+
+describe("inbox badge summary wiring", () => {
+  it("reads the active badge and switcher from one summary without a list query", () => {
+    summary.current = [
+      { workspace_id: "ws-1", count: 7 },
+      { workspace_id: "ws-2", count: 3 },
+    ];
+    const { container, rerender } = render(<AppSidebar />);
+    const badge = () => container
+      .querySelector('button[data-href="/acme/inbox"]')
+      ?.querySelector("number-flow-react");
+    expect(badge()).toHaveAttribute("aria-label", "7");
+    expect(container.querySelector("span.bg-brand.ring-sidebar")).not.toBeNull();
+    const keys = vi.mocked(useQuery).mock.calls.map(([options]) => options.queryKey);
+    expect(keys.filter((key) => key[0] === "inbox")).toEqual([["inbox", "unread-summary"]]);
+
+    summary.current = [];
+    rerender(<AppSidebar />);
+    expect(badge()).toBeNull();
+  });
 });
 
 describe("PinRow", () => {
@@ -459,6 +483,7 @@ describe("personal nav — Chat", () => {
     chatNav(container)?.querySelector("number-flow-react") ?? null;
 
   it("keeps persistent Inbox and Chat counters static", () => {
+    summary.current = [{ workspace_id: "ws-1", count: 1 }];
     inboxItems.current = [{ id: "inbox-1", issue_id: "issue-1", read: false }];
     chatSessions.current = [{ id: "chat-1", unread_count: 2 }];
     const { container } = render(<AppSidebar />);

@@ -70,10 +70,9 @@ import { workspaceListOptions, myInvitationListOptions, workspaceKeys } from "@m
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  deduplicateInboxItems,
   hasOtherWorkspaceUnread,
-  inboxKeys,
   inboxUnreadSummaryOptions,
+  unreadCountForWorkspace,
   unreadWorkspaceIds,
 } from "@multica/core/inbox/queries";
 import { chatSessionsOptions } from "@multica/core/chat/queries";
@@ -113,7 +112,6 @@ function isNavActive(pathname: string, href: string): boolean {
 const EMPTY_PINS: PinnedItem[] = [];
 const EMPTY_WORKSPACES: Awaited<ReturnType<typeof api.listWorkspaces>> = [];
 const EMPTY_INVITATIONS: Awaited<ReturnType<typeof api.listMyInvitations>> = [];
-const EMPTY_INBOX: Awaited<ReturnType<typeof api.listInbox>> = [];
 const EMPTY_INBOX_SUMMARY: Awaited<ReturnType<typeof api.getInboxUnreadSummary>> = [];
 const PINNED_PREVIEW_LIMIT = 5;
 
@@ -479,17 +477,6 @@ export function AppSidebar({
   const wsId = workspace?.id;
   const { includeWorkspaceOwned, ready: visibilityReady } =
     useWorkspaceTaskVisibility();
-  const { data: inboxItems = EMPTY_INBOX } = useQuery({
-    queryKey: wsId
-      ? inboxKeys.list(wsId, includeWorkspaceOwned)
-      : ["inbox", "disabled"],
-    queryFn: () => api.listInbox(includeWorkspaceOwned),
-    enabled: !!wsId && visibilityReady,
-  });
-  const unreadCount = React.useMemo(
-    () => deduplicateInboxItems(inboxItems).filter((i) => !i.read).length,
-    [inboxItems],
-  );
   // Chat tab unread badge: IM-style total of unread *messages* across chat
   // threads (countUnreadChatMessages is the shared definition — mobile's tab
   // badge derives from the same function, keeping the platforms in agreement).
@@ -519,13 +506,14 @@ export function AppSidebar({
     () => countUnreadChatMessages(chatSessions, viewedChatSessionId),
     [chatSessions, viewedChatSessionId],
   );
-  // Cross-workspace unread summary backs the workspace-switcher dot. One
-  // shared cache entry across workspaces; gated on an active workspace since
+  // 2026-12-10 coder(lq): Reuse the switcher's summary for the badge instead
+  // of mounting a full inbox list. Gate it on an active workspace because
   // the endpoint resolves through the workspace-member middleware.
   const { data: unreadSummary = EMPTY_INBOX_SUMMARY } = useQuery({
     ...inboxUnreadSummaryOptions(includeWorkspaceOwned),
     enabled: !!wsId && visibilityReady,
   });
+  const unreadCount = unreadCountForWorkspace(unreadSummary, wsId);
   const otherWorkspaceUnread = React.useMemo(
     () => hasOtherWorkspaceUnread(unreadSummary, wsId),
     [unreadSummary, wsId],
