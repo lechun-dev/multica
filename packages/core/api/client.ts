@@ -1150,7 +1150,7 @@ export class ApiClient {
   }
 
   // Issues
-  async listIssues(params?: ListIssuesParams): Promise<ListIssuesResponse> {
+  async listIssues(params?: ListIssuesParams, options?: { signal?: AbortSignal }): Promise<ListIssuesResponse> {
     const search = new URLSearchParams();
     if (params?.archive_state) search.set("archive_state", params.archive_state);
     if (params?.include_total !== undefined) search.set("include_total", String(params.include_total));
@@ -1209,13 +1209,14 @@ export class ApiClient {
       const raw = await this.fetch<unknown>("/api/issues/query", {
         method: "POST",
         body: JSON.stringify(Object.fromEntries(search)),
+        signal: options?.signal,
       });
       return parseWithFallback(raw, ListIssuesResponseSchema, EMPTY_LIST_ISSUES_RESPONSE, {
         endpoint: "POST /api/issues/query",
       });
     }
     const path = `/api/issues?${search}`;
-    const raw = await this.fetch<unknown>(path);
+    const raw = await this.fetch<unknown>(path, { signal: options?.signal });
     return parseWithFallback(raw, ListIssuesResponseSchema, EMPTY_LIST_ISSUES_RESPONSE, {
       endpoint: "GET /api/issues",
     });
@@ -1267,10 +1268,11 @@ export class ApiClient {
     });
   }
 
-  async listIssueTableGroups(params: IssueTableGroupsRequest): Promise<IssueTableGroupsResponse> {
+  async listIssueTableGroups(params: IssueTableGroupsRequest, options?: { signal?: AbortSignal }): Promise<IssueTableGroupsResponse> {
     const raw = await this.fetch<unknown>("/api/issues/table/groups", {
       method: "POST",
       body: JSON.stringify(params),
+      signal: options?.signal,
     });
     return parseWithFallback(
       raw,
@@ -1280,10 +1282,11 @@ export class ApiClient {
     );
   }
 
-  async listIssueTableRows(params: IssueTableRowsRequest): Promise<IssueTableRowsResponse> {
+  async listIssueTableRows(params: IssueTableRowsRequest, options?: { signal?: AbortSignal }): Promise<IssueTableRowsResponse> {
     const raw = await this.fetch<unknown>("/api/issues/table/rows", {
       method: "POST",
       body: JSON.stringify(params),
+      signal: options?.signal,
     });
     return parseWithFallback(
       raw,
@@ -1293,10 +1296,11 @@ export class ApiClient {
     );
   }
 
-  async listIssueTableFacets(params: IssueTableFacetsRequest): Promise<IssueTableFacetsResponse> {
+  async listIssueTableFacets(params: IssueTableFacetsRequest, options?: { signal?: AbortSignal }): Promise<IssueTableFacetsResponse> {
     const raw = await this.fetch<unknown>("/api/issues/table/facets", {
       method: "POST",
       body: JSON.stringify(params),
+      signal: options?.signal,
     });
     return parseWithFallback(
       raw,
@@ -1625,11 +1629,11 @@ export class ApiClient {
     });
   }
 
-  async getChildIssueProgress(includeWorkspaceOwned = true): Promise<{
+  async getChildIssueProgress(includeWorkspaceOwned = true, options?: { signal?: AbortSignal }): Promise<{
     progress: { parent_issue_id: string; total: number; done: number }[];
   }> {
     const query = includeWorkspaceOwned ? "" : "?include_workspace_owned=false";
-    const raw = await this.fetch<unknown>(`/api/issues/child-progress${query}`);
+    const raw = await this.fetch<unknown>(`/api/issues/child-progress${query}`, { signal: options?.signal });
     return parseWithFallback(
       raw,
       ChildIssueProgressResponseSchema,

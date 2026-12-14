@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-14: Shared web/desktop issue queries forward TanStack Query cancellation to HTTP fetches for status lists, explicit ID batches, table rows/groups/facets, Gantt pages and child progress. Superseded requests stop when cancelled or when their last observer leaves; shared observers and completed cache reuse remain intact. Realtime hint refreshes cancel replaced list reads, while ordinary table-edit bursts retain their serialized trailing refresh. API options are additive and server responses are unchanged. Coverage: `issues/query-cancellation.test.ts` and Gantt pagination cases in `issues/queries.test.ts`.
+
 2026-12-14: Permission-filtered task search restricts comment normalization and aggregation to the statement's materialized visible-task set. Every comment of an eligible task still participates, preserving cross-comment matches, ranking, snippets and pagination without reading inaccessible-task comment bodies into the match projection. Coverage: `TestSearchScopedCommentsPreserveRankingAndPagination`.
 
 2026-12-14: Shared visibility candidates reuse their unique IDs when adding missing direct parents, avoiding a wide-row deduplication step. Child-progress authorization skips branches containing only archived children while retaining archived parents and their own direct-parent Base when active descendants need them. Result totals and direct-parent-only inheritance are unchanged. Coverage: `TestIssueVisibilityBaseCandidatesContainEachParentOnce`, `TestChildIssueProgressSkipsArchivedBranchesWithoutLosingParentAccess` and the shared visibility policy regressions.

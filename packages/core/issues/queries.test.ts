@@ -383,6 +383,7 @@ describe("projectGanttIssuesOptions", () => {
         scheduled: true,
         assignee_types: ["agent", "squad"],
       }),
+      { signal: expect.any(AbortSignal) },
     );
     // Distinct tabs must not share a cache entry.
     expect(agentsTab.queryKey).not.toEqual(

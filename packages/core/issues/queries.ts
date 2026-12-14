@@ -279,6 +279,7 @@ async function fetchFirstPages(
   filter: MyIssuesFilter = {},
   sort?: IssueSortParam,
   includeWorkspaceOwned = true,
+  signal?: AbortSignal,
 ): Promise<ListIssuesCache> {
   const responses = await Promise.all(
     PAGINATED_CATEGORIES.map((category) =>
@@ -289,7 +290,7 @@ async function fetchFirstPages(
         ...sort,
         ...filter,
         ...(includeWorkspaceOwned ? {} : { include_workspace_owned: false }),
-      }),
+      }, { signal }),
     ),
   );
   const byStatus: ListIssuesCache["byStatus"] = {};
@@ -308,12 +309,12 @@ export function issueTableGroupsOptions(
   return infiniteQueryOptions({
     queryKey: issueKeys.tableGroups(wsId, query, group),
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       api.listIssueTableGroups({
         query,
         group,
         page: { limit: 100, cursor: pageParam },
-    }),
+    }, { signal }),
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     placeholderData: keepPreviousData,
     retry: false,
@@ -344,7 +345,7 @@ export function issueTableRowPageOptions(
       "page",
       cursor,
     ] as const,
-    queryFn: () => api.listIssueTableRows(request),
+    queryFn: ({ signal }) => api.listIssueTableRows(request, { signal }),
     placeholderData: keepPreviousData,
     retry: false,
     // Dynamic useQueries observers detach/reinstall as sibling branches enter
@@ -370,7 +371,7 @@ export function issueTableFacetsOptions(
 ) {
   return queryOptions({
     queryKey: issueKeys.tableFacets(wsId, request),
-    queryFn: () => api.listIssueTableFacets(request),
+    queryFn: ({ signal }) => api.listIssueTableFacets(request, { signal }),
   });
 }
 
@@ -389,7 +390,9 @@ export function issueListOptions(
 ) {
   return queryOptions({
     queryKey: [...issueKeys.listSorted(wsId, sort), { includeWorkspaceOwned }] as const,
-    queryFn: () => fetchFirstPages({}, sort, includeWorkspaceOwned),
+    // 2026-12-14 coder(lq): Forward cancellation to every status request;
+    // discarding a query alone would leave superseded HTTP reads running.
+    queryFn: ({ signal }) => fetchFirstPages({}, sort, includeWorkspaceOwned, signal),
     select: flattenIssueBuckets,
     // Do not carry an inclusive cache into an explicitly restricted request.
     // The restriction remains useful for callers that intentionally ask the
@@ -408,6 +411,7 @@ async function fetchProjectGanttIssues(
   assigneeTypes?: IssueAssigneeType[],
   includeWorkspaceOwned = true,
   archiveState: ListIssuesParams["archive_state"] = "active",
+  signal?: AbortSignal,
 ) {
   const issues = [];
   let offset = 0;
@@ -421,7 +425,7 @@ async function fetchProjectGanttIssues(
       ...(includeWorkspaceOwned ? {} : { include_workspace_owned: false }),
       limit: PROJECT_GANTT_PAGE_LIMIT,
       offset,
-    });
+    }, { signal });
     issues.push(...res.issues);
     if (res.issues.length < PROJECT_GANTT_PAGE_LIMIT) break;
     offset += PROJECT_GANTT_PAGE_LIMIT;
@@ -453,7 +457,7 @@ export function projectGanttIssuesOptions(
     queryKey: includeWorkspaceOwned
       ? issueKeys.projectGantt(wsId, projectId, assigneeTypes, archiveState)
       : [...issueKeys.projectGantt(wsId, projectId, assigneeTypes, archiveState), false] as const,
-    queryFn: () => fetchProjectGanttIssues(projectId, assigneeTypes, includeWorkspaceOwned, archiveState),
+    queryFn: ({ signal }) => fetchProjectGanttIssues(projectId, assigneeTypes, includeWorkspaceOwned, archiveState, signal),
   });
 }
 
@@ -523,7 +527,7 @@ export function childIssueProgressOptions(wsId: string, includeWorkspaceOwned = 
     queryKey: includeWorkspaceOwned
       ? issueKeys.childProgress(wsId)
       : ([...issueKeys.childProgress(wsId), { includeWorkspaceOwned }] as const),
-    queryFn: () => api.getChildIssueProgress(includeWorkspaceOwned),
+    queryFn: ({ signal }) => api.getChildIssueProgress(includeWorkspaceOwned, { signal }),
     select: (data) => {
       const map = new Map<string, { done: number; total: number }>();
       for (const entry of data.progress) {
