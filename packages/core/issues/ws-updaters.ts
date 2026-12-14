@@ -1,6 +1,6 @@
 import { refreshTableAfterEdit } from "./table-refresh";
 import { issueStatusCategory } from "./status-category";
-import type { Query, QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { issueKeys, issueListIncludesWorkspaceOwned } from "./queries";
 import { inboxKeys } from "../inbox/queries";
 import { labelKeys } from "../labels/queries";
@@ -14,6 +14,7 @@ import {
   invalidateStaleListKeys,
   invalidateUpdatedAtSortedIssueLists,
   issueArrayEntries,
+  queryKeyHasSort,
   tableRowEntries,
   type IssueFlatCache,
 } from "./cache-coordinator";
@@ -275,73 +276,72 @@ function refetchForUnversionedIssueEvent(
   return true;
 }
 
-function invalidateIssueOwnerProjectionsWhere(
+function invalidateStaleIssueOwnerProjections(
   qc: QueryClient,
   wsId: string,
   issueId: string,
-  shouldInvalidate: (issue: Issue | undefined) => boolean,
+  revision: number | undefined,
+  comment?: "created" | "changed",
 ) {
-  const invalidateExact = (queryKey: readonly unknown[]) => {
-    qc.invalidateQueries({ queryKey, exact: true });
-  };
+  const shouldInvalidate = (issue: Issue | undefined) =>
+    issue !== undefined &&
+    (revision === undefined || issue.revision === undefined || issue.revision < revision);
 
   const detailKey = issueKeys.detail(wsId, issueId);
-  if (shouldInvalidate(qc.getQueryData<Issue>(detailKey))) invalidateExact(detailKey);
+  if (shouldInvalidate(qc.getQueryData<Issue>(detailKey))) {
+    qc.invalidateQueries({ queryKey: detailKey, exact: true });
+  }
 
+  // 2026-12-14 coder(lq): getQueriesData returns the cache's own key objects.
+  // Match owner pages and reordered windows together so one comment cannot
+  // cancel and restart the same HTTP read via two invalidations.
+  const affected = new Set<QueryKey>();
   for (const [key, data] of bucketedListEntries(qc, wsId)) {
     if (shouldInvalidate(findIssueLocation(data, issueId)?.issue)) {
-      invalidateExact(key);
+      affected.add(key);
     }
   }
   for (const [key, data] of flatListEntries(qc, wsId)) {
     if (data.pages.some((page) => shouldInvalidate(page.issues.find((issue) => issue.id === issueId)))) {
-      invalidateExact(key);
+      affected.add(key);
     }
   }
   for (const [key, data] of tableRowEntries(qc, wsId)) {
     if (data.rows.some((row) => row.issue.id === issueId && shouldInvalidate(row.issue))) {
-      invalidateExact(key);
+      affected.add(key);
     }
   }
   for (const prefix of [issueKeys.childrenAll(wsId), issueKeys.projectGanttAll(wsId)]) {
     for (const [key, data] of issueArrayEntries(qc, prefix)) {
       if (data.some((issue) => issue.id === issueId && shouldInvalidate(issue))) {
-        invalidateExact(key);
+        affected.add(key);
       }
     }
   }
+  if (affected.size === 0 && !comment) return;
+  qc.invalidateQueries({
+    queryKey: issueKeys.all(wsId),
+    predicate: ({ queryKey }) =>
+      affected.has(queryKey) ||
+      (comment !== undefined && queryKeyHasSort(queryKey, "last_activity")) ||
+      (comment === "created" && queryKeyHasSort(queryKey, "updated_at")),
+  });
 }
 
-function invalidateStaleIssueOwnerProjections(
+// 2026-12-14 coder(lq): Older responses and 204 deletes lack a revision.
+// Refresh loaded owners conservatively without inventing a new revision.
+export function onIssueCommentChanged(
   qc: QueryClient,
   wsId: string,
   issueId: string,
-  revision: number,
+  revision?: number,
+  kind: "created" | "changed" = "changed",
 ) {
-  invalidateIssueOwnerProjectionsWhere(
-    qc,
-    wsId,
-    issueId,
-    (issue) =>
-      issue !== undefined &&
-      (issue.revision === undefined || issue.revision < revision),
-  );
-}
-
-/** Fallback for successful auxiliary mutations whose HTTP response cannot
- * carry an owner revision (notably 204 comment deletion). Only loaded
- * projections containing the owner are invalidated. */
-export function invalidateIssueOwnerProjections(
-  qc: QueryClient,
-  wsId: string,
-  issueId: string,
-) {
-  invalidateIssueOwnerProjectionsWhere(
-    qc,
-    wsId,
-    issueId,
-    (issue) => issue !== undefined,
-  );
+  const knownRevision = revision && revision > 0 ? revision : undefined;
+  if (knownRevision !== undefined) {
+    recordAuxiliaryIssueRevision(qc, wsId, issueId, knownRevision, "generic");
+  }
+  invalidateStaleIssueOwnerProjections(qc, wsId, issueId, knownRevision, kind);
 }
 
 /**

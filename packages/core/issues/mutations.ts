@@ -19,7 +19,6 @@ import {
 import {
   applyIssueChange,
   invalidateIssueDerivatives,
-  invalidateLastActivitySortedIssueLists,
   invalidateStaleListKeys,
   rollbackIssueChange,
   type IssueFlatCache,
@@ -53,7 +52,7 @@ import { sortTimelineEntriesAsc } from "./timeline-sort";
 import { isRenderableCommentSnapshot } from "./comment-snapshot";
 import {
   onIssueAuxiliaryRevision,
-  invalidateIssueOwnerProjections,
+  onIssueCommentChanged,
   reconcileIssueFullSnapshotRevision,
 } from "./ws-updaters";
 
@@ -904,18 +903,12 @@ export function useCreateComment(issueId: string) {
         // 2026-09-07 coder(lq): A malformed success response must never become
         // a blank System/NaN timeline row. The write may still have succeeded,
         // so refetch instead of treating the comment as absent.
-        invalidateIssueOwnerProjections(qc, wsId, issueId);
-        invalidateLastActivitySortedIssueLists(qc, wsId);
+        onIssueCommentChanged(qc, wsId, issueId);
         qc.invalidateQueries({ queryKey: issueKeys.timeline(issueId) });
         qc.invalidateQueries({ queryKey: issueKeys.commentTriggerPreview(issueId) });
         return;
       }
-      if (comment.issue_revision) {
-        onIssueAuxiliaryRevision(qc, wsId, issueId, comment.issue_revision);
-      } else {
-        invalidateIssueOwnerProjections(qc, wsId, issueId);
-      }
-      invalidateLastActivitySortedIssueLists(qc, wsId);
+      onIssueCommentChanged(qc, wsId, issueId, comment.issue_revision);
       const entry: TimelineEntry = {
         type: "comment",
         id: comment.id,
@@ -990,14 +983,7 @@ export function useUpdateComment(issueId: string) {
       }
     },
     onSuccess: (comment) => {
-      if (comment.issue_revision) {
-        onIssueAuxiliaryRevision(qc, wsId, issueId, comment.issue_revision);
-      } else {
-        // Mixed-version fallback: an older backend may have committed the
-        // aggregate revision without returning it.
-        invalidateIssueOwnerProjections(qc, wsId, issueId);
-      }
-      invalidateLastActivitySortedIssueLists(qc, wsId);
+      onIssueCommentChanged(qc, wsId, issueId, comment.issue_revision);
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: issueKeys.timeline(issueId) });
@@ -1030,8 +1016,7 @@ export function useDeleteComment(issueId: string) {
       // The endpoint remains 204 for compatibility, so the local caller has
       // no body carrying issue_revision. The realtime event will narrow this
       // with its revision when connected; this is the no-WS safety net.
-      invalidateIssueOwnerProjections(qc, wsId, issueId);
-      invalidateLastActivitySortedIssueLists(qc, wsId);
+      onIssueCommentChanged(qc, wsId, issueId);
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: issueKeys.timeline(issueId) });

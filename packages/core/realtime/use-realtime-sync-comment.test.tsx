@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
@@ -84,6 +84,43 @@ describe("useRealtimeSync — comment activity cache coherence", () => {
   afterEach(() => {
     qc.clear();
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ["comment:created", "updated_at", 2],
+    ["comment:created", "last_activity", undefined],
+    ["comment:updated", "last_activity", 2],
+    ["comment:deleted", "last_activity", undefined],
+  ] as const)("refreshes an overlapping %s / %s row page only once", async (event, field, revision) => {
+    const { ws, handlers } = createRecordingWs();
+    const { unmount } = renderHook(() => useRealtimeSync(ws, createStores()), {
+      wrapper: createWrapper(qc),
+    });
+    const queryKey = [...issueKeys.tableRows("ws-1", {
+      scope: { kind: "workspace" }, filters: {}, sort: { field, direction: "desc" },
+    }, { kind: "none" }, null, false, null), "page", null];
+    const page = { rows: [{ issue: { id: "issue-1", revision: 1 } }] };
+    qc.setQueryData(queryKey, page);
+    const read = vi.fn(async ({ signal }: { signal: AbortSignal }) => {
+      expect(signal.aborted).toBe(false);
+      return page;
+    });
+    const observer = new QueryObserver(qc, { queryKey, queryFn: read, staleTime: Infinity });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      const emit = () => handlers[event]?.(event === "comment:deleted"
+        ? { issue_id: "issue-1", comment_id: "c1", issue_revision: revision }
+        : { comment: { id: "c1", issue_id: "issue-1" }, issue_revision: revision });
+      emit();
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read.mock.calls[0]![0].signal.aborted).toBe(false);
+      await vi.waitFor(() => expect(observer.getCurrentResult().isFetching).toBe(false));
+      emit();
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      unsubscribe();
+      unmount();
+    }
   });
 
   it("invalidates the updated_at-sorted board but leaves the position board", () => {

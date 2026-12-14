@@ -42,12 +42,8 @@ import {
   onIssuePropertiesChanged,
   onIssueMetadataChanged,
   onIssueAuxiliaryRevision,
-  invalidateIssueOwnerProjections,
+  onIssueCommentChanged,
 } from "../issues/ws-updaters";
-import {
-  invalidateLastActivitySortedIssueLists,
-  invalidateUpdatedAtSortedIssueLists,
-} from "../issues/cache-coordinator";
 import { onInboxNew, onInboxInvalidate, onInboxIssueStatusChanged, onInboxIssueDeleted, onInboxSummaryInvalidate } from "../inbox/ws-updaters";
 import {
   notificationPreferenceOptions,
@@ -1205,16 +1201,7 @@ export function useRealtimeSync(
       const wsId = getCurrentWsId();
       if (wsId) {
         invalidateCommentPermissions(wsId, comment.issue_id);
-        invalidateUpdatedAtSortedIssueLists(qc, wsId);
-        invalidateLastActivitySortedIssueLists(qc, wsId);
-        // A comment carries only the aggregate owner revision, not a full
-        // Issue snapshot. Mark stale projections for an authoritative fetch
-        // without making a later full snapshot look older than the cache.
-        if (issueRevision) {
-          onIssueAuxiliaryRevision(qc, wsId, comment.issue_id, issueRevision);
-        } else {
-          invalidateIssueOwnerProjections(qc, wsId, comment.issue_id);
-        }
+        onIssueCommentChanged(qc, wsId, comment.issue_id, issueRevision, "created");
       }
     });
 
@@ -1225,12 +1212,7 @@ export function useRealtimeSync(
       const wsId = getCurrentWsId();
       if (wsId) {
         invalidateCommentPermissions(wsId, comment.issue_id);
-        invalidateLastActivitySortedIssueLists(qc, wsId);
-        if (issue_revision) {
-          onIssueAuxiliaryRevision(qc, wsId, comment.issue_id, issue_revision);
-        } else {
-          invalidateIssueOwnerProjections(qc, wsId, comment.issue_id);
-        }
+        onIssueCommentChanged(qc, wsId, comment.issue_id, issue_revision);
       }
     });
 
@@ -1241,12 +1223,7 @@ export function useRealtimeSync(
       const wsId = getCurrentWsId();
       if (wsId) {
         invalidateCommentPermissions(wsId, issue_id);
-        invalidateLastActivitySortedIssueLists(qc, wsId);
-        if (issue_revision) {
-          onIssueAuxiliaryRevision(qc, wsId, issue_id, issue_revision);
-        } else {
-          invalidateIssueOwnerProjections(qc, wsId, issue_id);
-        }
+        onIssueCommentChanged(qc, wsId, issue_id, issue_revision);
       }
     });
 
