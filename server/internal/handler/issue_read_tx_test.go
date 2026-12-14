@@ -193,3 +193,48 @@ func TestIssueReadHandlersUseLocalJIT(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreadSummaryUsesLocalJIT(t *testing.T) {
+	ws := dbfx.Workspace(t, "Unread transactions", "unread-read-transactions")
+	fx := testutil.New(testPool, ws, testUserID)
+	fx.Member(t, ws, testUserID, "owner")
+	issue := fx.Issue(t, "Unread task")
+	fx.Insert(t, "inbox_item", testutil.Cols{
+		"workspace_id": ws, "recipient_type": "member", "recipient_id": testUserID,
+		"type": "status_changed", "severity": "info", "issue_id": issue,
+		"title": "Unread task", "read": false, "archived": false,
+	})
+	for _, failure := range []string{"", "setup", "query", "scan", "commit"} {
+		t.Run(failure, func(t *testing.T) {
+			h := *testHandler
+			starter := &issueReadTestStarter{inner: testPool, fail: failure}
+			h.TxStarter = starter
+			counts, err := h.unreadInboxCountsWithinProjectPermissions(t.Context(), parseUUID(testUserID), true)
+			if failure == "" {
+				if err != nil || counts[parseUUID(ws)] != 1 {
+					t.Fatalf("summary=%v err=%v, want one unread task", counts, err)
+				}
+			} else if err == nil || counts != nil {
+				t.Fatalf("failed read returned partial counts=%v err=%v", counts, err)
+			}
+			if starter.tx == nil || starter.tx.rollbacks != 1 {
+				t.Fatal("summary must clean up its transaction on every exit")
+			}
+			if failure != "setup" && len(starter.tx.jitValues) != 1 {
+				t.Fatalf("expected one summary query, got %v", starter.tx.jitValues)
+			}
+			for _, jit := range starter.tx.jitValues {
+				if jit != "off" {
+					t.Fatalf("summary planned with JIT %q", jit)
+				}
+			}
+			wantCommits := 0
+			if failure == "" || failure == "commit" {
+				wantCommits = 1
+			}
+			if starter.tx.commits != wantCommits {
+				t.Fatalf("commits=%d want=%d", starter.tx.commits, wantCommits)
+			}
+		})
+	}
+}

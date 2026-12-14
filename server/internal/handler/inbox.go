@@ -660,7 +660,14 @@ func (h *Handler) unreadInboxCountsWithinProjectPermissions(ctx context.Context,
 	WHERE n.read = false AND (n.issue_id IS NULL OR EXISTS (
 		SELECT 1 FROM visible v WHERE v.workspace_id = n.workspace_id AND v.id = n.issue_id
 	)) GROUP BY n.workspace_id`, inboxIssueNotArchivedPredicate("i"), visibilityCTEs)
-	rows, err := h.DB.Query(ctx, query, recipientID)
+	// 2026-12-14 coder(lq): Cross-workspace ACL summaries need the same local
+	// JIT policy as issue lists; never alter the connection's session settings.
+	tx, err := h.beginIssueRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(context.Background())
+	rows, err := tx.Query(ctx, query, recipientID)
 	if err != nil {
 		return nil, err
 	}
@@ -674,7 +681,13 @@ func (h *Handler) unreadInboxCountsWithinProjectPermissions(ctx context.Context,
 		}
 		counts[workspaceID] = count
 	}
-	return counts, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return counts, nil
 }
 
 func (h *Handler) MarkAllInboxRead(w http.ResponseWriter, r *http.Request) {

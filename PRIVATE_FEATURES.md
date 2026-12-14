@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-14: Cross-workspace unread summaries use the shared read-only transaction with transaction-local JIT disabled, matching issue-list reads without changing pooled connection settings. Setup, query, scan and commit errors return no partial counts, and every exit cleans up the transaction. Coverage: `TestUnreadSummaryUsesLocalJIT`.
+
 2026-12-14: Permission-filtered dashboard runtime rollups preserve the named duration projection and report metered-task coverage alongside task, failed and cancelled counts. A usage row counts its task once, including zero-token usage and tasks with multiple usage rows. Authorization and response fields remain unchanged. Coverage: `TestDashboardProjectRuntimePreservesMeteredCoverage`.
 
 2026-12-10: Prepare four-locale 0.5.25 release notes covering issue read transactions, grouped inbox reads, archived-child progress and task detail identities. This release-preparation change adds product notes only; runtime code is unchanged from v0.5.25-beta.3.
