@@ -13,6 +13,28 @@ import (
 	"github.com/multica-ai/multica/server/pkg/projectauth"
 )
 
+func TestIssueVisibilityBaseCandidatesContainEachParentOnce(t *testing.T) {
+	ws := dbfx.Workspace(t, "Parent candidates", "parent-candidate-deduplication")
+	fx := testutil.New(testPool, ws, testUserID)
+	parent := fx.Issue(t, "Visible parent")
+	archived := fx.Issue(t, "Archived parent", testutil.Cols{"archived_at": testutil.Raw("now()")})
+	for _, id := range []string{parent, archived} {
+		for range 3 {
+			fx.Issue(t, "Child", testutil.Cols{"parent_issue_id": id})
+		}
+	}
+	for _, mode := range []issueVisibilityCandidateMode{listCandidateIDs, explicitBatchRows, positionListCandidates} {
+		ctes := issueVisibilityDefs("$1", "$2", true, "i.archived_at IS NULL", userOrganizationIDsSQL("$1", "$2"), mode)
+		var total, distinct, parents int
+		fx.QueryRow(t, "WITH "+ctes+`SELECT count(*), count(DISTINCT id),
+			count(*) FILTER (WHERE id IN ($3::uuid, $4::uuid)) FROM issue_auth_base_candidates`,
+			ws, testUserID, parent, archived).Scan(&total, &distinct, &parents)
+		if total != 8 || distinct != 8 || parents != 2 {
+			t.Fatalf("mode=%d base rows=%d unique=%d parents=%d, want 8/8/2", mode, total, distinct, parents)
+		}
+	}
+}
+
 // 2026-09-14 coder(lq): Compare materialized reads with the standalone policy,
 // then exercise HTTP pagination and revocation on the same isolated fixture.
 func TestIssueVisibilityCTEsMatchStandalonePolicy(t *testing.T) {

@@ -78,11 +78,14 @@ func issueVisibilityDefs(workspaceRef, userRef string, includeWorkspaceOwned boo
 	}
 	baseSource := "issue_auth_base_candidates"
 	baseCandidateFilter := ""
+	// 2026-12-14 coder(lq): Candidate IDs are unique already. Add only missing
+	// direct parents instead of deduplicating every wide candidate row again.
 	baseCTE := fmt.Sprintf(`, issue_auth_base_candidates AS MATERIALIZED (
   SELECT * FROM issue_auth_candidates
-  UNION
+  UNION ALL
   SELECT %s FROM issue i
   WHERE i.workspace_id = %s AND i.id IN (SELECT parent_issue_id FROM issue_auth_candidates)
+    AND NOT EXISTS (SELECT 1 FROM issue_auth_candidates c WHERE c.id = i.id)
  )`, candidateCols, workspaceRef)
 	projectCandidateWhere := "visible_project.id IN (SELECT project_id FROM issue_auth_base_candidates)"
 	if candidateWhere == "TRUE" {
@@ -126,9 +129,10 @@ func terminalIssueStatusSetSQL(workspaceRef string) string {
 }
 
 func childIssueProgressAuthorizedSQL(includeWorkspaceOwned bool, organizationSource ...string) string {
-	// 2026-10-09 coder(lq): Standalone tasks cannot contribute progress; keep
-	// only hierarchy participants while retaining the parents' own ACL sources.
-	candidateWhere := "i.parent_issue_id IS NOT NULL OR i.id IN (SELECT child.parent_issue_id FROM issue child WHERE child.workspace_id = $1 AND child.parent_issue_id IS NOT NULL)"
+	// 2026-12-14 coder(lq): Only active children contribute progress. Keep
+	// their parents even when archived; the shared ACL builder also retains
+	// those parents' own direct-parent Base without propagating ancestor access.
+	candidateWhere := "(i.archived_at IS NULL AND i.parent_issue_id IS NOT NULL) OR i.id IN (SELECT child.parent_issue_id FROM issue child WHERE child.workspace_id = $1 AND child.archived_at IS NULL AND child.parent_issue_id IS NOT NULL)"
 	organizationSQL := userOrganizationIDsSQL("$1", "$2")
 	if len(organizationSource) > 0 {
 		organizationSQL = organizationSource[0]
