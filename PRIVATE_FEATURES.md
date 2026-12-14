@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-14: Issue/project searches and permission-filtered runtime and failure dashboard rollups share the read-only transaction with local JIT disabled. Preserve search timeouts and work memory, project visibility, daily buckets and metered-task counts. The inline search parity reference retains the original workspace-wide comment scan, independent of the visibility CTE. Coverage: `TestRunSearchQuery_*`, `TestDashboardProjectRuntimePreservesMeteredCoverage`, `TestLongReadSQLParity` and `TestSearchScopedCommentsPreserveRankingAndPagination`.
+
 2026-12-14: Shared web/desktop issue queries forward TanStack Query cancellation to HTTP fetches for status lists, explicit ID batches, table rows/groups/facets, Gantt pages and child progress. Superseded requests stop when cancelled or when their last observer leaves; shared observers and completed cache reuse remain intact. Realtime hint refreshes cancel replaced list reads, while ordinary table-edit bursts retain their serialized trailing refresh. API options are additive and server responses are unchanged. Coverage: `issues/query-cancellation.test.ts` and Gantt pagination cases in `issues/queries.test.ts`.
 
 2026-12-14: Permission-filtered task search restricts comment normalization and aggregation to the statement's materialized visible-task set. Every comment of an eligible task still participates, preserving cross-comment matches, ranking, snippets and pagination without reading inaccessible-task comment bodies into the match projection. Coverage: `TestSearchScopedCommentsPreserveRankingAndPagination`.

@@ -16,7 +16,10 @@ import (
 // duplicating text ranking, comment aggregation, hydration or bind positions.
 func inlineSearchReference(query, userRef string, owned bool) string {
 	at := strings.Index(query, "issue_matches AS (")
-	return strings.Replace("WITH "+query[at:], "i.id IN (SELECT id FROM issue_auth_visible)", issueProjectVisibilityPredicateWithWorkspaceScope("i", "$4", userRef, owned), 1)
+	// 2026-12-14 coder(lq): The inline reference has no visibility CTE.
+	// Keep its original workspace-wide comment scan and inline issue check.
+	query = workspaceCommentSearchReference("WITH " + query[at:])
+	return strings.Replace(query, "i.id IN (SELECT id FROM issue_auth_visible)", issueProjectVisibilityPredicateWithWorkspaceScope("i", "$4", userRef, owned), 1)
 }
 
 func inlineUnreadReference(window, owned bool) string {

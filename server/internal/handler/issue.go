@@ -1893,7 +1893,7 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	var readTx pgx.Tx
 	if h.ProjectAuth != nil && h.ProjectAuth.Enabled() {
 		var err error
-		readTx, err = h.beginIssueRead(ctx)
+		readTx, err = beginReadWithoutJIT(ctx, h.TxStarter)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to list issues")
 			return
@@ -2992,7 +2992,7 @@ func (h *Handler) ChildIssueProgress(w http.ResponseWriter, r *http.Request) {
 			return fmt.Sprintf("$%d", len(args))
 		}
 		query := childIssueProgressAuthorizedSQL(includeWorkspaceOwned, h.organizationReadSQL(r, "$1", "$2", addArg))
-		tx, err := h.beginIssueRead(r.Context())
+		tx, err := beginReadWithoutJIT(r.Context(), h.TxStarter)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to get child issue progress")
 			return

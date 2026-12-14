@@ -114,17 +114,18 @@ func TestRunSearchQuery_WorkMemIsTransactionLocal(t *testing.T) {
 	}
 	defer conn.Release()
 
-	var before string
-	if err := conn.QueryRow(ctx, "SHOW work_mem").Scan(&before); err != nil {
+	const settings = "SELECT current_setting('work_mem'), current_setting('jit'), current_setting('transaction_read_only')"
+	var before, beforeJIT, beforeReadOnly string
+	if err := conn.QueryRow(ctx, settings).Scan(&before, &beforeJIT, &beforeReadOnly); err != nil {
 		t.Fatalf("read baseline work_mem: %v", err)
 	}
 
-	var during string
-	err = runSearchQuery(ctx, conn, "SELECT current_setting('work_mem')", nil, func(rows pgx.Rows) error {
+	var during, jit, readOnly string
+	err = runSearchQuery(ctx, conn, settings, nil, func(rows pgx.Rows) error {
 		if !rows.Next() {
 			return rows.Err()
 		}
-		return rows.Scan(&during)
+		return rows.Scan(&during, &jit, &readOnly)
 	})
 	if err != nil {
 		t.Fatalf("run search query: %v", err)
@@ -137,9 +138,15 @@ func TestRunSearchQuery_WorkMemIsTransactionLocal(t *testing.T) {
 		t.Fatalf("work_mem during search = %q, want %q", during, wantDuring)
 	}
 
-	var after string
-	if err := conn.QueryRow(ctx, "SHOW work_mem").Scan(&after); err != nil {
+	if jit != "off" || readOnly != "on" {
+		t.Fatalf("search settings: jit=%s read_only=%s", jit, readOnly)
+	}
+	var after, afterJIT, afterReadOnly string
+	if err := conn.QueryRow(ctx, settings).Scan(&after, &afterJIT, &afterReadOnly); err != nil {
 		t.Fatalf("read work_mem after search: %v", err)
+	}
+	if afterJIT != beforeJIT || afterReadOnly != beforeReadOnly {
+		t.Fatalf("search settings leaked: jit=%s -> %s read_only=%s -> %s", beforeJIT, afterJIT, beforeReadOnly, afterReadOnly)
 	}
 	if after != before {
 		t.Fatalf("transaction-local work_mem leaked: before=%q after=%q", before, after)

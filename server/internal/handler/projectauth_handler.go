@@ -993,6 +993,28 @@ func (h *Handler) listDashboardUsageByAgentWithProjectPermission(ctx context.Con
 	return result, rows.Err()
 }
 
+// 2026-12-14 coder(lq): Only the permission-filtered task rollups need
+// a JIT-free read. Their projections follow the corresponding sqlc row order.
+func readDashboardRollup[T any](ctx context.Context, starter txStarter, query string, args ...any) ([]T, error) {
+	tx, err := beginReadWithoutJIT(ctx, starter)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(context.Background())
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func (h *Handler) listDashboardAgentRunTimeWithProjectPermission(ctx context.Context, workspaceID pgtype.UUID, userID string, since pgtype.Timestamptz) ([]db.ListDashboardAgentRunTimeRow, error) {
 	// 2026-12-14 coder(lq): Keep the projection aligned with the project-scoped
 	// rollup: usage-row existence counts a task once, including zero-token runs.
@@ -1016,20 +1038,7 @@ func (h *Handler) listDashboardAgentRunTimeWithProjectPermission(ctx context.Con
 	  AND %s
 	GROUP BY atq.agent_id
 	ORDER BY total_seconds DESC`, dashboardProjectVisibilityPredicate("i.project_id", "$1", "$2"))
-	rows, err := h.DB.Query(ctx, query, workspaceID, userID, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]db.ListDashboardAgentRunTimeRow, 0)
-	for rows.Next() {
-		var row db.ListDashboardAgentRunTimeRow
-		if err := rows.Scan(&row.AgentID, &row.TotalSeconds, &row.TaskCount, &row.MeteredTaskCount, &row.FailedCount, &row.CancelledCount); err != nil {
-			return nil, err
-		}
-		result = append(result, row)
-	}
-	return result, rows.Err()
+	return readDashboardRollup[db.ListDashboardAgentRunTimeRow](ctx, h.TxStarter, query, workspaceID, userID, since)
 }
 
 func (h *Handler) listDashboardRunTimeDailyWithProjectPermission(ctx context.Context, workspaceID pgtype.UUID, userID, tz string, since pgtype.Timestamptz) ([]db.ListDashboardRunTimeDailyRow, error) {
@@ -1050,20 +1059,7 @@ func (h *Handler) listDashboardRunTimeDailyWithProjectPermission(ctx context.Con
 	  AND %s
 	GROUP BY DATE(atq.completed_at AT TIME ZONE $3::text)
 	ORDER BY DATE(atq.completed_at AT TIME ZONE $3::text) DESC`, dashboardProjectVisibilityPredicate("i.project_id", "$1", "$2"))
-	rows, err := h.DB.Query(ctx, query, workspaceID, userID, tz, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]db.ListDashboardRunTimeDailyRow, 0)
-	for rows.Next() {
-		var row db.ListDashboardRunTimeDailyRow
-		if err := rows.Scan(&row.Date, &row.TotalSeconds, &row.TaskCount, &row.FailedCount, &row.CancelledCount); err != nil {
-			return nil, err
-		}
-		result = append(result, row)
-	}
-	return result, rows.Err()
+	return readDashboardRollup[db.ListDashboardRunTimeDailyRow](ctx, h.TxStarter, query, workspaceID, userID, tz, since)
 }
 
 func (h *Handler) listDashboardFailuresDailyWithProjectPermission(ctx context.Context, workspaceID pgtype.UUID, userID, tz string, since pgtype.Timestamptz) ([]db.ListDashboardFailuresDailyRow, error) {
@@ -1081,20 +1077,7 @@ func (h *Handler) listDashboardFailuresDailyWithProjectPermission(ctx context.Co
 	  AND %s
 	GROUP BY 1, 2
 	ORDER BY 1 DESC, 2`, dashboardProjectVisibilityPredicate("i.project_id", "$1", "$2"))
-	rows, err := h.DB.Query(ctx, query, workspaceID, userID, tz, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]db.ListDashboardFailuresDailyRow, 0)
-	for rows.Next() {
-		var row db.ListDashboardFailuresDailyRow
-		if err := rows.Scan(&row.Date, &row.FailureReason, &row.TaskCount); err != nil {
-			return nil, err
-		}
-		result = append(result, row)
-	}
-	return result, rows.Err()
+	return readDashboardRollup[db.ListDashboardFailuresDailyRow](ctx, h.TxStarter, query, workspaceID, userID, tz, since)
 }
 
 func (h *Handler) listDashboardFailuresByAgentWithProjectPermission(ctx context.Context, workspaceID pgtype.UUID, userID string, since pgtype.Timestamptz) ([]db.ListDashboardFailuresByAgentRow, error) {
@@ -1112,20 +1095,7 @@ func (h *Handler) listDashboardFailuresByAgentWithProjectPermission(ctx context.
 	  AND %s
 	GROUP BY atq.agent_id, 2
 	ORDER BY atq.agent_id, 2`, dashboardProjectVisibilityPredicate("i.project_id", "$1", "$2"))
-	rows, err := h.DB.Query(ctx, query, workspaceID, userID, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]db.ListDashboardFailuresByAgentRow, 0)
-	for rows.Next() {
-		var row db.ListDashboardFailuresByAgentRow
-		if err := rows.Scan(&row.AgentID, &row.FailureReason, &row.TaskCount); err != nil {
-			return nil, err
-		}
-		result = append(result, row)
-	}
-	return result, rows.Err()
+	return readDashboardRollup[db.ListDashboardFailuresByAgentRow](ctx, h.TxStarter, query, workspaceID, userID, since)
 }
 
 // 2026-08-27 coder(lq): Runtime reports are aggregate read paths, so applying

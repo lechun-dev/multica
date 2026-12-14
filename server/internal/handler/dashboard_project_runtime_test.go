@@ -44,9 +44,10 @@ func TestDashboardProjectRuntimePreservesMeteredCoverage(t *testing.T) {
 			"input_tokens": 0, "output_tokens": 0,
 		})
 	}
+	since := pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true}
 	want, err := testHandler.Queries.ListDashboardAgentRunTime(t.Context(), db.ListDashboardAgentRunTimeParams{
 		WorkspaceID: parseUUID(ws), ProjectID: parseUUID(project),
-		Since: pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true},
+		Since: since,
 	})
 	if err != nil || len(want) != 1 {
 		t.Fatalf("project-scoped baseline: rows=%+v err=%v", want, err)
@@ -66,5 +67,36 @@ func TestDashboardProjectRuntimePreservesMeteredCoverage(t *testing.T) {
 			got.MeteredTaskCount != 1 || got.FailedCount != 1 || got.CancelledCount != 1 {
 			t.Fatalf("project=%q runtime=%+v, want 180 seconds, 3 tasks, 1 metered/failed/cancelled", projectParam, got)
 		}
+	}
+
+	for report, endpoint := range map[string]func(*Handler, http.ResponseWriter, *http.Request){
+		"agent-runtime":     (*Handler).GetDashboardAgentRunTime,
+		"runtime/daily":     (*Handler).GetDashboardRunTimeDaily,
+		"failures/daily":    (*Handler).GetDashboardFailuresDaily,
+		"failures/by-agent": (*Handler).GetDashboardFailuresByAgent,
+	} {
+		t.Run(report, func(t *testing.T) {
+			h := h
+			starter := &issueReadTestStarter{inner: testPool}
+			h.TxStarter = starter
+			req := newRequestAs(reader, http.MethodGet, "/api/dashboard/"+report+"?days=7", nil)
+			req.Header.Set("X-Workspace-ID", ws)
+			var result []map[string]any
+			testutil.Call(t, func(w http.ResponseWriter, r *http.Request) { endpoint(&h, w, r) }, req).Want(http.StatusOK).JSON(&result)
+			if len(result) == 0 || starter.tx == nil || starter.tx.commits != 1 || len(starter.tx.jitValues) != 1 || starter.tx.jitValues[0] != "off" {
+				t.Fatalf("expected a populated dashboard with one committed JIT-free read: rows=%d tx=%+v", len(result), starter.tx)
+			}
+		})
+	}
+	for _, failure := range []string{"setup", "query", "scan", "commit"} {
+		t.Run(failure, func(t *testing.T) {
+			h := h
+			starter := &issueReadTestStarter{inner: testPool, fail: failure}
+			h.TxStarter = starter
+			rows, err := h.listDashboardAgentRunTimeWithProjectPermission(t.Context(), parseUUID(ws), reader, since)
+			if err == nil || rows != nil || starter.tx == nil || starter.tx.rollbacks != 1 {
+				t.Fatalf("failed dashboard must roll back without partial results: rows=%v err=%v", rows, err)
+			}
+		})
 	}
 }

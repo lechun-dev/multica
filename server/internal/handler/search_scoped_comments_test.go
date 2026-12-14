@@ -9,6 +9,10 @@ import (
 	"github.com/multica-ai/multica/server/internal/testutil"
 )
 
+func workspaceCommentSearchReference(query string) string {
+	return strings.Replace(query, " AND c.issue_id IN (SELECT id FROM issue_auth_visible)", "", 1)
+}
+
 func TestSearchScopedCommentsPreserveRankingAndPagination(t *testing.T) {
 	t.Setenv("PROJECT_OWNER_BYPASS_ENABLED", "false")
 	ws := dbfx.Workspace(t, "Scoped search", "search-scoped-comments")
@@ -42,7 +46,7 @@ func TestSearchScopedCommentsPreserveRankingAndPagination(t *testing.T) {
 			}
 			// 2026-12-14 coder(lq): Removing only the input restriction recreates
 			// the workspace-wide comment scan without duplicating ranking SQL.
-			baseline := strings.Replace(query, " AND c.issue_id IN (SELECT id FROM issue_auth_visible)", "", 1)
+			baseline := workspaceCommentSearchReference(query)
 			if want := runCandidateSearchForParity(t, baseline, args); !reflect.DeepEqual(got, want) {
 				t.Fatalf("phrase=%q scoped=%+v workspace-wide=%+v", phrase, got, want)
 			}
@@ -100,7 +104,7 @@ func BenchmarkSearchScopedComments(b *testing.B) {
 		for _, scoped := range []bool{false, true} {
 			sql := query
 			if !scoped {
-				sql = strings.Replace(sql, " AND c.issue_id IN (SELECT id FROM issue_auth_visible)", "", 1)
+				sql = workspaceCommentSearchReference(sql)
 			}
 			b.Run(fmt.Sprintf("%s/scoped_%t", actor.name, scoped), func(b *testing.B) {
 				read := func() {

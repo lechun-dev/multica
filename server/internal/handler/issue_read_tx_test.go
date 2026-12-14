@@ -24,12 +24,11 @@ func TestIssueReadJITIsTransactionLocal(t *testing.T) {
 	if err := conn.QueryRow(ctx, "SHOW jit").Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	h := &Handler{TxStarter: conn}
 	for _, outcome := range []string{"commit", "rollback", "query_error", "cancel"} {
 		t.Run(outcome, func(t *testing.T) {
 			queryCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			tx, err := h.beginIssueRead(queryCtx)
+			tx, err := beginReadWithoutJIT(queryCtx, conn)
 			if err != nil {
 				t.Fatal(err)
 			}

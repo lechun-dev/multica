@@ -7,11 +7,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (h *Handler) beginIssueRead(ctx context.Context) (pgx.Tx, error) {
-	if h.TxStarter == nil {
+func beginReadWithoutJIT(ctx context.Context, starter txStarter) (pgx.Tx, error) {
+	if starter == nil {
 		return nil, errors.New("transaction starter is unavailable")
 	}
-	tx, err := h.TxStarter.Begin(ctx)
+	tx, err := starter.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -662,7 +662,7 @@ func (h *Handler) unreadInboxCountsWithinProjectPermissions(ctx context.Context,
 	)) GROUP BY n.workspace_id`, inboxIssueNotArchivedPredicate("i"), visibilityCTEs)
 	// 2026-12-14 coder(lq): Cross-workspace ACL summaries need the same local
 	// JIT policy as issue lists; never alter the connection's session settings.
-	tx, err := h.beginIssueRead(ctx)
+	tx, err := beginReadWithoutJIT(ctx, h.TxStarter)
 	if err != nil {
 		return nil, err
 	}

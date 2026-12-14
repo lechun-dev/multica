@@ -101,7 +101,7 @@ func effectiveSearchStatementTimeout() time.Duration {
 }
 
 // runSearchQuery executes a search SQL query inside a short-lived read-only
-// transaction with transaction-local timeout and working-memory settings.
+// transaction with local timeout and working-memory settings and no JIT.
 // rowsFn receives each pgx.Rows result and is responsible for scanning and
 // accumulating results before returning; runSearchQuery handles commit /
 // rollback and returns the first error encountered.
@@ -115,7 +115,7 @@ func runSearchQuery(
 	args []any,
 	rowsFn func(pgx.Rows) error,
 ) error {
-	tx, err := txStarter.Begin(ctx)
+	tx, err := beginReadWithoutJIT(ctx, txStarter)
 	if err != nil {
 		return fmt.Errorf("begin search tx: %w", err)
 	}
@@ -142,13 +142,6 @@ func runSearchQuery(
 			return fmt.Errorf("set search work_mem: %w", err)
 		}
 	}
-	// The read-only mode is applied here rather than via TxOptions so we
-	// keep the txStarter interface signature (Begin only) intact. It's
-	// belt-and-suspenders — the search queries only SELECT anyway.
-	if _, err := tx.Exec(ctx, "SET LOCAL transaction_read_only = on"); err != nil {
-		return fmt.Errorf("set search transaction_read_only: %w", err)
-	}
-
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
 		return err
