@@ -259,6 +259,72 @@ func TestCodebuddyExecute_Success(t *testing.T) {
 	}
 }
 
+func TestWorkBuddyExecute(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell-script fixture is POSIX-only")
+	}
+	t.Setenv("CODEBUDDY_AUTH_TOKEN", "inherited-codebuddy-token")
+	t.Setenv("CODEBUDDY_CONFIG_DIR", "inherited-codebuddy-config")
+	for _, tc := range []struct {
+		name   string
+		event  string
+		status string
+		output string
+		err    string
+	}{
+		{
+			name:   "success",
+			event:  `{"type":"result","subtype":"success","session_id":"workbuddy-session","result":"Hello from WorkBuddy"}`,
+			status: "completed",
+			output: "Hello from WorkBuddy",
+		},
+		{
+			name:   "authentication error with exit code zero",
+			event:  `{"type":"result","subtype":"error_during_execution","errors":["Authentication required. Please use /login command to sign in to your account"]}`,
+			status: "failed",
+			err:    "Authentication required. Please use /login command to sign in to your account",
+		},
+		{
+			name:   "startup error",
+			event:  `{"type":"error","message":"could not create project directory"}`,
+			status: "failed",
+			err:    "could not create project directory",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "workbuddy")
+			script := "#!/bin/sh\n" +
+				`test "$CODEBUDDY_FORCE_LITE_WB_BUNDLE" = 1 || exit 10` + "\n" +
+				`test -z "$CODEBUDDY_AUTH_TOKEN" || exit 11` + "\n" +
+				`test "$CODEBUDDY_CONFIG_DIR" = "$EXPECTED_CONFIG_DIR" || exit 12` + "\n" +
+				"IFS= read -r _\n" +
+				"printf '%s\\n' '" + tc.event + "'\n"
+			writeTestExecutable(t, path, []byte(script))
+			backend, err := ResolveBackend("workbuddy", Config{
+				ExecutablePath: path,
+				Env: map[string]string{
+					"CODEBUDDY_CONFIG_DIR": dir,
+					"EXPECTED_CONFIG_DIR":  dir,
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, err := backend.Execute(context.Background(), "say hello", ExecOptions{Timeout: 5 * time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range session.Messages {
+			}
+			result := <-session.Result
+			if result.Status != tc.status || result.Output != tc.output || result.Error != tc.err {
+				t.Fatalf("got status=%q, output=%q, error=%q", result.Status, result.Output, result.Error)
+			}
+		})
+	}
+}
+
 func TestCodebuddyExecute_NotFound(t *testing.T) {
 	t.Parallel()
 

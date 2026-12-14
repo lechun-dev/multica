@@ -2953,7 +2953,9 @@ func (d *Daemon) appendProfileRuntimes(ctx context.Context, workspaceID string, 
 		if resolved == "" {
 			r, err := lookPath(profile.CommandName)
 			if err != nil {
-				if discovered, ok := d.agents()[runtimeType]; ok && discovered.Command == profile.CommandName && discovered.Path != "" {
+				discovered, found := d.agents()[runtimeType]
+				workbuddyDefault := runtimeType == "workbuddy" && profile.CommandName == "workbuddy"
+				if found && discovered.Path != "" && (discovered.Command == profile.CommandName || workbuddyDefault) {
 					resolved = discovered.Path
 					d.logger.Info("custom runtime profile: using discovered provider command path",
 						"workspace_id", workspaceID, "profile_id", profile.ID,

@@ -205,6 +205,24 @@ describe("RuntimeProfilesDialog", () => {
     );
   });
 
+  it("creates a WorkBuddy profile with the default local command", async () => {
+    renderDialog({ intent: "create" });
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.change(screen.getByLabelText("Display name"), {
+      target: { value: "Local WorkBuddy" },
+    });
+    expect(screen.getByLabelText("Command")).toHaveValue("workbuddy");
+    fireEvent.click(screen.getByRole("button", { name: "Create runtime" }));
+    await waitFor(() =>
+      expect(mutationState.createProfile).toHaveBeenCalledWith({
+        display_name: "Local WorkBuddy",
+        runtime_type: "workbuddy",
+        command_name: "workbuddy",
+        fixed_args: [],
+      }),
+    );
+  });
+
   it("parses a pasted command line into fixed_args on create", async () => {
     renderDialog();
 

@@ -1,12 +1,16 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +22,12 @@ import (
 // avoid pipe deadlocks, open stdin for control_request auto-approval,
 // and runContext for zero-timeout = no-deadline semantics.
 type codebuddyBackend struct {
-	cfg Config
+	cfg               Config
+	defaultExecutable string
+	providerLabel     string
 }
+
+const workbuddyCLIHome = ".workbuddy-cli"
 
 // codebuddyBlockedArgs are flags hardcoded by the daemon that must not be
 // overridden by user-configured custom_args. Overriding these would break
@@ -94,12 +102,19 @@ func buildCodebuddyArgs(opts ExecOptions, logger *slog.Logger) []string {
 }
 
 func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts ExecOptions) (*Session, error) {
-	execPath := b.cfg.ExecutablePath
-	if execPath == "" {
-		execPath = "codebuddy"
-	}
+	provider := cmp.Or(b.providerLabel, "codebuddy")
+	execPath := cmp.Or(b.cfg.ExecutablePath, b.defaultExecutable, "codebuddy")
 	if _, err := exec.LookPath(execPath); err != nil {
-		return nil, fmt.Errorf("codebuddy executable not found at %q: %w", execPath, err)
+		return nil, fmt.Errorf("%s executable not found at %q: %w", provider, execPath, err)
+	}
+	isWorkBuddy := b.cfg.provider == "workbuddy"
+	var workbuddyEnv []string
+	if isWorkBuddy {
+		var err error
+		workbuddyEnv, err = buildWorkBuddyEnv(b.cfg.Env)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	timeout := opts.Timeout
@@ -146,31 +161,34 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 	// cross-turn task_notification events. Force CodeBuddy's documented
 	// headless disable so Bash/PowerShell/Agent never take the background
 	// path (CODEBUDDY_CODE_DISABLE_BACKGROUND_TASKS; see CLI headless docs).
-	cmd.Env = buildCodebuddyEnv(b.cfg.Env)
+	cmd.Env = workbuddyEnv
+	if !isWorkBuddy {
+		cmd.Env = buildCodebuddyEnv(b.cfg.Env)
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("codebuddy stdout pipe: %w", err)
+		return nil, fmt.Errorf("%s stdout pipe: %w", provider, err)
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("codebuddy stdin pipe: %w", err)
+		return nil, fmt.Errorf("%s stdin pipe: %w", provider, err)
 	}
 	var closeStdinOnce sync.Once
 	closeStdin := func() { closeStdinOnce.Do(func() { _ = stdin.Close() }) }
 
-	stderrBuf := newStderrTail(newLogWriter(b.cfg.Logger, "[codebuddy:stderr] "), agentStderrTailBytes)
+	stderrBuf := newStderrTail(newLogWriter(b.cfg.Logger, "["+provider+":stderr] "), agentStderrTailBytes)
 	cmd.Stderr = stderrBuf
 
 	if err := startOwnedProcessTree(cmd, b.cfg.Logger); err != nil {
 		closeStdin()
 		cancel()
-		return nil, fmt.Errorf("start codebuddy: %w", err)
+		return nil, fmt.Errorf("start %s: %w", provider, err)
 	}
 
-	b.cfg.Logger.Info("codebuddy started", "pid", cmd.Process.Pid, "cwd", opts.Cwd, "model", opts.Model)
+	b.cfg.Logger.Info(provider+" started", "pid", cmd.Process.Pid, "cwd", opts.Cwd, "model", opts.Model)
 
 	// cmd.Start() succeeded — transfer temp file ownership to the goroutine.
 	mcpFileCleanup = nil
@@ -203,6 +221,7 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 		startTime := time.Now()
 		var lastAssistantText string
 		var finalResultText string
+		var terminalError string
 		sawResult := false
 		resultIsError := false
 		sawBackgroundTask := false
@@ -265,11 +284,25 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 				sawResult = true
 				finalResultText = msg.ResultText
 				resultIsError = msg.IsError
+				if isWorkBuddy {
+					details := workbuddyErrorDetails(msg.Errors)
+					resultIsError = resultIsError || strings.HasPrefix(msg.Subtype, "error") || details != ""
+					if resultIsError {
+						finalResultText = cmp.Or(details, finalResultText)
+					}
+				}
 				sessionID = msg.SessionID
 				if resultUsage := codebuddyResultUsage(msg, opts.Model); len(resultUsage) > 0 {
 					usage = resultUsage
 				}
 				closeStdin()
+			case "error":
+				if isWorkBuddy {
+					var message string
+					_ = json.Unmarshal(msg.Message, &message)
+					terminalError = cmp.Or(workbuddyErrorDetails(msg.Errors), message, provider+" returned an error event")
+					closeStdin()
+				}
 			case "log":
 				if msg.Log != nil {
 					trySend(msgCh, Message{
@@ -302,21 +335,22 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 
 		completionGuardError := ""
 		if sawBackgroundTask {
-			completionGuardError = "codebuddy emitted a background task system event; Multica-managed runs require foreground execution (set CODEBUDDY_CODE_DISABLE_BACKGROUND_TASKS=1)"
+			completionGuardError = provider + " emitted a background task system event; Multica-managed runs require foreground execution (set CODEBUDDY_CODE_DISABLE_BACKGROUND_TASKS=1)"
 		}
 		finalStatus, finalOutput, finalError := finalizeStreamResult(
-			"codebuddy",
+			provider,
 			timeout,
 			runCtx.Err(),
 			writeErr,
 			exitErr,
 			sessionID,
 			streamTerminalState{
-				lastAssistantText: lastAssistantText,
-				finalResultText:   finalResultText,
-				sawResult:         sawResult,
-				resultIsError:     resultIsError,
-				scanErr:           scanErr,
+				lastAssistantText:   lastAssistantText,
+				finalResultText:     finalResultText,
+				sawResult:           sawResult,
+				resultIsError:       resultIsError,
+				terminalReasonError: terminalError,
+				scanErr:             scanErr,
 			},
 			completionGuardError,
 		)
@@ -325,10 +359,10 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 		// rejection phrases often land only on stderr (mirror Claude MUL-4966).
 		stderrTail := stderrBuf.Tail()
 		if finalError != "" {
-			finalError = withAgentStderr(finalError, "codebuddy", stderrTail)
+			finalError = withAgentStderr(finalError, provider, stderrTail)
 		}
 		logStreamProtocolObservation(b.cfg.Logger, streamProtocolObservation{
-			provider:                   "codebuddy",
+			provider:                   provider,
 			cliVersion:                 b.cfg.CLIVersion,
 			model:                      opts.Model,
 			exitCode:                   streamProcessExitCode(exitErr),
@@ -345,12 +379,12 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 			anthropicBaseURLConfigured: strings.TrimSpace(b.cfg.Env["ANTHROPIC_BASE_URL"]) != "",
 		})
 
-		b.cfg.Logger.Info("codebuddy finished", "pid", cmd.Process.Pid, "status", finalStatus, "duration", duration.Round(time.Millisecond).String())
+		b.cfg.Logger.Info(provider+" finished", "pid", cmd.Process.Pid, "status", finalStatus, "duration", duration.Round(time.Millisecond).String())
 
 		resumeRejected := resumeWasRejected(opts.ResumeSessionID, sessionID, finalStatus == "failed", finalError, stderrTail)
 		reportedSessionID := resolveSessionID(opts.ResumeSessionID, sessionID, finalStatus == "failed", finalError, stderrTail)
 		if resumeRejected {
-			b.cfg.Logger.Info("codebuddy resume was rejected; dropping session id and signalling fresh-session retry",
+			b.cfg.Logger.Info(provider+" resume was rejected; dropping session id and signalling fresh-session retry",
 				"requested_resume", opts.ResumeSessionID,
 				"emitted_session", sessionID,
 			)
@@ -547,6 +581,37 @@ func buildCodebuddyEnv(extra map[string]string) []string {
 	return append(buildEnv(extra), codebuddyDisableBackgroundTasksEnv+"=1")
 }
 
+func buildWorkBuddyEnv(extra map[string]string) ([]string, error) {
+	// Keep the independent CLI away from the desktop profile and any
+	// CodeBuddy account or gateway inherited from the daemon.
+	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		key = strings.ToUpper(key)
+		return strings.HasPrefix(key, "CODEBUDDY_") || strings.HasPrefix(key, "ANTHROPIC_")
+	})
+	configDir := extra["CODEBUDDY_CONFIG_DIR"]
+	if configDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("resolve WorkBuddy CLI home: %w", err)
+		}
+		configDir = filepath.Join(home, workbuddyCLIHome)
+	}
+	return append(mergeEnv(inherited, extra),
+		"CODEBUDDY_CONFIG_DIR="+configDir,
+		"CODEBUDDY_FORCE_LITE_WB_BUNDLE=1",
+		codebuddyDisableBackgroundTasksEnv+"=1",
+	), nil
+}
+
+func workbuddyErrorDetails(raw json.RawMessage) string {
+	var errors []string
+	if json.Unmarshal(raw, &errors) != nil {
+		return ""
+	}
+	return strings.TrimSpace(strings.Join(errors, "\n"))
+}
+
 // codebuddySystemIsBackgroundTask reports CodeBuddy's real background-task
 // system subtypes (not Claude's async_launched tool_result).
 func codebuddySystemIsBackgroundTask(subtype string) bool {
@@ -573,6 +638,7 @@ type codebuddySDKMessage struct {
 	// shipped @tencent-ai/codebuddy-code 2.150.0 protocol.
 	ResultText string                               `json:"result,omitempty"`
 	IsError    bool                                 `json:"is_error,omitempty"`
+	Errors     json.RawMessage                      `json:"errors,omitempty"`
 	DurationMs float64                              `json:"duration_ms,omitempty"`
 	NumTurns   int                                  `json:"num_turns,omitempty"`
 	Usage      *codebuddyUsage                      `json:"usage,omitempty"`

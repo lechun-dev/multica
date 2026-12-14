@@ -762,7 +762,9 @@ function ProfileDetailsForm({
     displayName: profile?.display_name ?? "",
     commandLine: profile
       ? formatCommandLine(profile.command_name, profile.fixed_args)
-      : "",
+      : family === "workbuddy"
+        ? "workbuddy"
+        : "",
     description: profile?.description ?? "",
   });
   const [errors, setErrors] = useState<ProfileFormErrorField[]>([]);

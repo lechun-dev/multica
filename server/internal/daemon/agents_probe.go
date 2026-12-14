@@ -213,6 +213,14 @@ var probeAgentCLIs = func() map[string]AgentEntry {
 		modelEnv := desc.EnvPrefix + "_MODEL"
 		if e, ok := probe(pathEnv, desc.DefaultCommand, modelEnv); ok {
 			agents[desc.ID] = e
+		} else if desc.ID == "workbuddy" {
+			if path, ok := automaticWorkBuddyBundle(desc.DefaultCommand); ok {
+				agents[desc.ID] = AgentEntry{
+					Path:    path,
+					Command: desc.DefaultCommand,
+					Model:   strings.TrimSpace(os.Getenv(modelEnv)),
+				}
+			}
 		}
 	}
 	if e, ok := probe("MULTICA_CURSOR_PATH", "cursor-agent", "MULTICA_CURSOR_MODEL"); ok {

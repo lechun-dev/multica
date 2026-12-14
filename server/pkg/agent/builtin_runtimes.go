@@ -97,6 +97,18 @@ var BuiltinRuntimes = []BuiltinRuntime{
 		ProviderLabel:     "omp",
 		ModelDiscovery:    discoverOmpModels,
 	},
+	{
+		ID:                "workbuddy",
+		ProtocolFamily:    "codebuddy",
+		DefaultCommand:    "workbuddy",
+		EnvPrefix:         "MULTICA_WORKBUDDY",
+		DisplayName:       "WorkBuddy",
+		SkillsDir:         ".codebuddy/skills",
+		UserSkillsDir:     workbuddyCLIHome + "/skills",
+		LaunchHeader:      "WorkBuddy (stream-json)",
+		DefaultExecutable: "workbuddy",
+		ProviderLabel:     "workbuddy",
+	},
 }
 
 // BuiltinRuntimeByID returns the descriptor for the given runtime identity,
@@ -140,6 +152,11 @@ type backendOverrideApplicator interface {
 // providerLabel fields. The method is defined here (not in pi.go) to keep
 // the descriptor→backend contract in one file.
 func (b *piBackend) applyBuiltinRuntimeOverrides(desc BuiltinRuntime) {
+	b.defaultExecutable = desc.DefaultExecutable
+	b.providerLabel = desc.ProviderLabel
+}
+
+func (b *codebuddyBackend) applyBuiltinRuntimeOverrides(desc BuiltinRuntime) {
 	b.defaultExecutable = desc.DefaultExecutable
 	b.providerLabel = desc.ProviderLabel
 }
