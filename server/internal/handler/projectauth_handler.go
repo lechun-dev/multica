@@ -994,10 +994,15 @@ func (h *Handler) listDashboardUsageByAgentWithProjectPermission(ctx context.Con
 }
 
 func (h *Handler) listDashboardAgentRunTimeWithProjectPermission(ctx context.Context, workspaceID pgtype.UUID, userID string, since pgtype.Timestamptz) ([]db.ListDashboardAgentRunTimeRow, error) {
+	// 2026-12-14 coder(lq): Keep the projection aligned with the project-scoped
+	// rollup: usage-row existence counts a task once, including zero-token runs.
 	query := fmt.Sprintf(`SELECT
 		atq.agent_id,
-		COALESCE(SUM(EXTRACT(EPOCH FROM (atq.completed_at - atq.started_at)))::bigint, 0)::bigint,
+		COALESCE(SUM(EXTRACT(EPOCH FROM (atq.completed_at - atq.started_at)))::bigint, 0)::bigint AS total_seconds,
 		COUNT(*)::int,
+		COUNT(*) FILTER (WHERE EXISTS (
+			SELECT 1 FROM task_usage tu WHERE tu.task_id = atq.id
+		))::int,
 		COUNT(*) FILTER (WHERE atq.status = 'failed')::int,
 		COUNT(*) FILTER (WHERE atq.status = 'cancelled')::int
 	FROM agent_task_queue atq
@@ -1019,7 +1024,7 @@ func (h *Handler) listDashboardAgentRunTimeWithProjectPermission(ctx context.Con
 	result := make([]db.ListDashboardAgentRunTimeRow, 0)
 	for rows.Next() {
 		var row db.ListDashboardAgentRunTimeRow
-		if err := rows.Scan(&row.AgentID, &row.TotalSeconds, &row.TaskCount, &row.FailedCount, &row.CancelledCount); err != nil {
+		if err := rows.Scan(&row.AgentID, &row.TotalSeconds, &row.TaskCount, &row.MeteredTaskCount, &row.FailedCount, &row.CancelledCount); err != nil {
 			return nil, err
 		}
 		result = append(result, row)
