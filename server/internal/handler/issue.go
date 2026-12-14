@@ -954,6 +954,13 @@ func buildSearchQueryWithWorkspaceScope(phrase string, terms []string, queryNum 
 	// that keeps the long comment body lowercased once per row. Future indexable
 	// text predicates must stay outside this projection-only fence so an index on
 	// LOWER(c.content) can still match them.
+	commentWhere := "c.workspace_id = " + wsParam
+	if projectUserParam != "" {
+		// 2026-12-14 coder(lq): Reuse the already-filtered ACL set before
+		// normalizing comment bodies. Excluded issues cannot reach the ranked
+		// join, but all comments of each visible issue still participate.
+		commentWhere += " AND c.issue_id IN (SELECT id FROM issue_auth_visible)"
+	}
 	commentMatchesCTE := fmt.Sprintf(`comment_matches AS MATERIALIZED (
 		SELECT *
 		FROM (
@@ -963,13 +970,13 @@ func buildSearchQueryWithWorkspaceScope(phrase string, terms []string, queryNum 
 				SELECT LOWER(c.content) AS lowered
 				OFFSET 0
 			) lowered_comment
-			WHERE c.workspace_id = %s
+			WHERE %s
 			GROUP BY c.issue_id
 		) aggregated_comments
 		WHERE %s
 	)`,
 		strings.Join(commentFlagColumns, ",\n\t\t\t\t"),
-		wsParam,
+		commentWhere,
 		strings.Join(commentCandidateFlags, " OR "),
 	)
 

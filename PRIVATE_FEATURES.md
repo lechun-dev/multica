@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-14: Permission-filtered task search restricts comment normalization and aggregation to the statement's materialized visible-task set. Every comment of an eligible task still participates, preserving cross-comment matches, ranking, snippets and pagination without reading inaccessible-task comment bodies into the match projection. Coverage: `TestSearchScopedCommentsPreserveRankingAndPagination`.
+
 2026-12-14: Shared visibility candidates reuse their unique IDs when adding missing direct parents, avoiding a wide-row deduplication step. Child-progress authorization skips branches containing only archived children while retaining archived parents and their own direct-parent Base when active descendants need them. Result totals and direct-parent-only inheritance are unchanged. Coverage: `TestIssueVisibilityBaseCandidatesContainEachParentOnce`, `TestChildIssueProgressSkipsArchivedBranchesWithoutLosingParentAccess` and the shared visibility policy regressions.
 
 2026-12-14: Cross-workspace unread summaries use the shared read-only transaction with transaction-local JIT disabled, matching issue-list reads without changing pooled connection settings. Setup, query, scan and commit errors return no partial counts, and every exit cleans up the transaction. Coverage: `TestUnreadSummaryUsesLocalJIT`.
