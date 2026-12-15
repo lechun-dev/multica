@@ -108,6 +108,7 @@ var BuiltinRuntimes = []BuiltinRuntime{
 		LaunchHeader:      "WorkBuddy (stream-json)",
 		DefaultExecutable: "workbuddy",
 		ProviderLabel:     "workbuddy",
+		ModelDiscovery:    discoverWorkBuddyModels,
 	},
 }
 

@@ -30,12 +30,14 @@ import { useT } from "../../i18n";
 // needs when their runtime could not enumerate anything (MUL-6606).
 export function ModelDropdown({
   runtimeId,
+  runtimeProvider,
   runtimeOnline,
   value,
   onChange,
   disabled,
 }: {
   runtimeId: string | null;
+  runtimeProvider: string | undefined;
   runtimeOnline: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -46,7 +48,7 @@ export function ModelDropdown({
   const [search, setSearch] = useState("");
 
   const workspaceId = useWorkspaceId();
-  const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline);
+  const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline, runtimeProvider);
 
   const supported = modelsQuery.supported;
   const models = modelsQuery.models;
@@ -100,7 +102,9 @@ export function ModelDropdown({
     (disabled
       ? t(($) => $.model_dropdown.select_runtime_first)
       : runtimeOnline
-        ? t(($) => $.model_dropdown.default_provider)
+        ? runtimeProvider === "workbuddy"
+          ? t(($) => $.pickers.workbuddy_default)
+          : t(($) => $.model_dropdown.default_provider)
         : t(($) => $.model_dropdown.runtime_offline_manual));
 
   if (!supported && !modelsQuery.isCatalogLoading) {
@@ -172,6 +176,11 @@ export function ModelDropdown({
             />
           </div>
           <div className="max-h-72 overflow-y-auto p-1">
+            {runtimeProvider === "workbuddy" && models.some((model) => model.catalogSource === "builtin") && (
+              <p className="px-2 py-1.5 text-caption text-muted-foreground">
+                {t(($) => $.pickers.workbuddy_hint)}
+              </p>
+            )}
             {modelsQuery.configurationError && (
               <div role="alert" className="px-3 py-3 text-caption text-muted-foreground">
                 {t(($) => $.pickers.model_configuration_failed)}
@@ -205,7 +214,7 @@ export function ModelDropdown({
                       <div className="flex items-center gap-2">
                         <span className="truncate font-medium">{m.label}</span>
                         <span className="shrink-0 text-micro text-muted-foreground">
-                          {m.catalogSource === "runtime" ? t(($) => $.pickers.model_source_cli) : t(($) => $.pickers.model_source_configured)}
+                          {m.catalogSource === "desktop" ? t(($) => $.pickers.model_source_desktop) : m.catalogSource === "configured" ? t(($) => $.pickers.model_source_configured) : m.catalogSource === "builtin" ? t(($) => $.pickers.model_source_builtin) : t(($) => $.pickers.model_source_cli)}
                         </span>
                       </div>
                       {m.label !== m.id && (
@@ -278,7 +287,7 @@ export function ModelDropdown({
                 onClick={() => select("")}
                 className="mt-1 flex w-full items-center gap-2 border-t border-border px-3 py-2 text-left text-caption text-muted-foreground transition-colors hover:bg-accent/50"
               >
-                {t(($) => $.model_dropdown.clear_full)}
+                {runtimeProvider === "workbuddy" ? t(($) => $.pickers.workbuddy_default) : t(($) => $.model_dropdown.clear_full)}
               </button>
             )}
           </div>

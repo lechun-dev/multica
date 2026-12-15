@@ -1,21 +1,32 @@
 import type { RuntimeModel, WorkspaceRuntimeModel } from "../types";
 
 export type RuntimeCatalogModel = RuntimeModel & {
-  catalogSource: "runtime" | "configured";
+  catalogSource: "runtime" | "configured" | "builtin" | "desktop";
 };
 
-// 2026-10-09 coder(lq): System configuration is a shared candidate catalog,
-// not proof of CLI/account support. Preserve opaque IDs and live capabilities.
+// The CLI can advertise the same literal ID as a configured row. Prefer its
+// capabilities, but never treat server-merged workspace rows as live results.
 export function mergeRuntimeModelCatalog(
+  runtimeProvider: string | undefined,
   discovered: RuntimeModel[] | undefined,
   configured: WorkspaceRuntimeModel[] | undefined,
 ): RuntimeCatalogModel[] {
   const models = new Map<string, RuntimeCatalogModel>();
   for (const model of discovered ?? []) {
-    if (!models.has(model.id)) models.set(model.id, { ...model, catalogSource: "runtime" });
+    if (model.catalog_source === "configured" || models.has(model.id)) continue;
+    // WorkBuddy's initialize response lists presets from the installed package.
+    // It succeeds even when the CLI has no authorization to execute a task.
+    if (runtimeProvider === "workbuddy" && model.provider === "workbuddy-desktop") {
+      models.set(model.id, { ...model, provider: "WorkBuddy", catalogSource: "desktop" });
+      continue;
+    }
+    const source = runtimeProvider === "workbuddy" && model.provider === "workbuddy"
+      ? "builtin"
+      : model.catalog_source ?? "runtime";
+    models.set(model.id, { ...model, catalogSource: source });
   }
   for (const model of configured ?? []) {
-    if (!model.enabled || models.has(model.model_id)) continue;
+    if (model.runtime_provider !== runtimeProvider || !model.enabled || models.has(model.model_id)) continue;
     models.set(model.model_id, {
       catalogSource: "configured",
       id: model.model_id,

@@ -279,10 +279,11 @@ func TestWorkBuddyExecute(t *testing.T) {
 			output: "Hello from WorkBuddy",
 		},
 		{
-			name:   "authentication error with exit code zero",
-			event:  `{"type":"result","subtype":"error_during_execution","errors":["Authentication required. Please use /login command to sign in to your account"]}`,
+			name: "authentication error with exit code zero",
+			event: `{"type":"assistant","message":{"content":[{"type":"text","text":"Authentication required. Please use /login command to sign in to your account"}]}}
+{"type":"result","subtype":"error_during_execution","errors":["Authentication required. Please use /login command to sign in to your account"]}`,
 			status: "failed",
-			err:    "Authentication required. Please use /login command to sign in to your account",
+			err:    workbuddyLoginHint,
 		},
 		{
 			name:   "startup error",
@@ -315,7 +316,14 @@ func TestWorkBuddyExecute(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for range session.Messages {
+			var assistant string
+			for message := range session.Messages {
+				if message.Type == MessageText {
+					assistant += message.Content
+				}
+			}
+			if tc.err == workbuddyLoginHint && assistant != workbuddyLoginHint {
+				t.Fatalf("unexpected assistant message: %q", assistant)
 			}
 			result := <-session.Result
 			if result.Status != tc.status || result.Output != tc.output || result.Error != tc.err {

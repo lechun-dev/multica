@@ -3167,10 +3167,33 @@ const RuntimeModelServiceTierSchema = z.object({
   description: z.string().optional(),
 }).loose();
 
+// Missing ownership must never promote a row to every runtime. Empty
+// capability arrays can arrive as null after a Go slice round trip.
+export const WorkspaceRuntimeModelSchema = z.object({
+  id: z.string().min(1),
+  workspace_id: z.string().min(1),
+  runtime_provider: z.string().min(1),
+  model_id: z.string().min(1),
+  display_name: z.string(),
+  model_provider: z.string().default(""),
+  description: z.string().default(""),
+  thinking_levels: z.array(RuntimeModelThinkingLevelSchema).nullish().transform((value) => value ?? []),
+  default_thinking_level: z.string().default(""),
+  service_tiers: z.array(RuntimeModelServiceTierSchema).nullish().transform((value) => value ?? []),
+  supports_explicit_standard_service_tier: z.boolean().default(false),
+  enabled: z.boolean().default(false),
+  sort_order: z.number().default(0),
+  created_at: z.string().default(""),
+  updated_at: z.string().default(""),
+}).loose();
+
+export const WorkspaceRuntimeModelListSchema = z.array(WorkspaceRuntimeModelSchema);
+
 // A model entry with no `id` is unselectable — `onChange(m.id)` would persist
 // an empty model — so `id` is required and a malformed entry drops the whole
 // response to the fallback rather than rendering a dead row.
 const RuntimeModelSchema = z.object({
+  catalog_source: z.enum(["configured", "builtin", "runtime"]).optional().catch(undefined),
   id: z.string(),
   label: z.string().default(""),
   provider: z.string().optional(),

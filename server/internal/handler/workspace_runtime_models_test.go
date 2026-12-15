@@ -17,7 +17,7 @@ import (
 
 func TestInitiateListModels_ConfiguredCatalogReturnsImmediately(t *testing.T) {
 	for _, tc := range []struct{ provider, status string }{
-		{"codex", "online"}, {"dsh", "online"}, {"dsh", "offline"},
+		{"codex", "online"}, {"dsh", "online"}, {"dsh", "offline"}, {"workbuddy", "online"},
 	} {
 		t.Run(tc.provider+"_"+tc.status, func(t *testing.T) {
 			testConfiguredCatalogReturnsImmediately(t, tc.provider, tc.status)
@@ -41,23 +41,23 @@ func testConfiguredCatalogReturnsImmediately(t *testing.T, provider, status stri
 	`, testWorkspaceID, testUserID, provider, status).Scan(&runtimeID); err != nil {
 		t.Fatalf("insert runtime: %v", err)
 	}
-	modelID := "configured-immediate-model-test"
+	modelID := "configured-immediate-" + uuid.NewString()
 	if _, err := testPool.Exec(ctx, `
 		INSERT INTO workspace_runtime_model (
 			workspace_id, runtime_provider, model_id, display_name, model_provider,
 			description, thinking_levels, default_thinking_level, service_tiers,
 			supports_explicit_standard_service_tier, enabled, sort_order
 		)
-		VALUES ($1, 'codex', $2, 'Configured Immediate Model', 'test', '',
+		VALUES ($1, $3, $2, 'Configured Immediate Model', 'test', '',
 			'[{"value":"low","label":"Low"}]'::jsonb, 'low', '[]'::jsonb,
 			false, true, 9999)
 		ON CONFLICT (workspace_id, runtime_provider, model_id)
 		DO UPDATE SET enabled = true
-	`, testWorkspaceID, modelID); err != nil {
+	`, testWorkspaceID, modelID, provider); err != nil {
 		t.Fatalf("insert configured model: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM workspace_runtime_model WHERE workspace_id = $1 AND runtime_provider = 'codex' AND model_id = $2`, testWorkspaceID, modelID)
+		testPool.Exec(context.Background(), `DELETE FROM workspace_runtime_model WHERE workspace_id = $1 AND runtime_provider = $3 AND model_id = $2`, testWorkspaceID, modelID, provider)
 		testPool.Exec(context.Background(), `DELETE FROM agent_runtime WHERE id = $1`, runtimeID)
 	})
 
@@ -82,7 +82,7 @@ func testConfiguredCatalogReturnsImmediately(t *testing.T, provider, status stri
 	}
 	var found bool
 	for _, model := range response.Models {
-		if model.ID == modelID {
+		if model.ID == modelID && model.CatalogSource == "configured" {
 			found = true
 			break
 		}
@@ -100,6 +100,32 @@ func testConfiguredCatalogReturnsImmediately(t *testing.T, provider, status stri
 		}
 	} else if pending || recorder.count() != 0 {
 		t.Fatalf("offline catalog must not enqueue discovery: pending=%v hints=%d", pending, recorder.count())
+	}
+}
+
+func TestWorkspaceRuntimeModelIsolation(t *testing.T) {
+	id := uuid.NewString()
+	for _, provider := range []string{"dsh", "workbuddy", "codex"} {
+		dbfx.Insert(t, "workspace_runtime_model", testutil.Cols{
+			"workspace_id": testWorkspaceID, "runtime_provider": provider, "model_id": id,
+			"display_name": provider, "model_provider": "deepseek", "enabled": provider != "codex",
+		})
+	}
+	for _, provider := range []string{"dsh", "workbuddy", "codex", "codebuddy"} {
+		models, _ := testHandler.workspaceModelCatalog(context.Background(), parseUUID(testWorkspaceID), provider, []ModelEntry{{ID: "live"}}, true)
+		var labels []string
+		for _, model := range models {
+			if model.ID == id {
+				labels = append(labels, model.Label)
+			}
+		}
+		if provider == "dsh" || provider == "workbuddy" {
+			if len(labels) != 1 || labels[0] != provider {
+				t.Errorf("%s saw %v", provider, labels)
+			}
+		} else if len(labels) != 0 {
+			t.Errorf("%s saw unrelated or disabled models: %v", provider, labels)
+		}
 	}
 }
 
@@ -277,14 +303,14 @@ func TestConfiguredModelCanBeDisabledAndDeletedWhileUsed(t *testing.T) {
 				})
 				agentID = dbfx.Agent(t, "Catalog consumer", runtimeID, testutil.Cols{"model": modelID})
 			}
-			request := withURLParam(withURLParam(newRequest(http.MethodPatch, "/", map[string]any{"enabled": false}), "id", testWorkspaceID), "modelId", rowID)
+			request := testutil.WithURLParams(newRequest(http.MethodPatch, "/", map[string]any{"enabled": false}), "id", testWorkspaceID, "modelId", rowID)
 			testutil.Call(t, testHandler.UpdateWorkspaceRuntimeModel, request).Want(http.StatusOK)
 			var enabled bool
 			dbfx.QueryRow(t, "SELECT enabled FROM workspace_runtime_model WHERE id=$1", rowID).Scan(&enabled)
 			if enabled {
 				t.Fatal("model remains enabled")
 			}
-			request = withURLParam(withURLParam(newRequest(http.MethodDelete, "/", nil), "id", testWorkspaceID), "modelId", rowID)
+			request = testutil.WithURLParams(newRequest(http.MethodDelete, "/", nil), "id", testWorkspaceID, "modelId", rowID)
 			testutil.Call(t, testHandler.DeleteWorkspaceRuntimeModel, request).Want(http.StatusNoContent)
 			var count int
 			dbfx.QueryRow(t, "SELECT count(*) FROM workspace_runtime_model WHERE id=$1", rowID).Scan(&count)
@@ -318,7 +344,7 @@ func TestConfiguredModelIDCanBeEdited(t *testing.T) {
 	agentID := dbfx.Agent(t, "Existing model consumer", runtimeID, testutil.Cols{"model": oldID})
 	patch := func(workspace string, payload map[string]any, status int) {
 		t.Helper()
-		request := withURLParam(withURLParam(newRequest(http.MethodPatch, "/", payload), "id", workspace), "modelId", rowID)
+		request := testutil.WithURLParams(newRequest(http.MethodPatch, "/", payload), "id", workspace, "modelId", rowID)
 		testutil.Call(t, testHandler.UpdateWorkspaceRuntimeModel, request).Want(status)
 	}
 	patch(testWorkspaceID, map[string]any{"model_id": " " + newID + " "}, http.StatusOK)
@@ -339,7 +365,17 @@ func TestConfiguredModelIDCanBeEdited(t *testing.T) {
 	patch(testWorkspaceID, map[string]any{"model_id": duplicateID}, http.StatusConflict)
 	patch(testWorkspaceID, map[string]any{"model_id": "   "}, http.StatusBadRequest)
 	patch(testWorkspaceID, map[string]any{"model_id": strings.Repeat("x", 121)}, http.StatusBadRequest)
-	patch(testWorkspaceID, map[string]any{"runtime_provider": "dsh"}, http.StatusBadRequest)
+	patch(testWorkspaceID, map[string]any{"runtime_provider": "unknown"}, http.StatusBadRequest)
+	patch(testWorkspaceID, map[string]any{"runtime_provider": "qwenpaw"}, http.StatusBadRequest)
+	patch(testWorkspaceID, map[string]any{"runtime_provider": "dsh"}, http.StatusOK)
+	var provider string
+	dbfx.QueryRow(t, "SELECT runtime_provider FROM workspace_runtime_model WHERE id=$1", rowID).Scan(&provider)
+	if provider != "dsh" {
+		t.Fatalf("provider was not changed: %s", provider)
+	}
+	patch(testWorkspaceID, map[string]any{"runtime_provider": "workbuddy", "model_id": duplicateID}, http.StatusOK)
+	patch(testWorkspaceID, map[string]any{"runtime_provider": "codex"}, http.StatusConflict)
+	patch(testWorkspaceID, map[string]any{"model_id": newID}, http.StatusOK)
 	patch(uuid.NewString(), map[string]any{"model_id": oldID}, http.StatusNotFound)
 	patch(testWorkspaceID, map[string]any{"enabled": false}, http.StatusOK)
 	dbfx.QueryRow(t, "SELECT model_id FROM workspace_runtime_model WHERE id=$1", rowID).Scan(&stored)

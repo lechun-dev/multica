@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { WorkspaceRuntimeModel } from "@multica/core/types";
 import { renderWithI18n } from "../../test/i18n";
 import { RuntimeModelsTab } from "./runtime-models-tab";
@@ -32,6 +33,43 @@ function openEdit() {
 
 // 2026-10-09 coder(lq): CLI IDs are editable values; the request still addresses the same stable catalog row UUID.
 describe("runtime model ID editing", () => {
+  it("filters by runtime and preselects it for new entries", async () => {
+    renderWithI18n(<RuntimeModelsTab />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "Filter by runtime" }));
+    await user.click(await screen.findByRole("option", { name: "WorkBuddy" }));
+    expect(screen.queryByText("Flash")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add model" }));
+    expect(screen.getByLabelText("Runtime type")).toHaveTextContent("WorkBuddy");
+  });
+
+  it("requires a runtime and submits it separately from the model provider", async () => {
+    renderWithI18n(<RuntimeModelsTab />);
+    const user = userEvent.setup();
+    fireEvent.click(screen.getByRole("button", { name: "Add model" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByLabelText("Runtime type"));
+    await user.click(await screen.findByRole("option", { name: "WorkBuddy" }));
+    fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: "my-model" } });
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "My model" } });
+    fireEvent.change(screen.getByLabelText("Model provider"), { target: { value: "gateway" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      runtime_provider: "workbuddy", model_provider: "gateway", model_id: "my-model",
+    })));
+  });
+
+  it("reassigns an existing model independently of its vendor", async () => {
+    openEdit();
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Runtime type"));
+    await user.click(await screen.findByRole("option", { name: "DeepSeek Harness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      modelId: model.id, runtime_provider: "dsh", model_provider: "deepseek",
+    })));
+  });
+
   it("allows an opaque CLI ID to be edited and saved unchanged", async () => {
     const input = openEdit();
     expect(input).toBeEnabled();

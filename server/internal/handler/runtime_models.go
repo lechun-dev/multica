@@ -92,6 +92,7 @@ type ModelListRequest struct {
 // field, which is fine: the UI hides the selector and the agent runs
 // with the runtime default.
 type ModelEntry struct {
+	CatalogSource                       string             `json:"catalog_source,omitempty"`
 	ID                                  string             `json:"id"`
 	Label                               string             `json:"label"`
 	Provider                            string             `json:"provider,omitempty"`
@@ -357,7 +358,7 @@ func (h *Handler) InitiateListModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	configured, err := h.enabledWorkspaceRuntimeModels(r.Context(), rt.WorkspaceID)
+	configured, err := h.enabledWorkspaceRuntimeModels(r.Context(), rt.WorkspaceID, rt.Provider)
 	if err != nil {
 		slog.Warn("workspace runtime model catalog read failed", "error", err, "workspace_id", uuidToString(rt.WorkspaceID), "runtime_provider", rt.Provider)
 	} else if !force && len(configured) > 0 {
@@ -494,7 +495,7 @@ func (h *Handler) workspaceModelCatalog(ctx context.Context, workspaceID pgtype.
 	if len(discovered) == 0 && len(base) > 0 {
 		slog.Warn("runtime reported an empty model catalog; using server fallback", "workspace_id", uuidToString(workspaceID), "runtime_provider", runtimeProvider)
 	}
-	configured, err := h.enabledWorkspaceRuntimeModels(ctx, workspaceID)
+	configured, err := h.enabledWorkspaceRuntimeModels(ctx, workspaceID, runtimeProvider)
 	if err != nil {
 		slog.Warn("workspace runtime model catalog read failed", "error", err, "workspace_id", uuidToString(workspaceID), "runtime_provider", runtimeProvider)
 		return base, supported
@@ -503,20 +504,10 @@ func (h *Handler) workspaceModelCatalog(ctx context.Context, workspaceID pgtype.
 	return models, supported || len(configured) > 0
 }
 
-func (h *Handler) enabledWorkspaceRuntimeModels(ctx context.Context, workspaceID pgtype.UUID) ([]db.WorkspaceRuntimeModel, error) {
-	// 2026-10-09 coder(lq): Configured models are workspace-wide candidates,
-	// independent of the selected CLI. Runtime/account support is checked at execution.
-	models, err := h.Queries.ListWorkspaceRuntimeModels(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	enabled := make([]db.WorkspaceRuntimeModel, 0, len(models))
-	for _, model := range models {
-		if model.Enabled {
-			enabled = append(enabled, model)
-		}
-	}
-	return enabled, nil
+func (h *Handler) enabledWorkspaceRuntimeModels(ctx context.Context, workspaceID pgtype.UUID, provider string) ([]db.WorkspaceRuntimeModel, error) {
+	return h.Queries.ListEnabledWorkspaceRuntimeModelsByProvider(ctx, db.ListEnabledWorkspaceRuntimeModelsByProviderParams{
+		WorkspaceID: workspaceID, RuntimeProvider: provider,
+	})
 }
 
 func runtimeModelCatalogBase(runtimeProvider string, discovered []ModelEntry, supported bool) []ModelEntry {
@@ -534,6 +525,7 @@ func modelEntriesFromAgentModels(models []agent.Model) []ModelEntry {
 	entries := make([]ModelEntry, 0, len(models))
 	for _, model := range models {
 		entry := ModelEntry{
+			CatalogSource:                       "builtin",
 			ID:                                  model.ID,
 			Label:                               model.Label,
 			Provider:                            model.Provider,
@@ -580,6 +572,7 @@ func mergeWorkspaceRuntimeModels(discovered []ModelEntry, configured []db.Worksp
 	for _, model := range configured {
 		response := workspaceRuntimeModelResponseFor(model)
 		entry := ModelEntry{
+			CatalogSource:                       "configured",
 			ID:                                  response.ModelID,
 			Label:                               response.DisplayName,
 			Provider:                            response.ModelProvider,
@@ -651,6 +644,13 @@ func (h *Handler) ReportModelListResult(w http.ResponseWriter, r *http.Request) 
 		supported := true
 		if body.Supported != nil {
 			supported = *body.Supported
+		}
+		// The daemon supplies only discovery results. Workspace rows are added here.
+		for i := range body.Models {
+			body.Models[i].CatalogSource = ""
+			if body.Fallback {
+				body.Models[i].CatalogSource = "builtin"
+			}
 		}
 		if err := h.ModelListStore.Complete(r.Context(), requestID, body.Models, supported); err != nil {
 			// Surface the store failure as 5xx so the daemon can retry instead

@@ -10,9 +10,17 @@ export function useRuntimeModelCatalog(
   workspaceId: string,
   runtimeId: string | null,
   runtimeOnline: boolean,
+  runtimeProvider: string | undefined,
 ) {
   // 2026-10-09 coder(lq): Default picker opens must stay usable from configured/cache catalogs; live daemon discovery is best-effort background refresh.
-  const discovery = useQuery(runtimeModelsOptions(runtimeOnline ? runtimeId : null));
+  // Bypass server snapshots and configured-only responses for WorkBuddy so
+  // that the picker requests the currently connected WorkBuddy catalog.
+  const discovery = useQuery({
+    ...runtimeModelsOptions(runtimeOnline ? runtimeId : null, {
+      force: runtimeProvider === "workbuddy",
+    }),
+    meta: { runtimeProvider },
+  });
   // 2026-10-09 coder(lq): Fetch configuration independently so slow/failed
   // discovery and offline runtimes never hide the workspace's configured list.
   const configured = useQuery({
@@ -20,8 +28,8 @@ export function useRuntimeModelCatalog(
     enabled: Boolean(workspaceId && runtimeId),
   });
   const models = useMemo(
-    () => mergeRuntimeModelCatalog(discovery.data?.models, configured.data),
-    [discovery.data?.models, configured.data],
+    () => mergeRuntimeModelCatalog(runtimeProvider, discovery.data?.models, configured.data),
+    [runtimeProvider, discovery.data?.models, configured.data],
   );
   return {
     isLoading: discovery.isLoading,
@@ -30,7 +38,7 @@ export function useRuntimeModelCatalog(
     models,
     supported:
       discovery.data?.supported !== false ||
-      configured.data?.some((model) => model.enabled) === true,
+      models.length > 0,
     isCatalogLoading: discovery.isLoading || configured.isLoading,
     configurationError: configured.error,
   };

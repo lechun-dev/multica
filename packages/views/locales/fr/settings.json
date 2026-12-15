@@ -1268,6 +1268,22 @@
       "reconnect_failed": "Impossible de reconnecter le démon",
       "try_again_moment": "Veuillez réessayer dans un instant.",
       "try_again": "Veuillez réessayer.",
+      "workbuddy": {
+        "connect": "Autoriser la connexion",
+        "disconnect": "Revenir au CLI",
+        "notice": "Les tâches WorkBuddy de ce Mac utiliseront le compte connecté avec les autorisations par défaut. Mission peut ouvrir WorkBuddy avec un port de débogage accessible aux autres processus locaux. Après le retour au CLI, quittez WorkBuddy pour fermer le port.",
+        "cli": "CLI autonome actif. La connexion à l’application ne donne pas accès au CLI.",
+        "ready": "WorkBuddy est connecté. Choisissez un modèle du compte à la création de l’agent.",
+        "ordinary": "Enregistrez votre travail, quittez WorkBuddy puis autorisez la connexion.",
+        "offline": "Connexion perdue. Reconnectez-vous.",
+        "account": "Compte modifié. Revenez au CLI avant de connecter le nouveau compte.",
+        "login": "Connectez-vous à WorkBuddy puis réessayez.",
+        "missing": "Installez WorkBuddy AI dans Applications.",
+        "unsupported": "Signature ou SDK non vérifié. Mettez Mission à jour.",
+        "unsafe": "Processus ou fenêtre non vérifiés. Quittez toutes les instances de WorkBuddy puis réessayez.",
+        "profile": "Connectez-vous à Mission et démarrez le runtime local.",
+        "error": "Vérification impossible. Réessayez."
+      },
       "dsh_ready": "DSH CLI est prêt via ACP officiel. MissionOS sélectionne automatiquement son lanceur pour le service local.",
       "dsh_not_installed": "DSH est introuvable. Installez l’application officielle DeepSeek Harness ou définissez MULTICA_DSH_PATH pour un emplacement personnalisé.",
       "dsh_error": "Impossible de vérifier DSH CLI. Vos commandes et réglages DSH n’ont pas été modifiés.",
@@ -1382,6 +1398,11 @@
     "channel_hint": "Discutez avec les agents et créez des tâches depuis {{channel}}."
   },
   "runtime_models": {
+    "description": "Gérez les modèles par type de runtime. Seuls les modèles du runtime sélectionné sont proposés.",
+    "runtime_provider": "Type de runtime",
+    "filter": "Filtrer par runtime",
+    "all_runtimes": "Tous les runtimes",
+    "select_runtime": "Choisir un type de runtime",
     "model_id_edit_hint": "La modification de cet ID ne met à jour que le catalogue. Les choix enregistrés des agents et les exécutions existantes restent inchangés."
   },
   "project_authorization_organizations": {

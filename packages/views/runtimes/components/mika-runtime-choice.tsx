@@ -82,6 +82,7 @@ export function MikaRuntimeChoice({
         />
       )}
       <ModelDropdown
+        runtimeProvider={selected?.provider}
         runtimeId={value.runtimeId || null}
         runtimeOnline={selected?.status === "online"}
         value={value.model}

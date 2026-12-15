@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/pkg/agent"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -215,8 +216,8 @@ func normalizeWorkspaceRuntimeModelInput(req workspaceRuntimeModelRequest, curre
 		input.SortOrder = *req.SortOrder
 	}
 
-	if input.RuntimeProvider != workspaceRuntimeProviderCodex {
-		return workspaceRuntimeModelInput{}, invalidWorkspaceRuntimeModelError("runtime_provider currently supports codex only")
+	if _, ok := agent.RuntimeProtocolFamily(input.RuntimeProvider); !ok || !agent.ModelSelectionSupported(input.RuntimeProvider) {
+		return workspaceRuntimeModelInput{}, invalidWorkspaceRuntimeModelError("runtime_provider must support model selection")
 	}
 	if input.ModelID == "" || len(input.ModelID) > 120 {
 		return workspaceRuntimeModelInput{}, invalidWorkspaceRuntimeModelError("model_id is required and must be at most 120 characters")
@@ -342,11 +343,6 @@ func (h *Handler) UpdateWorkspaceRuntimeModel(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	// 2026-10-09 coder(lq): Keep the catalog row/provider stable; editing the CLI model ID never rewrites saved agent selections.
-	if req.RuntimeProvider != nil && strings.TrimSpace(*req.RuntimeProvider) != existing.RuntimeProvider {
-		writeError(w, http.StatusBadRequest, "runtime_provider cannot be changed")
-		return
-	}
 	current := workspaceRuntimeModelInputFor(existing)
 	input, err := normalizeWorkspaceRuntimeModelInput(req, &current)
 	if err != nil {
@@ -357,6 +353,7 @@ func (h *Handler) UpdateWorkspaceRuntimeModel(w http.ResponseWriter, r *http.Req
 	thinkingLevels, _ := json.Marshal(input.ThinkingLevels)
 	serviceTiers, _ := json.Marshal(input.ServiceTiers)
 	model, err := h.Queries.UpdateWorkspaceRuntimeModel(r.Context(), db.UpdateWorkspaceRuntimeModelParams{
+		RuntimeProvider:                     input.RuntimeProvider,
 		ModelID:                             input.ModelID,
 		ID:                                  modelRowID,
 		WorkspaceID:                         workspaceID,

@@ -28,6 +28,7 @@ import { useT } from "../../../i18n";
  */
 export function ModelPicker({
   runtimeId,
+  runtimeProvider,
   runtimeOnline,
   value,
   canEdit = true,
@@ -36,6 +37,7 @@ export function ModelPicker({
   onChange,
 }: {
   runtimeId: string | null;
+  runtimeProvider: string | undefined;
   runtimeOnline: boolean;
   value: string;
   /** When false, render a static read-only display and skip the popover. */
@@ -49,7 +51,7 @@ export function ModelPicker({
   const [search, setSearch] = useState("");
 
   const workspaceId = useWorkspaceId();
-  const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline);
+  const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline, runtimeProvider);
   const supported = modelsQuery.supported;
   const discoveryError = modelsQuery.error instanceof Error
     ? modelsQuery.error.message.trim()
@@ -71,7 +73,7 @@ export function ModelPicker({
   );
   const canCreate = trimmedSearch.length > 0 && !exactMatch;
 
-  const triggerLabel = value || t(($) => $.pickers.model_default);
+  const triggerLabel = value || (runtimeProvider === "workbuddy" ? t(($) => $.pickers.workbuddy_default) : t(($) => $.pickers.model_default));
   const triggerTitle = t(($) => $.pickers.model_tooltip, { value: triggerLabel });
 
   const select = async (id: string) => {
@@ -195,6 +197,11 @@ export function ModelPicker({
         </div>
       }
     >
+      {runtimeProvider === "workbuddy" && models.some((model) => model.catalogSource === "builtin") && (
+        <p className="px-2 py-1.5 text-caption text-muted-foreground">
+          {t(($) => $.pickers.workbuddy_hint)}
+        </p>
+      )}
       {modelsQuery.configurationError && (
         <div role="alert" className="px-3 py-3 text-caption text-muted-foreground">
           {t(($) => $.pickers.model_configuration_failed)}
@@ -232,7 +239,7 @@ export function ModelPicker({
             <span className="flex items-center gap-2">
               <span className="truncate text-label font-medium">{m.label}</span>
               <span className="shrink-0 text-micro text-muted-foreground">
-                {m.catalogSource === "runtime" ? t(($) => $.pickers.model_source_cli) : t(($) => $.pickers.model_source_configured)}
+                {m.catalogSource === "desktop" ? t(($) => $.pickers.model_source_desktop) : m.catalogSource === "configured" ? t(($) => $.pickers.model_source_configured) : m.catalogSource === "builtin" ? t(($) => $.pickers.model_source_builtin) : t(($) => $.pickers.model_source_cli)}
               </span>
             </span>
             {m.label !== m.id && (
@@ -285,7 +292,7 @@ export function ModelPicker({
           className="mt-1 flex w-full items-center border-t px-3 py-2 text-left text-caption text-muted-foreground transition-colors hover:bg-accent/50"
           title={t(($) => $.pickers.model_clear_title)}
         >
-          {t(($) => $.pickers.model_clear)}
+          {runtimeProvider === "workbuddy" ? t(($) => $.pickers.workbuddy_default) : t(($) => $.pickers.model_clear)}
         </button>
       )}
     </PropertyPicker>

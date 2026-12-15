@@ -25,6 +25,7 @@ import (
 	logger_pkg "github.com/multica-ai/multica/server/internal/logger"
 	"github.com/multica-ai/multica/server/internal/selfexec"
 	"github.com/multica-ai/multica/server/internal/util"
+	"github.com/multica-ai/multica/server/pkg/agent/workbuddydesktop"
 )
 
 var daemonCmd = &cobra.Command{
@@ -143,6 +144,20 @@ func init() {
 	daemonCmd.AddCommand(daemonRestartCmd)
 	daemonCmd.AddCommand(daemonStatusCmd)
 	daemonCmd.AddCommand(daemonProbeRuntimesCmd)
+	daemonCmd.AddCommand(&cobra.Command{
+		Use: "workbuddy-desktop <status|connect|disconnect>", Hidden: true, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			profile := resolveProfile(cmd)
+			if inDaemonTaskIdentityContext() || !strings.HasPrefix(profile, "desktop-") || filepath.Base(profile) != profile {
+				return errors.New("requires a local Desktop profile")
+			}
+			dir, err := cli.ProfileDir(profile)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(workbuddydesktop.Manage(cmd.Context(), dir, args[0]))
+		},
+	})
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonDiskUsageCmd)
 }

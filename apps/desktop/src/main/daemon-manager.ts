@@ -81,6 +81,7 @@ import {
   isAgentCliMissingError,
   verifyCodexCli,
 } from "./agent-cli-repair";
+import { parseWorkBuddyStatus, type WorkBuddyAction, type WorkBuddyStatus } from "../shared/workbuddy";
 import { DshCliManager } from "./dsh-cli";
 
 const POLL_INTERVAL_MS = 5_000;
@@ -1755,6 +1756,21 @@ export function setupDaemonManager(
     event.sender === getMainWindow()?.webContents && event.senderFrame === event.sender.mainFrame
       ? dshCli.repair() : { state: "error" },
   );
+
+  ipcMain.handle("daemon:workbuddy-desktop", async (event, action: WorkBuddyAction): Promise<WorkBuddyStatus> => {
+    const failed: WorkBuddyStatus = { state: "error", enabled: false };
+    if (process.platform !== "darwin" || event.sender !== getMainWindow()?.webContents ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !["status", "connect", "disconnect"].includes(action)) return failed;
+    const active = await ensureActiveProfile();
+    const bin = await resolveCliBinary();
+    if (!active || !bin) return failed;
+    return new Promise((resolve) => {
+      execFile(bin, ["daemon", "workbuddy-desktop", action, ...profileArgs(active.name)],
+        { timeout: 35_000, maxBuffer: 4096, env: desktopSpawnEnv(null) },
+        (error, stdout) => resolve(error ? failed : parseWorkBuddyStatus(stdout)));
+    });
+  });
 
   ipcMain.handle("daemon:set-target-api-url", async (_e, url: string) => {
     const normalized = url || null;

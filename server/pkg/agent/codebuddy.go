@@ -29,6 +29,16 @@ type codebuddyBackend struct {
 
 const workbuddyCLIHome = ".workbuddy-cli"
 
+const workbuddyLoginHint = "WorkBuddy CLI login required. 本机 WorkBuddy CLI 未通过身份验证。桌面端登录和模型列表不能确认 CLI 授权，请先确认当前版本支持独立 CLI 登录。"
+
+func workbuddyExecutionError(message string) string {
+	lower := strings.ToLower(message)
+	if strings.Contains(lower, "authentication required") || strings.Contains(lower, "authentication failed") {
+		return workbuddyLoginHint
+	}
+	return message
+}
+
 // codebuddyBlockedArgs are flags hardcoded by the daemon that must not be
 // overridden by user-configured custom_args. Overriding these would break
 // the daemon↔codebuddy communication protocol.
@@ -102,6 +112,11 @@ func buildCodebuddyArgs(opts ExecOptions, logger *slog.Logger) []string {
 }
 
 func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts ExecOptions) (*Session, error) {
+	if b.cfg.provider == "workbuddy" {
+		if session, err := b.workBuddyDesktop(ctx, prompt, opts); session != nil || err != nil {
+			return session, err
+		}
+	}
 	provider := cmp.Or(b.providerLabel, "codebuddy")
 	execPath := cmp.Or(b.cfg.ExecutablePath, b.defaultExecutable, "codebuddy")
 	if _, err := exec.LookPath(execPath); err != nil {
@@ -360,6 +375,9 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 		stderrTail := stderrBuf.Tail()
 		if finalError != "" {
 			finalError = withAgentStderr(finalError, provider, stderrTail)
+			if isWorkBuddy {
+				finalError = workbuddyExecutionError(finalError)
+			}
 		}
 		logStreamProtocolObservation(b.cfg.Logger, streamProtocolObservation{
 			provider:                   provider,
@@ -442,6 +460,10 @@ func (b *codebuddyBackend) handleAssistant(msg codebuddySDKMessage, ch chan<- Me
 		switch block.Type {
 		case "text":
 			if block.Text != "" {
+				// Rewrite only the known CLI diagnostic, never ordinary model prose.
+				if b.cfg.provider == "workbuddy" && strings.TrimSpace(block.Text) == "Authentication required. Please use /login command to sign in to your account" {
+					block.Text = workbuddyLoginHint
+				}
 				assistantText.WriteString(block.Text)
 				trySend(ch, Message{Type: MessageText, Content: block.Text})
 			}
@@ -587,7 +609,7 @@ func buildWorkBuddyEnv(extra map[string]string) ([]string, error) {
 	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
 		key = strings.ToUpper(key)
-		return strings.HasPrefix(key, "CODEBUDDY_") || strings.HasPrefix(key, "ANTHROPIC_")
+		return strings.HasPrefix(key, "CODEBUDDY_") || strings.HasPrefix(key, "ANTHROPIC_") || strings.HasPrefix(key, "OPENAI_")
 	})
 	configDir := extra["CODEBUDDY_CONFIG_DIR"]
 	if configDir == "" {

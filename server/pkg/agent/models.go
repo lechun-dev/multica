@@ -139,6 +139,11 @@ const modelCacheTTL = 60 * time.Second
 // subcommand (`ccms start q36`) is enumerated as the CLI it actually runs
 // rather than as the wrapper (GH #7046).
 func ListModels(ctx context.Context, providerType string, runtimeCmd Command) (Catalog, error) {
+	if providerType == "workbuddy" && runtimeCmd.WorkBuddyDesktopDir != "" {
+		if catalog, active, err := desktopCatalog(ctx, runtimeCmd.WorkBuddyDesktopDir); active || err != nil {
+			return catalog, err
+		}
+	}
 	// Built-in runtime identities (e.g. "omp") declare their model discovery
 	// strategy in the descriptor. Resolve generically before the protocol-
 	// family switch so no runtime-specific case is needed below. When the

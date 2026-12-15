@@ -486,6 +486,8 @@ import {
   EMPTY_LIST_GITHUB_INSTALLATIONS_RESPONSE,
   EMPTY_LIST_GITHUB_REPOSITORIES_RESPONSE,
   RuntimeModelListRequestSchema,
+  WorkspaceRuntimeModelListSchema,
+  WorkspaceRuntimeModelSchema,
   MALFORMED_RUNTIME_MODEL_LIST_REQUEST,
   SkillSchema,
   EMPTY_SKILL,
@@ -4545,20 +4547,27 @@ export class ApiClient {
     const raw = await this.fetch<unknown>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/runtime-models`,
     );
-    return Array.isArray(raw) ? (raw as WorkspaceRuntimeModel[]) : [];
+    return parseWithFallback<WorkspaceRuntimeModel[]>(raw, WorkspaceRuntimeModelListSchema, [], {
+      endpoint: "GET /api/workspaces/{id}/runtime-models",
+    });
   }
 
   async createWorkspaceRuntimeModel(
     workspaceId: string,
     data: WorkspaceRuntimeModelRequest,
   ): Promise<WorkspaceRuntimeModel> {
-    return this.fetch(
+    const raw = await this.fetch<unknown>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/runtime-models`,
       {
         method: "POST",
         body: JSON.stringify(data),
       },
     );
+    const model = parseWithFallback<WorkspaceRuntimeModel | null>(raw, WorkspaceRuntimeModelSchema, null, {
+      endpoint: "POST /api/workspaces/{id}/runtime-models",
+    });
+    if (!model) throw new Error("Invalid runtime model response");
+    return model;
   }
 
   async updateWorkspaceRuntimeModel(
@@ -4566,13 +4575,18 @@ export class ApiClient {
     modelId: string,
     data: UpdateWorkspaceRuntimeModelRequest,
   ): Promise<WorkspaceRuntimeModel> {
-    return this.fetch(
+    const raw = await this.fetch<unknown>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/runtime-models/${encodeURIComponent(modelId)}`,
       {
         method: "PATCH",
         body: JSON.stringify(data),
       },
     );
+    const model = parseWithFallback<WorkspaceRuntimeModel | null>(raw, WorkspaceRuntimeModelSchema, null, {
+      endpoint: "PATCH /api/workspaces/{id}/runtime-models/{modelId}",
+    });
+    if (!model) throw new Error("Invalid runtime model response");
+    return model;
   }
 
   async deleteWorkspaceRuntimeModel(workspaceId: string, modelId: string): Promise<void> {

@@ -46,7 +46,7 @@ vi.mock("@multica/core/api", async (importOriginal) => ({
   },
 }));
 
-function renderDropdown(runtimeOnline = true) {
+function renderDropdown(runtimeOnline = true, runtimeProvider = "codex") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -56,6 +56,7 @@ function renderDropdown(runtimeOnline = true) {
       <QueryClientProvider client={queryClient}>
         <ModelDropdown
           runtimeId="rt-codex"
+          runtimeProvider={runtimeProvider}
           runtimeOnline={runtimeOnline}
           value=""
           onChange={onChange}
@@ -82,6 +83,41 @@ const systemModel: WorkspaceRuntimeModel = {
 };
 
 describe("ModelDropdown", () => {
+  it("labels connected desktop models and omits the independent CLI hint", async () => {
+    configuredModels = [systemModel];
+    discovery = async () => ({
+      models: [{ id: "desktop-id", label: "Desktop model", provider: "workbuddy-desktop" }],
+      supported: true,
+    });
+    const { container, onChange } = renderDropdown(true, "workbuddy");
+    openDropdown(container);
+    expect(await screen.findByText(enAgents.pickers.model_source_desktop)).toBeTruthy();
+    expect(screen.queryByText(enAgents.pickers.workbuddy_hint)).toBeNull();
+    expect(screen.queryByText("System model")).toBeNull();
+    fireEvent.click(screen.getByText("Desktop model"));
+    expect(onChange).toHaveBeenCalledWith("desktop-id");
+  });
+
+  it("shows WorkBuddy package models and only matching configuration", async () => {
+    configuredModels = [
+      systemModel,
+      { ...systemModel, runtime_provider: "workbuddy", model_id: "wb", display_name: "WorkBuddy extra" },
+    ];
+    discovery = async () => ({
+      models: [{ id: "fast-model", label: "Fast", provider: "workbuddy", default: true }],
+      supported: true,
+    });
+    const { container, onChange } = renderDropdown(true, "workbuddy");
+    expect(screen.getByText(enAgents.pickers.workbuddy_default)).toBeTruthy();
+    openDropdown(container);
+    expect(await screen.findByText("WorkBuddy extra")).toBeTruthy();
+    expect(await screen.findByText(enAgents.pickers.model_source_builtin)).toBeTruthy();
+    expect(screen.getByText(enAgents.pickers.workbuddy_hint)).toBeTruthy();
+    expect(screen.queryByText("System model")).toBeNull();
+    fireEvent.click(screen.getByText("Fast"));
+    expect(onChange).toHaveBeenCalledWith("fast-model");
+  });
+
   it.each(["pending", "failed", "empty", "offline"])("keeps configured models selectable when discovery is %s", async (state) => {
     configuredModels = [systemModel, { ...systemModel, model_id: "disabled-model", display_name: "Disabled model", enabled: false }];
     discovery = state === "pending" ? () => new Promise(() => {}) : state === "failed" ? async () => { throw new Error("CLI failed"); } : async () => ({ models: [], supported: true });

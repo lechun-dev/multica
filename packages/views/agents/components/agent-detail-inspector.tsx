@@ -269,6 +269,7 @@ export function AgentDetailInspector({
             size="select-wide"
           >
             <ModelPicker
+              runtimeProvider={runtime?.provider}
               variant="field"
               showLabel={false}
               runtimeId={agent.runtime_id}

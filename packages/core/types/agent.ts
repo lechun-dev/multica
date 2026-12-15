@@ -1137,6 +1137,7 @@ export interface RuntimeUpdate {
 }
 
 export interface RuntimeModel {
+  catalog_source?: "configured" | "builtin" | "runtime";
   id: string;
   label: string;
   provider?: string;

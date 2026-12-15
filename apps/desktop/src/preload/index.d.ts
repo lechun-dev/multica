@@ -1,4 +1,5 @@
 import { ElectronAPI } from "@electron-toolkit/preload";
+import type { WorkBuddyAction, WorkBuddyStatus } from "../shared/workbuddy";
 import type { DshCliStatus } from "../shared/dsh-cli";
 import type { RuntimeConfigResult } from "../shared/runtime-config";
 import type { NavigationGesture } from "../shared/navigation-gestures";
@@ -138,6 +139,7 @@ type DaemonReauthResult =
   | { ok: false; reason: "transient"; message: string };
 
 interface DaemonAPI {
+  workBuddyDesktop: (action: WorkBuddyAction) => Promise<WorkBuddyStatus>;
   getDshCliStatus: () => Promise<DshCliStatus>;
   repairDshCli: () => Promise<DshCliStatus>;
   start: () => Promise<DaemonActionResult>;

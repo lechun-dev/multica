@@ -65,7 +65,7 @@ export function profilePidPath(profile: string): string {
 }
 
 // Sidecar file that records which Multica user the cached PAT in config.json
-// was minted for. The Go CLI/daemon never read or write this file, so it
+// was minted for. WorkBuddy Desktop checks this identity read-only. It
 // survives Go-side config rewrites. Used to detect user switches and mint a
 // fresh PAT instead of reusing a token that belongs to a previous user.
 export function profileUserIdPath(profile: string): string {

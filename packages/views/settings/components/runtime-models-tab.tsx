@@ -15,6 +15,8 @@ import type {
   RuntimeModelThinkingLevel,
   WorkspaceRuntimeModel,
 } from "@multica/core/types";
+import { RUNTIME_PROFILE_RUNTIME_TYPES } from "@multica/core/types";
+import { providerDisplayName } from "@multica/core/runtimes";
 import { Badge } from "@multica/ui/components/ui/badge";
 import { Button } from "@multica/ui/components/ui/button";
 import { Checkbox } from "@multica/ui/components/ui/checkbox";
@@ -53,7 +55,14 @@ const THINKING_LEVELS: RuntimeModelThinkingLevel[] = [
 
 const RUNTIME_DEFAULT = "__runtime_default__";
 
+const ALL_RUNTIMES = "__all__";
+const runtimeItems = RUNTIME_PROFILE_RUNTIME_TYPES
+  .filter((type) => !["qwenpaw", "mcode", "zeroclaw"].includes(type))
+  .map((value) => ({ value, label: providerDisplayName(value) }))
+  .sort((a, b) => a.label.localeCompare(b.label));
+
 type RuntimeModelDraft = {
+  runtimeProvider: string;
   modelId: string;
   displayName: string;
   modelProvider: string;
@@ -65,9 +74,10 @@ type RuntimeModelDraft = {
 };
 
 const EMPTY_DRAFT: RuntimeModelDraft = {
+  runtimeProvider: "",
   modelId: "",
   displayName: "",
-  modelProvider: "openai",
+  modelProvider: "",
   description: "",
   thinkingLevelValues: [],
   defaultThinkingLevel: "",
@@ -77,6 +87,7 @@ const EMPTY_DRAFT: RuntimeModelDraft = {
 
 function draftForModel(model: WorkspaceRuntimeModel): RuntimeModelDraft {
   return {
+    runtimeProvider: model.runtime_provider,
     modelId: model.model_id,
     displayName: model.display_name,
     modelProvider: model.model_provider,
@@ -101,14 +112,28 @@ export function RuntimeModelsTab() {
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<RuntimeModelDraft>(EMPTY_DRAFT);
 
+  const [filter, setFilter] = useState(ALL_RUNTIMES);
+  const filterItems = [
+    { value: ALL_RUNTIMES, label: t(($) => $.runtime_models.all_runtimes) },
+    ...runtimeItems,
+  ];
+  const visibleModels = filter === ALL_RUNTIMES
+    ? models
+    : models.filter((model) => model.runtime_provider === filter);
+
   const dialogOpen = creating || editing !== null;
   const isSaving = createModel.isPending || updateModel.isPending;
+  const thinkingLevels = useMemo(() => {
+    const levels = new Map(THINKING_LEVELS.map((level) => [level.value, level]));
+    for (const level of editing?.thinking_levels ?? []) levels.set(level.value, level);
+    return [...levels.values()];
+  }, [editing]);
   const selectedThinkingLevels = useMemo(
     () =>
-      THINKING_LEVELS.filter((level) =>
+      thinkingLevels.filter((level) =>
         draft.thinkingLevelValues.includes(level.value),
       ),
-    [draft.thinkingLevelValues],
+    [draft.thinkingLevelValues, thinkingLevels],
   );
   const defaultThinkingItems = [
     {
@@ -122,7 +147,7 @@ export function RuntimeModelsTab() {
   ];
 
   const openCreate = () => {
-    setDraft(EMPTY_DRAFT);
+    setDraft({ ...EMPTY_DRAFT, runtimeProvider: filter === ALL_RUNTIMES ? "" : filter });
     setEditing(null);
     setCreating(true);
   };
@@ -157,6 +182,7 @@ export function RuntimeModelsTab() {
   const save = async () => {
     const sortOrder = Number(draft.sortOrder);
     if (
+      !draft.runtimeProvider ||
       !draft.modelId.trim() ||
       !draft.displayName.trim() ||
       !draft.modelProvider.trim() ||
@@ -168,6 +194,7 @@ export function RuntimeModelsTab() {
     }
 
     const payload = {
+      runtime_provider: draft.runtimeProvider,
       model_id: draft.modelId.trim(),
       display_name: draft.displayName.trim(),
       model_provider: draft.modelProvider.trim(),
@@ -182,10 +209,7 @@ export function RuntimeModelsTab() {
       if (editing) {
         await updateModel.mutateAsync({ modelId: editing.id, ...payload });
       } else {
-        await createModel.mutateAsync({
-          runtime_provider: "codex",
-          ...payload,
-        });
+        await createModel.mutateAsync(payload);
       }
       toast.success(t(($) => $.runtime_models.saved));
       closeDialog();
@@ -242,10 +266,22 @@ export function RuntimeModelsTab() {
     >
       <SettingsSection
         action={
-          <Button size="sm" onClick={openCreate}>
-            <Plus aria-hidden="true" className="mr-1 size-4" />
-            {t(($) => $.runtime_models.add)}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select items={filterItems} value={filter} onValueChange={(value) => setFilter(value ?? ALL_RUNTIMES)}>
+              <SelectTrigger aria-label={t(($) => $.runtime_models.filter)}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {filterItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button size="sm" onClick={openCreate}>
+              <Plus aria-hidden="true" className="mr-1 size-4" />
+              {t(($) => $.runtime_models.add)}
+            </Button>
+          </div>
         }
       >
         <SettingsCard>
@@ -257,12 +293,12 @@ export function RuntimeModelsTab() {
             <div className="p-8 text-center text-destructive">
               {t(($) => $.runtime_models.load_failed)}
             </div>
-          ) : models.length === 0 ? (
+          ) : visibleModels.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">
               {t(($) => $.runtime_models.empty)}
             </div>
           ) : (
-            models.map((model) => (
+            visibleModels.map((model) => (
               <div
                 key={model.id}
                 className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:gap-4"
@@ -272,6 +308,7 @@ export function RuntimeModelsTab() {
                     <span className="truncate font-medium">
                       {model.display_name}
                     </span>
+                    <Badge variant="outline">{providerDisplayName(model.runtime_provider)}</Badge>
                     <Badge variant={model.enabled ? "secondary" : "outline"}>
                       {model.enabled
                         ? t(($) => $.runtime_models.enabled)
@@ -339,6 +376,25 @@ export function RuntimeModelsTab() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid max-h-[65vh] gap-4 overflow-y-auto px-0.5 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="runtime-model-runtime">
+                {t(($) => $.runtime_models.runtime_provider)}
+              </Label>
+              <Select
+                items={runtimeItems}
+                value={draft.runtimeProvider || null}
+                onValueChange={(value) => setDraft({ ...draft, runtimeProvider: value ?? "" })}
+              >
+                <SelectTrigger id="runtime-model-runtime" className="w-full">
+                  <SelectValue placeholder={t(($) => $.runtime_models.select_runtime)} />
+                </SelectTrigger>
+                <SelectContent>
+                  {runtimeItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="runtime-model-id">
                 {t(($) => $.runtime_models.model_id)}
@@ -419,7 +475,7 @@ export function RuntimeModelsTab() {
                 {t(($) => $.runtime_models.thinking_levels_hint)}
               </p>
               <div className="grid gap-2 pt-1 sm:grid-cols-4">
-                {THINKING_LEVELS.map((level) => (
+                {thinkingLevels.map((level) => (
                   <label
                     key={level.value}
                     className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 py-2 text-body"
@@ -474,7 +530,7 @@ export function RuntimeModelsTab() {
             <Button variant="outline" onClick={closeDialog}>
               {t(($) => $.runtime_models.cancel)}
             </Button>
-            <Button onClick={() => void save()} disabled={isSaving}>
+            <Button onClick={() => void save()} disabled={isSaving || !draft.runtimeProvider}>
               {isSaving ? (
                 <Loader2 aria-hidden="true" className="mr-1 size-4 animate-spin" />
               ) : null}

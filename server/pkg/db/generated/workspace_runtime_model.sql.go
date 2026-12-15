@@ -314,6 +314,7 @@ SET display_name = $3,
     sort_order = $11,
     -- 2026-10-09 coder(lq): Correct the CLI ID on this catalog row without updating agent.model or past tasks.
     model_id = $12,
+    runtime_provider = $13,
     updated_at = now()
 WHERE id = $1
   AND workspace_id = $2
@@ -333,6 +334,7 @@ type UpdateWorkspaceRuntimeModelParams struct {
 	Enabled                             bool        `json:"enabled"`
 	SortOrder                           int32       `json:"sort_order"`
 	ModelID                             string      `json:"model_id"`
+	RuntimeProvider                     string      `json:"runtime_provider"`
 }
 
 func (q *Queries) UpdateWorkspaceRuntimeModel(ctx context.Context, arg UpdateWorkspaceRuntimeModelParams) (WorkspaceRuntimeModel, error) {
@@ -349,6 +351,7 @@ func (q *Queries) UpdateWorkspaceRuntimeModel(ctx context.Context, arg UpdateWor
 		arg.Enabled,
 		arg.SortOrder,
 		arg.ModelID,
+		arg.RuntimeProvider,
 	)
 	var i WorkspaceRuntimeModel
 	err := row.Scan(

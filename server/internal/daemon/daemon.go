@@ -4521,7 +4521,9 @@ func (d *Daemon) handleModelList(ctx context.Context, rt Runtime, requestID stri
 		return
 	}
 
-	catalog, err := listModels(ctx, rt.Provider, agent.NewCommand(execPath, fixedArgs))
+	modelCommand := agent.NewCommand(execPath, fixedArgs)
+	modelCommand.WorkBuddyDesktopDir = d.workBuddyDesktopDir(rt.Provider, rt.ProfileID != "")
+	catalog, err := listModels(ctx, rt.Provider, modelCommand)
 	if err != nil {
 		d.reportModelListResult(ctx, rt, requestID, map[string]any{
 			"status": "failed",
@@ -7362,6 +7364,14 @@ func qualifyTaskModel(
 	return qualified
 }
 
+func (d *Daemon) workBuddyDesktopDir(provider string, custom bool) string {
+	if provider != "workbuddy" || custom || !strings.HasPrefix(d.cfg.Profile, "desktop-") || filepath.Base(d.cfg.Profile) != d.cfg.Profile {
+		return ""
+	}
+	dir, _ := cli.ProfileDir(d.cfg.Profile)
+	return dir
+}
+
 func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot int, taskLog *slog.Logger) (taskResult TaskResult, returnErr error) {
 	phaseRecorder := taskPhaseRecorderFromContext(ctx)
 	phaseRecorder.Mark(taskPhasePrepareStarted)
@@ -8267,17 +8277,19 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// families go through New. This is the single production boundary — the
 	// daemon never calls agent.New or agent.NewRuntime directly, so the two
 	// factories stay meaning exactly one thing each.
+	desktopDir := d.workBuddyDesktopDir(provider, usesCustomProfileCommand)
 	backend, err := agent.ResolveBackend(provider, agent.Config{
-		ExecutablePath: entry.Path,
-		LaunchPrefix:   profileFixedArgs,
-		CLIVersion:     resolvedVersion,
-		Env:            agentEnv,
-		Logger:         d.logger,
-		TaskID:         task.ID,
-		RuntimeID:      task.RuntimeID,
-		DaemonVersion:  d.cfg.CLIVersion,
-		CodexVersion:   codexVersion,
-		BuiltinRuntime: !usesCustomProfileCommand,
+		WorkBuddyDesktopDir: desktopDir,
+		ExecutablePath:      entry.Path,
+		LaunchPrefix:        profileFixedArgs,
+		CLIVersion:          resolvedVersion,
+		Env:                 agentEnv,
+		Logger:              d.logger,
+		TaskID:              task.ID,
+		RuntimeID:           task.RuntimeID,
+		DaemonVersion:       d.cfg.CLIVersion,
+		CodexVersion:        codexVersion,
+		BuiltinRuntime:      !usesCustomProfileCommand,
 	})
 	if err != nil {
 		return TaskResult{}, fmt.Errorf("create agent backend: %w", err)
@@ -8340,7 +8352,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		thinkingLevel = task.Agent.ThinkingLevel
 		serviceTier = task.Agent.ServiceTier
 	}
-	selection := resolveTaskModelSelection(ctx, provider, agent.NewCommand(entry.Path, profileFixedArgs),
+	modelCommand := agent.NewCommand(entry.Path, profileFixedArgs)
+	modelCommand.WorkBuddyDesktopDir = desktopDir
+	selection := resolveTaskModelSelection(ctx, provider, modelCommand,
 		taskModelSelection{Model: model, ThinkingLevel: thinkingLevel, ServiceTier: serviceTier}, taskLog)
 	model, thinkingLevel, serviceTier = selection.Model, selection.ThinkingLevel, selection.ServiceTier
 

@@ -52,6 +52,8 @@ import {
   ListPropertiesResponseSchema,
   MALFORMED_RUNTIME_MODEL_LIST_REQUEST,
   RuntimeModelListRequestSchema,
+  WorkspaceRuntimeModelListSchema,
+  WorkspaceRuntimeModelSchema,
   SearchProjectsResponseSchema,
   RuntimeHourlyActivityListSchema,
   RuntimeUsageByAgentListSchema,
@@ -1738,6 +1740,23 @@ describe("CommentTriggerPreviewSchema.blocked", () => {
   });
 });
 
+describe("WorkspaceRuntimeModelSchema", () => {
+  const row = {
+    id: "row", workspace_id: "ws", runtime_provider: "dsh",
+    model_id: "flash", display_name: "Flash", thinking_levels: null, service_tiers: null,
+  };
+  it("normalizes empty capabilities and keeps missing enabled flags inactive", () => {
+    expect(WorkspaceRuntimeModelSchema.parse(row)).toMatchObject({
+      runtime_provider: "dsh", enabled: false, thinking_levels: [], service_tiers: [],
+    });
+  });
+  it("does not expose malformed or unscoped models", () => {
+    const invalid = { ...row, runtime_provider: null, enabled: true };
+    expect(parseWithFallback([invalid], WorkspaceRuntimeModelListSchema, [], { endpoint: "test" })).toEqual([]);
+    expect(parseWithFallback(invalid, WorkspaceRuntimeModelSchema, null, { endpoint: "test" })).toBeNull();
+  });
+});
+
 describe("RuntimeModelListRequestSchema", () => {
   const completed = {
     id: "req-1",
@@ -1761,6 +1780,15 @@ describe("RuntimeModelListRequestSchema", () => {
       },
     ],
   };
+
+  it("drops invalid model source metadata without losing the model", () => {
+    const parsed = RuntimeModelListRequestSchema.parse({
+      ...completed,
+      models: [{ ...completed.models[0], catalog_source: 42 }],
+    });
+    expect(parsed.models?.[0]?.catalog_source).toBeUndefined();
+    expect(parsed.models?.[0]?.id).toBe("gpt-5.6-sol");
+  });
 
   it("parses a live completed discovery, keeping the fields the UI branches on", () => {
     const parsed = parseWithFallback(

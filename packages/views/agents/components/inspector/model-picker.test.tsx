@@ -19,13 +19,13 @@ vi.mock("@multica/core/api", async (importOriginal) => ({
   api: { initiateListModels: () => pending ? new Promise(() => {}) : Promise.resolve(response), listWorkspaceRuntimeModels: async () => configuration },
 }));
 
-function renderPicker(value = "", runtimeOnline = true) {
+function renderPicker(value = "", runtimeOnline = true, provider = "dsh") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onChange = vi.fn();
   render(
     <I18nProvider locale="en" resources={{ en: { agents: enAgents, common: enCommon, issues: enIssues } }}>
       <QueryClientProvider client={client}>
-        <ModelPicker runtimeId="dsh-runtime" runtimeOnline={runtimeOnline} value={value} onChange={onChange} />
+        <ModelPicker runtimeId="dsh-runtime" runtimeProvider={provider} runtimeOnline={runtimeOnline} value={value} onChange={onChange} />
       </QueryClientProvider>
     </I18nProvider>,
   );
@@ -47,9 +47,17 @@ function catalog(fields: Partial<RuntimeModelListRequest> = {}): RuntimeModelLis
 }
 
 describe("ModelPicker discovery", () => {
+  it("shows WorkBuddy package models and the authorization notice in agent details", async () => {
+    response = catalog({ models: [{ id: "fast-model", label: "Fast", provider: "workbuddy" }] });
+    const onChange = renderPicker("", true, "workbuddy");
+    expect(await screen.findByText(enAgents.pickers.workbuddy_hint)).toBeTruthy();
+    fireEvent.click(screen.getByText("Fast"));
+    expect(onChange).toHaveBeenCalledWith("fast-model");
+  });
+
   it.each(["pending", "failed", "empty", "offline"])("offers the shared system catalog when discovery is %s", async (state) => {
     configuration = [{
-      id: "config", workspace_id: "ws", runtime_provider: "codex", model_id: "configured-model",
+      id: "config", workspace_id: "ws", runtime_provider: "dsh", model_id: "configured-model",
       display_name: "Configured system model", model_provider: "gateway", description: "", thinking_levels: [],
       default_thinking_level: "", service_tiers: [], supports_explicit_standard_service_tier: false,
       enabled: true, sort_order: 0, created_at: "", updated_at: "",

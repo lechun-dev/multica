@@ -95,6 +95,7 @@ export function BuilderSetup({
             }}
           />
           <ModelDropdown
+            runtimeProvider={selectedRuntime?.provider}
             runtimeId={selectedRuntime?.id ?? null}
             runtimeOnline={selectedRuntime?.status === "online"}
             value={draft.model}
