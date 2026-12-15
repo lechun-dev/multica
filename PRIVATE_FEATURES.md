@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-15: Private desktop releases build the Apple Silicon installer on the GitHub-hosted `macos-26` runner. Mac x64 and Windows x64 keep their existing runner labels. Packaging still checks out the selected release tag and requires Developer ID signing, Apple notarization, and Gatekeeper verification before publication. Coverage: `scripts/release-workflow.test.mjs` and the Desktop release workflow.
+
 2026-12-14: Issue/project searches and permission-filtered runtime and failure dashboard rollups share the read-only transaction with local JIT disabled. Preserve search timeouts and work memory, project visibility, daily buckets and metered-task counts. The inline search parity reference retains the original workspace-wide comment scan, independent of the visibility CTE. Coverage: `TestRunSearchQuery_*`, `TestDashboardProjectRuntimePreservesMeteredCoverage`, `TestLongReadSQLParity` and `TestSearchScopedCommentsPreserveRankingAndPagination`.
 
 2026-12-14: Web and desktop comment updates invalidate loaded owner projections and activity-sorted windows in one pass per event. A page matching both conditions refetches once, without suppressing subsequent events, off-window reordering or task permission refreshes. Preserve owner revision checks and the fallback for responses without a revision. Coverage: `use-realtime-sync-comment.test.tsx`, `revision-realtime.test.ts` and `mutations.test.tsx`.

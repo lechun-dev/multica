@@ -61,7 +61,7 @@ jobs:
         include:
           - platform: mac
             arch: arm64
-            runner: macos-15
+            runner: macos-26
           - platform: mac
             arch: x64
             # electron-builder cross-builds Intel from the Apple Silicon
