@@ -150,6 +150,36 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
+          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
+            # On macOS 26, electron-builder 26.8.1 passes the P12 password
+            # to set-key-partition-list, which requires the keychain password.
+            signing_dir="$(mktemp -d "$RUNNER_TEMP/desktop-signing.XXXXXX")"
+            export CSC_KEYCHAIN="$signing_dir/signing.keychain-db"
+            p12="$signing_dir/signing.p12"
+            cleanup_signing() {
+              security delete-keychain "$CSC_KEYCHAIN" || true
+              rm -rf "$signing_dir"
+            }
+            trap cleanup_signing EXIT
+
+            case "$CSC_LINK" in
+              https://*) curl --fail --silent --show-error --location --proto '=https' "$CSC_LINK" -o "$p12" ;;
+              *) printf '%s' "${CSC_LINK#data:*;base64,}" | base64 --decode > "$p12" ;;
+            esac
+            keychain_password="$(openssl rand -hex 32)"
+            echo "::add-mask::$keychain_password"
+            security create-keychain -p "$keychain_password" "$CSC_KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$CSC_KEYCHAIN"
+            security unlock-keychain -p "$keychain_password" "$CSC_KEYCHAIN"
+            security import "$p12" -k "$CSC_KEYCHAIN" -P "$CSC_KEY_PASSWORD" \
+              -T /usr/bin/codesign -T /usr/bin/productbuild
+            rm -f "$p12"
+            security set-key-partition-list -S apple-tool:,apple: -s \
+              -k "$keychain_password" "$CSC_KEYCHAIN" >/dev/null
+            # With CSC_LINK unset, electron-builder uses CSC_KEYCHAIN directly.
+            unset CSC_LINK CSC_KEY_PASSWORD keychain_password
+          fi
+
           # 2026-09-10 coder(lq): A prerelease tag must build the Preview app,
           # not merely put a beta version number on the stable application.
           package_script=package:lechun
