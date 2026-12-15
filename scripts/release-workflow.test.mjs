@@ -85,13 +85,20 @@ test("desktop packaging uses a patched toolchain and scans the exact tagged sour
   assert.ok(desktop.indexOf("name: Scan Go vulnerabilities") < desktop.indexOf("name: Build signed macOS installer"));
 });
 
-test("macOS signing separates arm64 keychain credentials and cleans up on failure", () => {
-  const step = desktop.split("      - name: Build signed macOS installer\n")[1].split("\n      - name:")[0];
-  const script = step.split("        run: |\n")[1];
+function desktopScript(name) {
+  const step = desktop.split(`      - name: ${name}\n`)[1].split("\n      - name:")[0];
+  return step.split("        run: |\n")[1];
+}
+
+test("one Mac runner signs both architectures and cleans up the macOS 26 keychain on failure", () => {
+  assert.equal(desktop.match(/- platform: mac\n/g)?.length, 1);
+  assert.match(desktop, /- platform: mac\n\s+arch: arm64-x64\n\s+runner: macos-15/);
+  const script = desktopScript("Build signed macOS installers");
   const runner = mkdtempSync(join(tmpdir(), "desktop-signing-"));
   const mocks = `
+    sw_vers() { echo "$MACOS_VERSION"; }
     security() {
-      [[ "$ARCH" == arm64 ]] || return 20
+      [[ "$MACOS_VERSION" == 26.* ]] || return 20
       case "$1" in
         create-keychain) password=$3; touch "$4" ;;
         unlock-keychain) [[ "$3" == "$password" ]] ;;
@@ -105,8 +112,8 @@ test("macOS signing separates arm64 keychain credentials and cleans up on failur
       esac
     }
     pnpm() {
-      [[ "$*" == *"package:lechun-preview -- --mac --$ARCH -c.forceCodeSigning=true"* ]] || return 22
-      if [[ "$ARCH" == arm64 ]]; then
+      [[ "$*" == *"package:lechun-preview -- --mac --arm64 --x64 -c.forceCodeSigning=true"* ]] || return 22
+      if [[ "$MACOS_VERSION" == 26.* ]]; then
         [[ -f "$CSC_KEYCHAIN" && -z "\${CSC_LINK-}" && -z "\${CSC_KEY_PASSWORD-}" ]] || return 23
       else
         [[ -z "\${CSC_KEYCHAIN-}" && -n "$CSC_LINK" && "$CSC_KEY_PASSWORD" == fixture-password ]] || return 24
@@ -115,20 +122,66 @@ test("macOS signing separates arm64 keychain credentials and cleans up on failur
     }
   `;
   try {
-    for (const [arch, status] of [["arm64", 0], ["arm64", 42], ["x64", 0]]) {
-      const result = spawnSync("bash", ["-c", mocks + script.replaceAll("${{ matrix.arch }}", arch)], {
+    for (const [version, status] of [["15.7", 0], ["26.1", 0], ["26.1", 42]]) {
+      const result = spawnSync("bash", ["-c", mocks + script], {
         encoding: "utf8",
         env: {
           PATH: process.env.PATH, RUNNER_TEMP: runner, RELEASE_TAG: "v1.0.0-beta.1",
-          ARCH: arch, BUILD_STATUS: String(status),
+          MACOS_VERSION: version, BUILD_STATUS: String(status),
           CSC_LINK: Buffer.from("certificate").toString("base64"), CSC_KEY_PASSWORD: "fixture-password",
         },
       });
       assert.equal(result.status, status, result.stderr);
-      assert.equal(result.stderr.trim(), arch === "arm64" ? "imported\nconfigured\ndeleted" : "");
+      assert.equal(result.stderr.trim(), version.startsWith("26.") ? "imported\nconfigured\ndeleted" : "");
       assert.deepEqual(readdirSync(runner), []);
     }
   } finally {
     rmSync(runner, { recursive: true, force: true });
+  }
+});
+
+test("macOS verification requires both installers and checks both notarization tickets", () => {
+  const script = desktopScript("Verify macOS Developer ID signature and notarization");
+  const cwd = mkdtempSync(join(tmpdir(), "desktop-verify-"));
+  const mocks = `
+    set -eu
+    for arch in arm64 x64; do
+      output="apps/desktop/dist/mac-$arch"
+      app="$output/mac/MissionOS Preview.app"
+      bin="$app/Contents/Resources/app.asar.unpacked/resources/bin"
+      mkdir -p "$bin"
+      for cli in missionos multica; do touch "$bin/$cli"; chmod +x "$bin/$cli"; done
+      if [[ "$MISSING" != "$arch" ]]; then
+        echo fixture > "$output/multica-lechun-preview-1.0.0-beta.1-mac-$arch.dmg"
+      fi
+    done
+    codesign() {
+      echo 'Authority=Developer ID Application: Beijing Chaoti Yueqian Technology Co., Ltd. (664B2JZZP9)'
+      echo 'TeamIdentifier=664B2JZZP9'
+    }
+    plutil() { echo "MissionOS Preview"; }
+    lipo() {
+      [[ "$2" == -verify_arch ]] || return 1
+      case "$1" in
+        */mac-arm64/*) [[ "$3" == arm64 ]] ;;
+        */mac-x64/*) [[ "$3" == x86_64 ]] ;;
+        *) return 1 ;;
+      esac
+    }
+    xcrun() { echo "$*"; }
+    spctl() { echo 'source=Notarized Developer ID'; }
+  `;
+  try {
+    const verify = (missing) => spawnSync("bash", ["-c", mocks + script], {
+      cwd, encoding: "utf8", env: { PATH: process.env.PATH, RELEASE_TAG: "v1.0.0-beta.1", MISSING: missing },
+    });
+    assert.notEqual(verify("x64").status, 0);
+    const result = verify("");
+    assert.equal(result.status, 0, result.stderr);
+    for (const arch of ["arm64", "x64"]) {
+      assert.ok(result.stdout.includes(`stapler validate apps/desktop/dist/mac-${arch}/mac/MissionOS Preview.app`));
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
   }
 });

@@ -59,13 +59,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The package script builds both architectures sequentially on
+          # one Apple Silicon host, with separate output and update feeds.
           - platform: mac
-            arch: arm64
-            runner: macos-26
-          - platform: mac
-            arch: x64
-            # electron-builder cross-builds Intel from the Apple Silicon
-            # runner, avoiding the retired Intel-host runner pool.
+            arch: arm64-x64
             runner: macos-15
           - platform: windows
             arch: x64
@@ -138,7 +135,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build signed macOS installer
+      - name: Build signed macOS installers
         if: matrix.platform == 'mac'
         shell: bash
         env:
@@ -150,7 +147,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
+          if [[ "$(sw_vers -productVersion)" == 26.* ]]; then
             # On macOS 26, electron-builder 26.8.1 passes the P12 password
             # to set-key-partition-list, which requires the keychain password.
             signing_dir="$(mktemp -d "$RUNNER_TEMP/desktop-signing.XXXXXX")"
@@ -187,8 +184,7 @@ jobs:
             package_script=package:lechun-preview
           fi
           pnpm --filter @multica/desktop "$package_script" -- \
-            --mac \
-            --${{ matrix.arch }} \
+            --mac --arm64 --x64 \
             -c.forceCodeSigning=true \
             --publish never
 
@@ -197,47 +193,67 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          app_path="$(find apps/desktop/dist -type d -name '*.app' -print -quit)"
-          if [[ -z "$app_path" ]]; then
-            echo "::error::No packaged macOS application was found."
-            exit 1
+          prefix=multica-lechun
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            prefix=multica-lechun-preview
           fi
-
-          codesign --verify --deep --strict --verbose=2 "$app_path"
-          signature_info="$(codesign --display --verbose=4 "$app_path" 2>&1)"
-          if ! grep -Fq \
-            'Authority=Developer ID Application: Beijing Chaoti Yueqian Technology Co., Ltd. (664B2JZZP9)' \
-            <<<"$signature_info"; then
-            echo "::error::The packaged app was not signed with the expected Developer ID certificate."
-            exit 1
-          fi
-          if ! grep -Fq 'TeamIdentifier=664B2JZZP9' <<<"$signature_info"; then
-            echo "::error::The packaged app has an unexpected Apple Team ID."
-            exit 1
-          fi
-
-          for executable in missionos multica; do
-            executable_path="$app_path/Contents/Resources/app.asar.unpacked/resources/bin/$executable"
-            if [[ ! -x "$executable_path" ]]; then
-              echo "::error::Missing packaged CLI executable: $executable_path"
+          for arch in arm64 x64; do
+            echo "Verifying macOS $arch"
+            output="apps/desktop/dist/mac-$arch"
+            dmg="$output/$prefix-${RELEASE_TAG#v}-mac-$arch.dmg"
+            if [[ ! -s "$dmg" ]]; then
+              echo "::error::Missing macOS installer: $dmg"
               exit 1
             fi
-            codesign --verify --strict --verbose=2 "$executable_path"
-          done
+            app_path="$(find "$output" -type d -name '*.app' -print -quit)"
+            if [[ -z "$app_path" ]]; then
+              echo "::error::No packaged macOS application was found for $arch."
+              exit 1
+            fi
 
-          xcrun stapler validate "$app_path"
-          gatekeeper_info="$(
-            spctl --assess --type execute --verbose=4 "$app_path" 2>&1
-          )" || {
+            cpu="$arch"
+            if [[ "$arch" == x64 ]]; then
+              cpu=x86_64
+            fi
+            binary="$(plutil -extract CFBundleExecutable raw -o - "$app_path/Contents/Info.plist")"
+            lipo "$app_path/Contents/MacOS/$binary" -verify_arch "$cpu"
+            codesign --verify --deep --strict --verbose=2 "$app_path"
+            signature_info="$(codesign --display --verbose=4 "$app_path" 2>&1)"
+            if ! grep -Fq \
+              'Authority=Developer ID Application: Beijing Chaoti Yueqian Technology Co., Ltd. (664B2JZZP9)' \
+              <<<"$signature_info"; then
+              echo "::error::The packaged app was not signed with the expected Developer ID certificate."
+              exit 1
+            fi
+            if ! grep -Fq 'TeamIdentifier=664B2JZZP9' <<<"$signature_info"; then
+              echo "::error::The packaged app has an unexpected Apple Team ID."
+              exit 1
+            fi
+
+            for executable in missionos multica; do
+              executable_path="$app_path/Contents/Resources/app.asar.unpacked/resources/bin/$executable"
+              if [[ ! -x "$executable_path" ]]; then
+                echo "::error::Missing packaged CLI executable: $executable_path"
+                exit 1
+              fi
+              lipo "$executable_path" -verify_arch "$cpu"
+              codesign --verify --strict --verbose=2 "$executable_path"
+            done
+
+            xcrun stapler validate "$app_path"
+            gatekeeper_info="$(
+              spctl --assess --type execute --verbose=4 "$app_path" 2>&1
+            )" || {
+              printf '%s\n' "$gatekeeper_info"
+              echo "::error::Gatekeeper rejected the packaged macOS application."
+              exit 1
+            }
             printf '%s\n' "$gatekeeper_info"
-            echo "::error::Gatekeeper rejected the packaged macOS application."
-            exit 1
-          }
-          printf '%s\n' "$gatekeeper_info"
-          if ! grep -Fq 'source=Notarized Developer ID' <<<"$gatekeeper_info"; then
-            echo "::error::The packaged app is missing an accepted Apple notarization ticket."
-            exit 1
-          fi
+            if ! grep -Fq 'source=Notarized Developer ID' <<<"$gatekeeper_info"; then
+              echo "::error::The packaged app is missing an accepted Apple notarization ticket."
+              exit 1
+            fi
+          done
 
       - name: Build Windows installer
         if: matrix.platform == 'windows'

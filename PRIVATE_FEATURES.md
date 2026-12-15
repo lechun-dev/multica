@@ -47,6 +47,8 @@ private integration branch.
 
 ## Private change register
 
+2026-12-15: Desktop releases use a single `macos-15` runner to build arm64 then x64. Verify each DMG exists and check the matching app and CLI architectures, signatures, notarization and Gatekeeper acceptance before publishing. Select the keychain workaround by host OS version. Coverage: `scripts/release-workflow.test.mjs` and `apps/desktop/scripts/package.test.mjs`.
+
 2026-12-15: Apple Silicon desktop builds on macOS 26 import the signing certificate into a temporary keychain with a separate random password. Preserve cleanup on failure, Intel signing, Apple notarization and Gatekeeper checks. Coverage: `scripts/release-workflow.test.mjs` and the Desktop release workflow.
 
 2026-12-15: Private desktop releases build the Apple Silicon installer on the GitHub-hosted `macos-26` runner. Mac x64 and Windows x64 keep their existing runner labels. Packaging still checks out the selected release tag and requires Developer ID signing, Apple notarization, and Gatekeeper verification before publication. Coverage: `scripts/release-workflow.test.mjs` and the Desktop release workflow.
