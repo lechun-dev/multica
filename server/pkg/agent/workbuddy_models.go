@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"syscall"
 	"time"
@@ -154,7 +153,8 @@ func runWorkBuddyControl(ctx context.Context, runtimeCmd Command, login bool) (w
 	stop := context.AfterFunc(runCtx, func() { _ = stdout.Close() })
 	defer stop()
 	data, err := workBuddyExchange(stdin, stdout, login, func(link string) error {
-		return exec.CommandContext(runCtx, "/usr/bin/open", link).Run()
+		opener := NewCommand("/usr/bin/open", nil)
+		return runOwned(opener.exec(runCtx, link), runtimeCmd.logger)
 	})
 	if login && err == nil && data.Success {
 		// Give the CLI a bounded chance to finish persisting the session
