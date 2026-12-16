@@ -6,114 +6,237 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"syscall"
 	"time"
+
+	wb "github.com/multica-ai/multica/server/pkg/agent/workbuddydesktop"
 )
 
-// WorkBuddy's stream-json initialize request reads the catalog without
-// sending a prompt, resuming a conversation, or authorizing any tool call.
-func discoverWorkBuddyModels(ctx context.Context, runtimeCmd Command) ([]Model, error) {
+var errWorkBuddyProtocol = errors.New("WorkBuddy CLI did not return the expected control response")
+var errWorkBuddyNoMethod = errors.New("WorkBuddy CLI has no browser sign-in method")
+
+// The CLI includes private data even in catalog responses. Keep only
+// presence bits for identity and credential fields. Never forward frames or stderr.
+type workBuddyPresent bool
+
+func (present *workBuddyPresent) UnmarshalJSON(raw []byte) error {
+	var value string
+	*present = json.Unmarshal(raw, &value) == nil && strings.TrimSpace(value) != ""
+	return nil
+}
+
+type workBuddyControlData struct {
+	Models      []struct{ ID, Value, Name string }
+	Current     string `json:"currentModelId"`
+	Account     struct{ Token, UID, UserID workBuddyPresent }
+	AuthMethods []struct{ ID string }
+	Success     bool
+}
+
+func workBuddyScanner(r io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(io.LimitReader(r, 4<<20))
+	scanner.Buffer(make([]byte, 65536), 2<<20)
+	return scanner
+}
+
+func readWorkBuddyResponse(scanner *bufio.Scanner, id string, open func(string) error) (workBuddyControlData, error) {
+	for scanner.Scan() {
+		var frame struct {
+			Type    string
+			Request struct {
+				Subtype   string
+				AuthState struct{ AuthURL string }
+			}
+			Response struct {
+				RequestID string `json:"request_id"`
+				Subtype   string
+				Data      workBuddyControlData `json:"response"`
+			}
+		}
+		if json.Unmarshal(scanner.Bytes(), &frame) != nil {
+			continue
+		}
+		if id == "3" && frame.Type == "control_request" && frame.Request.Subtype == "auth_url_callback" {
+			u, err := url.Parse(frame.Request.AuthState.AuthURL)
+			if err != nil || open == nil || u.Scheme != "https" || u.Host != "www.workbuddy.ai" || u.User != nil || open(u.String()) != nil {
+				return workBuddyControlData{}, errWorkBuddyProtocol
+			}
+			open = nil
+			continue
+		}
+		if frame.Type != "control_response" || frame.Response.RequestID != id {
+			continue
+		}
+		if frame.Response.Subtype == "success" {
+			return frame.Response.Data, nil
+		}
+		break
+	}
+	return workBuddyControlData{}, errWorkBuddyProtocol
+}
+
+func workBuddyExchange(stdin io.Writer, stdout io.Reader, login bool, open func(string) error) (workBuddyControlData, error) {
+	scanner := workBuddyScanner(stdout)
+	request := func(id, subtype string) (workBuddyControlData, error) {
+		fields := map[string]string{"subtype": subtype}
+		if err := json.NewEncoder(stdin).Encode(struct {
+			Type    string            `json:"type"`
+			ID      string            `json:"request_id"`
+			Request map[string]string `json:"request"`
+		}{"control_request", id, fields}); err != nil {
+			return workBuddyControlData{}, errWorkBuddyProtocol
+		}
+		return readWorkBuddyResponse(scanner, id, open)
+	}
+	data, err := request("1", "initialize")
+	if err != nil || !login {
+		return data, err
+	}
+	methods, err := request("2", "get_auth_methods")
+	if err != nil || len(methods.AuthMethods) != 1 || methods.AuthMethods[0].ID != "workbuddy-desktop-ai" {
+		return workBuddyControlData{}, errWorkBuddyNoMethod
+	}
+	// The bundled CLI rejects its own advertised ID (invalid_method).
+	// Let the product select its default provider and account region.
+	return request("3", "authenticate")
+}
+
+// Initialization never sends a prompt, resumes a conversation or authorizes tools.
+func runWorkBuddyControl(ctx context.Context, runtimeCmd Command, login bool) (workBuddyControlData, error) {
+	var empty workBuddyControlData
 	if runtimeCmd.Path == "" {
 		runtimeCmd.Path = "workbuddy"
 	}
-	env, err := buildWorkBuddyEnv(nil)
+	env, err := buildWorkBuddyEnv(runtimeCmd.WorkBuddyDesktopDir, nil)
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
+	// Handle the callback once, after validating the product and HTTPS origin.
+	env = append(env, "BROWSER=/usr/bin/false")
 	dir, err := os.MkdirTemp("", "missionos-workbuddy-probe-")
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	defer os.RemoveAll(dir)
-	runCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	timeout := 18 * time.Second
+	if login {
+		timeout = 5 * time.Minute
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := runtimeCmd.exec(runCtx, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`, "--no-session-persistence")
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`, "--no-session-persistence", "--tools", "", "--settings", `{"disableAllHooks":true}`)
 	hideAgentWindow(cmd)
 	cmd.Env = env
 	cmd.Dir = dir
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	defer stdin.Close()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return empty, err
 	}
 	defer stdout.Close()
 	if err := startOwnedProcessTree(cmd, runtimeCmd.logger); err != nil {
-		return nil, err
+		return empty, err
 	}
 	defer func() {
 		signalProcessGroup(cmd, syscall.SIGKILL)
 		_ = cmd.Wait()
 		releaseProcessGroup(cmd)
 	}()
-	if _, err := io.WriteString(stdin, `{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}`+"\n"); err != nil {
-		return nil, err
-	}
 	stop := context.AfterFunc(runCtx, func() { _ = stdout.Close() })
 	defer stop()
-	models, err := readWorkBuddyModels(stdout)
-	if runCtx.Err() != nil {
-		return nil, runCtx.Err()
+	data, err := workBuddyExchange(stdin, stdout, login, func(link string) error {
+		return exec.CommandContext(runCtx, "/usr/bin/open", link).Run()
+	})
+	if login && err == nil && data.Success {
+		// Give the CLI a bounded chance to finish persisting the session
+		// on EOF before terminating the process group and probing afresh.
+		_ = stdin.Close()
+		drain := time.AfterFunc(3*time.Second, func() { _ = stdout.Close() })
+		_, _ = io.Copy(io.Discard, stdout)
+		drain.Stop()
 	}
-	return models, err
+	if runCtx.Err() != nil {
+		return empty, runCtx.Err()
+	}
+	return data, err
 }
 
-func readWorkBuddyModels(r io.Reader) ([]Model, error) {
-	scanner := bufio.NewScanner(io.LimitReader(r, 4<<20))
-	scanner.Buffer(make([]byte, 65536), 2<<20)
-	for scanner.Scan() {
-		// Project only catalog fields. Never log raw frames or account data.
-		var frame struct {
-			Type     string `json:"type"`
-			Response struct {
-				RequestID string `json:"request_id"`
-				Subtype   string `json:"subtype"`
-				Data      struct {
-					Models  []struct{ ID, Value, Name string }
-					Current string `json:"currentModelId"`
-				} `json:"response"`
-			} `json:"response"`
+// WorkBuddyCLIStatus returns only a status and a sanitized model count. A completed browser flow
+// does not count until a fresh CLI can load the saved credential.
+func WorkBuddyCLIStatus(ctx context.Context, cmd Command, login bool) (string, int) {
+	if login {
+		result, err := runWorkBuddyControl(ctx, cmd, true)
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			return "cli_timeout", 0
+		case errors.Is(err, errWorkBuddyNoMethod):
+			return "cli_unsupported", 0
+		case err != nil || !result.Success:
+			return "cli_failed", 0
 		}
-		if json.Unmarshal(scanner.Bytes(), &frame) != nil || frame.Type != "control_response" || frame.Response.RequestID != "1" {
-			continue
-		}
-		if frame.Response.Subtype != "success" {
-			break
-		}
-		data := frame.Response.Data
-		seen := map[string]bool{}
-		var models []Model
-		add := func(id, label string) {
-			if strings.TrimSpace(id) == "" || seen[id] {
-				return
-			}
-			seen[id] = true
-			if label == "" {
-				label = id
-			}
-			models = append(models, Model{ID: id, Label: label, Provider: "workbuddy", Default: id == data.Current})
-		}
-		for _, m := range data.Models {
-			id := m.ID
-			if id == "" {
-				id = m.Value
-			}
-			add(id, m.Name)
-		}
-		add(data.Current, "")
-		if len(models) > 0 {
-			return models, nil
-		}
-		break
 	}
-	if scanner.Err() != nil {
-		return nil, errors.New("failed to read WorkBuddy CLI model catalog")
+	data, err := runWorkBuddyControl(ctx, cmd, false)
+	if err != nil {
+		return "cli_error", 0
+	}
+	if data.Account.Token {
+		models, _ := workBuddyModels(data)
+		return "cli_detected", len(models)
+	}
+	// A restored identity can outlive its credential across CLI restarts.
+	if login || bool(data.Account.UID || data.Account.UserID) {
+		return "cli_unsaved", 0
+	}
+	return "cli_login", 0
+}
+
+func discoverWorkBuddyModels(ctx context.Context, runtimeCmd Command) ([]Model, error) {
+	if runtimeCmd.WorkBuddyDesktopDir != "" && !wb.SignedCLI(ctx, runtimeCmd.Path) {
+		return nil, errors.New("cannot verify the WorkBuddy AI CLI")
+	}
+	data, err := runWorkBuddyControl(ctx, runtimeCmd, false)
+	if err != nil {
+		return nil, err
+	}
+	return workBuddyModels(data)
+}
+
+func workBuddyModels(data workBuddyControlData) ([]Model, error) {
+	provider := "workbuddy"
+	if data.Account.Token {
+		provider = "workbuddy-cli"
+	}
+	seen := map[string]bool{}
+	var models []Model
+	add := func(id, label string) {
+		if strings.TrimSpace(id) == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		if label == "" {
+			label = id
+		}
+		models = append(models, Model{ID: id, Label: label, Provider: provider, Default: id == data.Current})
+	}
+	for _, m := range data.Models {
+		id := m.ID
+		if id == "" {
+			id = m.Value
+		}
+		add(id, m.Name)
+	}
+	add(data.Current, "")
+	if len(models) > 0 {
+		return models, nil
 	}
 	return nil, errors.New("WorkBuddy CLI did not return a model catalog during initialization")
 }

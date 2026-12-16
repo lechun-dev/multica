@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	wb "github.com/multica-ai/multica/server/pkg/agent/workbuddydesktop"
 )
 
 // codebuddyBackend implements Backend by spawning the CodeBuddy CLI
@@ -29,7 +31,7 @@ type codebuddyBackend struct {
 
 const workbuddyCLIHome = ".workbuddy-cli"
 
-const workbuddyLoginHint = "WorkBuddy CLI login required. 本机 WorkBuddy CLI 未通过身份验证。桌面端登录和模型列表不能确认 CLI 授权，请先确认当前版本支持独立 CLI 登录。"
+const workbuddyLoginHint = "WorkBuddy CLI login required. 本机 WorkBuddy CLI 未通过身份验证。请在 Mission 的本机运行时中打开 WorkBuddy，授权或重新授权独立 CLI。"
 
 func workbuddyExecutionError(message string) string {
 	lower := strings.ToLower(message)
@@ -126,7 +128,10 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 	var workbuddyEnv []string
 	if isWorkBuddy {
 		var err error
-		workbuddyEnv, err = buildWorkBuddyEnv(b.cfg.Env)
+		if b.cfg.WorkBuddyDesktopDir != "" && !wb.SignedCLI(ctx, execPath) {
+			return nil, fmt.Errorf("cannot verify the WorkBuddy AI CLI")
+		}
+		workbuddyEnv, err = buildWorkBuddyEnv(b.cfg.WorkBuddyDesktopDir, b.cfg.Env)
 		if err != nil {
 			return nil, err
 		}
@@ -603,23 +608,40 @@ func buildCodebuddyEnv(extra map[string]string) []string {
 	return append(buildEnv(extra), codebuddyDisableBackgroundTasksEnv+"=1")
 }
 
-func buildWorkBuddyEnv(extra map[string]string) ([]string, error) {
-	// Keep the independent CLI away from the desktop profile and any
-	// CodeBuddy account or gateway inherited from the daemon.
+func workBuddyAccountEnv(key string) bool {
+	key = strings.ToUpper(key)
+	return strings.HasPrefix(key, "CODEBUDDY_") || strings.HasPrefix(key, "ANTHROPIC_") || strings.HasPrefix(key, "OPENAI_")
+}
+
+func buildWorkBuddyEnv(profile string, extra map[string]string) ([]string, error) {
+	// Preserve task overrides without inheriting another provider's account.
 	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
-		key = strings.ToUpper(key)
-		return strings.HasPrefix(key, "CODEBUDDY_") || strings.HasPrefix(key, "ANTHROPIC_") || strings.HasPrefix(key, "OPENAI_")
+		_, overridden := extra[key]
+		return overridden || workBuddyAccountEnv(key)
 	})
+	env := mergeEnv(inherited, extra)
 	configDir := extra["CODEBUDDY_CONFIG_DIR"]
-	if configDir == "" {
+	if profile != "" {
+		home, err := wb.CLIHome(profile)
+		if err != nil {
+			return nil, fmt.Errorf("resolve WorkBuddy CLI profile: %w", err)
+		}
+		// Task overrides must not redirect the managed login or select a gateway.
+		env = slices.DeleteFunc(env, func(entry string) bool {
+			key, _, _ := strings.Cut(entry, "=")
+			return strings.EqualFold(key, "HOME") || workBuddyAccountEnv(key)
+		})
+		env = append(env, "HOME="+home, "CODEBUDDY_DISABLE_PLUGIN_INSTALLS=1", "CODEBUDDY_DISABLE_REMOTE_CONTROL=1", "CODEBUDDY_API_KEY_HELPER_DISABLED=1")
+		configDir = filepath.Join(home, workbuddyCLIHome)
+	} else if configDir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return nil, fmt.Errorf("resolve WorkBuddy CLI home: %w", err)
 		}
 		configDir = filepath.Join(home, workbuddyCLIHome)
 	}
-	return append(mergeEnv(inherited, extra),
+	return append(env,
 		"CODEBUDDY_CONFIG_DIR="+configDir,
 		"CODEBUDDY_FORCE_LITE_WB_BUNDLE=1",
 		codebuddyDisableBackgroundTasksEnv+"=1",

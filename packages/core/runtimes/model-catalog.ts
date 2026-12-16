@@ -14,8 +14,11 @@ export function mergeRuntimeModelCatalog(
   const models = new Map<string, RuntimeCatalogModel>();
   for (const model of discovered ?? []) {
     if (model.catalog_source === "configured" || models.has(model.id)) continue;
-    // WorkBuddy's initialize response lists presets from the installed package.
-    // It succeeds even when the CLI has no authorization to execute a task.
+    // Only a credential-backed catalog represents the signed-in CLI account.
+    if (runtimeProvider === "workbuddy" && model.provider === "workbuddy-cli") {
+      models.set(model.id, { ...model, provider: "WorkBuddy", catalogSource: "runtime" });
+      continue;
+    }
     if (runtimeProvider === "workbuddy" && model.provider === "workbuddy-desktop") {
       models.set(model.id, { ...model, provider: "WorkBuddy", catalogSource: "desktop" });
       continue;

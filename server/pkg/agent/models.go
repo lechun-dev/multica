@@ -143,6 +143,9 @@ func ListModels(ctx context.Context, providerType string, runtimeCmd Command) (C
 		if catalog, active, err := desktopCatalog(ctx, runtimeCmd.WorkBuddyDesktopDir); active || err != nil {
 			return catalog, err
 		}
+		// Desktop login runs in a separate process. A path-only cache would
+		// keep serving the previous account's catalog after authorization.
+		return discovered(discoverWorkBuddyModels(ctx, runtimeCmd))
 	}
 	// Built-in runtime identities (e.g. "omp") declare their model discovery
 	// strategy in the descriptor. Resolve generically before the protocol-

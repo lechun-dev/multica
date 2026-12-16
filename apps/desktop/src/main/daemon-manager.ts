@@ -81,7 +81,8 @@ import {
   isAgentCliMissingError,
   verifyCodexCli,
 } from "./agent-cli-repair";
-import { parseWorkBuddyStatus, type WorkBuddyAction, type WorkBuddyStatus } from "../shared/workbuddy";
+import { WorkBuddyManager } from "./workbuddy-manager";
+import { workBuddyActions, type WorkBuddyAction, type WorkBuddyStatus } from "../shared/workbuddy";
 import { DshCliManager } from "./dsh-cli";
 
 const POLL_INTERVAL_MS = 5_000;
@@ -502,6 +503,7 @@ async function ensureActiveProfile(): Promise<ActiveProfile | null> {
 }
 
 function invalidateActiveProfile(): void {
+  workBuddy.cancel();
   activeProfile = null;
   externalDaemonObserved = false;
   recoveryPolicy.reset();
@@ -976,6 +978,7 @@ async function restartDaemonAfterUserSwitch(
 ): Promise<void> {
   // If we just rotated credentials onto a running daemon, restart it so the
   // in-memory token in the Go process matches the new config.
+  workBuddy.cancel();
   const existing = await fetchHealthAtPort(active.port);
   if (daemonStatusAlive(existing?.status)) {
     // Restart whether it's "running" or still "starting" — a booting daemon
@@ -1206,6 +1209,11 @@ async function probeLocalRuntimes(): Promise<LocalRuntimeProbe> {
 
 // 2026-10-08 coder(lq): Share launcher selection between automatic daemon startup and the diagnostics dialog.
 const dshCli = new DshCliManager();
+const workBuddy = new WorkBuddyManager();
+
+function workBuddyTarget(bin: string, active: ActiveProfile) {
+  return { bin, profile: active.name, args: profileArgs(active.name), env: desktopSpawnEnv(null) };
+}
 
 // Env passed to every CLI child so the daemon process knows it was spawned
 // by the Desktop app. The server uses this to mark runtimes as managed and
@@ -1216,6 +1224,7 @@ function desktopSpawnEnv(codexPath?: string | null): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     MULTICA_LAUNCHED_BY: "desktop",
+    MULTICA_WORKBUDDY_APP_ID: app.getName(),
   };
   if (codexPath) env.MULTICA_CODEX_PATH = codexPath;
   return env;
@@ -1295,6 +1304,7 @@ async function startDaemon(
   ) {
     return { success: false, error: "Daemon recovery was superseded" };
   }
+  if (process.platform === "darwin") workBuddy.prepare(workBuddyTarget(bin, active));
   const existing = await fetchHealthAtPort(active.port);
   if (daemonStatusAlive(existing?.status)) {
     // A daemon is already up ("running") or booting ("starting") on this port —
@@ -1761,15 +1771,12 @@ export function setupDaemonManager(
     const failed: WorkBuddyStatus = { state: "error", enabled: false };
     if (process.platform !== "darwin" || event.sender !== getMainWindow()?.webContents ||
         event.senderFrame !== event.sender.mainFrame ||
-        !["status", "connect", "disconnect"].includes(action)) return failed;
+        !workBuddyActions.includes(action)) return failed;
+    if (action === "cancel") return workBuddy.cancel();
     const active = await ensureActiveProfile();
     const bin = await resolveCliBinary();
-    if (!active || !bin) return failed;
-    return new Promise((resolve) => {
-      execFile(bin, ["daemon", "workbuddy-desktop", action, ...profileArgs(active.name)],
-        { timeout: 35_000, maxBuffer: 4096, env: desktopSpawnEnv(null) },
-        (error, stdout) => resolve(error ? failed : parseWorkBuddyStatus(stdout)));
-    });
+    if (!active || active !== activeProfile || !bin) return failed;
+    return workBuddy.run(workBuddyTarget(bin, active), action);
   });
 
   ipcMain.handle("daemon:set-target-api-url", async (_e, url: string) => {
@@ -1952,6 +1959,7 @@ export function setupDaemonManager(
   let isQuitting = false;
   app.on("before-quit", (event) => {
     if (isQuitting) return;
+    workBuddy.cancel();
     setDesiredDaemonRunning(false);
     stopPolling();
     stopLogTail();

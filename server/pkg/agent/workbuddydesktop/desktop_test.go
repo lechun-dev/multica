@@ -182,3 +182,65 @@ func TestSDKPin(t *testing.T) {
 		t.Fatal("tampered fixture accepted")
 	}
 }
+
+func TestWorkBuddyCLILoginRequiresUnboundProfile(t *testing.T) {
+	c, _ := fixture(t, nil)
+	check := func(want string, enabled bool) {
+		t.Helper()
+		if got := Manage(t.Context(), c.dir, "cli-login"); got.State != want || got.Enabled != enabled {
+			t.Fatalf("unexpected status %+v", got)
+		}
+	}
+	check("error", true)
+	if got := Manage(t.Context(), c.dir, "disconnect"); got.State != "cli" {
+		t.Fatal(got)
+	}
+	check("cli", false)
+	if err := os.Remove(filepath.Join(c.dir, ".desktop-user-id")); err != nil {
+		t.Fatal(err)
+	}
+	check("profile", false)
+}
+
+func TestWorkBuddyCLIHome(t *testing.T) {
+	c, _ := fixture(t, nil)
+	t.Setenv("MULTICA_WORKBUDDY_APP_ID", "MissionOS Canary")
+	first, err := CLIHome(c.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(first); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		t.Fatal("expected a private persistent home")
+	}
+	if next, err := CLIHome(c.dir); err != nil || next != first {
+		t.Fatal("home changed on restart")
+	}
+	t.Setenv("MULTICA_WORKBUDDY_APP_ID", "MissionOS Preview")
+	if other, err := CLIHome(c.dir); err != nil || other == first {
+		t.Fatal("release channels share a home")
+	}
+	t.Setenv("MULTICA_WORKBUDDY_APP_ID", "MissionOS Canary")
+	if err := os.WriteFile(filepath.Join(c.dir, ".desktop-user-id"), []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if other, err := CLIHome(c.dir); err != nil || other == first {
+		t.Fatal("users share a home")
+	}
+	if err := os.Remove(filepath.Join(c.dir, ".desktop-user-id")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CLIHome(c.dir); err == nil {
+		t.Fatal("missing identity must fail closed")
+	}
+}
+
+func TestWorkBuddyCLIRejectsSymlink(t *testing.T) {
+	c, _ := fixture(t, nil)
+	t.Setenv("MULTICA_WORKBUDDY_APP_ID", "test")
+	if err := os.Symlink(t.TempDir(), filepath.Join(c.dir, "workbuddy-cli")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := CLIHome(c.dir); err == nil {
+		t.Fatal("followed symlink")
+	}
+}

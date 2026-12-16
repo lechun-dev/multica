@@ -13,6 +13,13 @@ const configured: WorkspaceRuntimeModel = {
 };
 
 describe("mergeRuntimeModelCatalog", () => {
+  it("distinguishes authorized WorkBuddy CLI models from bundled presets", () => {
+    const catalog = mergeRuntimeModelCatalog("workbuddy", [
+      { id: "hy4", provider: "workbuddy-cli" },
+      { id: "preset", provider: "workbuddy" },
+    ], []);
+    expect(catalog.map((m) => m.catalogSource)).toEqual(["runtime", "builtin"]);
+  });
   it("isolates moved rows even when a cached response still includes them", () => {
     const stale = { id: configured.model_id, label: "Old", catalog_source: "configured" as const };
     const moved = { ...configured, runtime_provider: "dsh" };

@@ -32,6 +32,30 @@ func user(dir string) (string, error) {
 	return digest(dir + "\x00" + strings.TrimSpace(string(id))), nil
 }
 
+// CLIHome scopes both the CLI config and its OS-specific shared auth store.
+// A config directory alone does not move the latter out of the desktop home.
+func CLIHome(dir string) (string, error) {
+	app := os.Getenv("MULTICA_WORKBUDDY_APP_ID")
+	if app == "" || !filepath.IsAbs(dir) || !strings.HasPrefix(filepath.Base(dir), "desktop-") {
+		return "", errAccount
+	}
+	owner, err := user(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, part := range []string{"workbuddy-cli", digest(app + "\x00" + owner)} {
+		dir = filepath.Join(dir, part)
+		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+			return "", err
+		}
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+			return "", errAccount
+		}
+	}
+	return dir, nil
+}
+
 func bindingPath(dir string) string { return filepath.Join(dir, "workbuddy-desktop", "binding.json") }
 
 func load(dir string) (binding, error) {
@@ -116,8 +140,9 @@ func attach(ctx context.Context, dir string, b binding, start bool) (*Connection
 }
 
 type Status struct {
-	State   string `json:"state"`
-	Enabled bool   `json:"enabled"`
+	State      string `json:"state"`
+	Enabled    bool   `json:"enabled"`
+	ModelCount int    `json:"modelCount,omitempty"`
 }
 
 func Manage(ctx context.Context, dir, action string) Status {
@@ -132,13 +157,22 @@ func Manage(ctx context.Context, dir, action string) Status {
 		}
 		return Status{State: "cli"}
 	}
-	if action != "status" && action != "connect" {
+	if action != "status" && action != "connect" && action != "cli-login" {
 		return Status{State: "error"}
 	}
 	b, err := load(dir)
 	enabled := b.Owner != "" || err != nil
 	if err != nil {
 		return Status{State: "account", Enabled: true}
+	}
+	if action == "cli-login" {
+		if enabled {
+			return Status{State: "error", Enabled: true}
+		}
+		if _, err := user(dir); err != nil {
+			return Status{State: "profile"}
+		}
+		return Status{State: "cli"}
 	}
 	if !enabled && action == "status" {
 		return Status{State: "cli"}

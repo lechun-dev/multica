@@ -870,6 +870,11 @@ func reresolveAgentCommand(provider, cmd string) (string, bool) {
 	if cmd == "" {
 		return "", false
 	}
+	if provider == "workbuddy" {
+		if path, ok := automaticWorkBuddyBundle(cmd); ok {
+			return path, true
+		}
+	}
 	if provider == "codex" {
 		if path, ok := preferredAutomaticCodexBundle(cmd); ok {
 			return path, true
@@ -887,9 +892,6 @@ func reresolveAgentCommand(provider, cmd string) (string, bool) {
 		if path, ok := resolveAgentsViaLoginShell([]string{cmd})[cmd]; ok {
 			return path, true
 		}
-	}
-	if provider == "workbuddy" {
-		return automaticWorkBuddyBundle(cmd)
 	}
 	return "", false
 }
@@ -1029,10 +1031,28 @@ func preferredAutomaticCodexBundle(cmd string) (string, bool) {
 	return "", false
 }
 
+// WorkBuddyCLI resolves the same local command used by built-in tasks.
+func WorkBuddyCLI() (string, bool) {
+	return reresolveAgentCommand("workbuddy", envOrDefault("MULTICA_WORKBUDDY_PATH", "workbuddy"))
+}
+
 func automaticWorkBuddyBundle(cmd string) (string, bool) {
-	if runtime.GOOS != "darwin" || cmd != "workbuddy" || strings.TrimSpace(os.Getenv("MULTICA_WORKBUDDY_PATH")) != "" {
+	if cmd != "workbuddy" || strings.TrimSpace(os.Getenv("MULTICA_WORKBUDDY_PATH")) != "" {
 		return "", false
 	}
+	for _, path := range workBuddyBundlePaths() {
+		if executableCandidate(path) {
+			return path, true
+		}
+	}
+	return "", false
+}
+
+var workBuddyBundlePaths = func() []string {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	var paths []string
 	roots := []string{"/Applications"}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		roots = append(roots, filepath.Join(home, "Applications"))
@@ -1040,12 +1060,10 @@ func automaticWorkBuddyBundle(cmd string) (string, bool) {
 	for _, root := range roots {
 		for _, app := range []string{"WorkBuddy AI.app", "WorkBuddy.app"} {
 			path := filepath.Join(root, app, "Contents/Resources/app.asar.unpacked/cli/bin/codebuddy")
-			if executableCandidate(path) {
-				return path, true
-			}
+			paths = append(paths, path)
 		}
 	}
-	return "", false
+	return paths
 }
 
 // dshDesktopAppBundlePaths returns candidate locations for the DSH CLI that

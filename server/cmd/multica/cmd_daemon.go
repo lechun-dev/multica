@@ -11,10 +11,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -25,6 +27,7 @@ import (
 	logger_pkg "github.com/multica-ai/multica/server/internal/logger"
 	"github.com/multica-ai/multica/server/internal/selfexec"
 	"github.com/multica-ai/multica/server/internal/util"
+	"github.com/multica-ai/multica/server/pkg/agent"
 	"github.com/multica-ai/multica/server/pkg/agent/workbuddydesktop"
 )
 
@@ -145,7 +148,7 @@ func init() {
 	daemonCmd.AddCommand(daemonStatusCmd)
 	daemonCmd.AddCommand(daemonProbeRuntimesCmd)
 	daemonCmd.AddCommand(&cobra.Command{
-		Use: "workbuddy-desktop <status|connect|disconnect>", Hidden: true, Args: cobra.ExactArgs(1),
+		Use: "workbuddy-desktop <status|connect|disconnect|cli-login>", Hidden: true, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			profile := resolveProfile(cmd)
 			if inDaemonTaskIdentityContext() || !strings.HasPrefix(profile, "desktop-") || filepath.Base(profile) != profile {
@@ -155,11 +158,32 @@ func init() {
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(workbuddydesktop.Manage(cmd.Context(), dir, args[0]))
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			status := workbuddydesktop.Manage(ctx, dir, args[0])
+			if status.State == "cli" {
+				status.State, status.ModelCount = workBuddyCLIState(ctx, dir, args[0] == "cli-login")
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(status)
 		},
 	})
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonDiskUsageCmd)
+}
+
+func workBuddyCLIState(ctx context.Context, dir string, login bool) (string, int) {
+	path, found := daemon.WorkBuddyCLI()
+	if !found {
+		return "cli_missing", 0
+	}
+	check, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if !workbuddydesktop.SignedCLI(check, path) {
+		return "cli_unverified", 0
+	}
+	cmd := agent.NewCommand(path, nil)
+	cmd.WorkBuddyDesktopDir = dir
+	return agent.WorkBuddyCLIStatus(ctx, cmd, login)
 }
 
 type daemonRuntimeProbe struct {
