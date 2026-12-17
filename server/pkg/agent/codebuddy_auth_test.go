@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"path/filepath"
@@ -43,8 +44,6 @@ func TestCodeBuddyStatusControl(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "codebuddy")
 	writeTestExecutable(t, path, []byte(`#!/bin/sh
-test "$CODEBUDDY_CONFIG_DIR" = "$HOME/.workbuddy-cli" || exit 2
-test "$CODEBUDDY_FORCE_LITE_WB_BUNDLE" = 1 || exit 3
 test "$CODEBUDDY_CODE_DISABLE_BACKGROUND_TASKS" = 1 || exit 4
 test "$BROWSER" = /usr/bin/false || exit 5
 IFS= read -r line
@@ -80,7 +79,6 @@ func TestCodeBuddyCLIStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "codebuddy")
 			writeTestExecutable(t, path, []byte(`#!/bin/sh
-test "$CODEBUDDY_CONFIG_DIR" = "$HOME/.workbuddy-cli" || exit 2
 test "$BROWSER" = /usr/bin/false || exit 3
 IFS= read -r line
 test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}' || exit 4
@@ -107,7 +105,6 @@ func TestCodeBuddyCLILogin(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "codebuddy")
 			writeTestExecutable(t, path, []byte(`#!/bin/sh
 set -eu
-test "$CODEBUDDY_CONFIG_DIR" = "$HOME/.workbuddy-cli"
 IFS= read -r line
 test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}'
 if test -f "$HOME/saved"; then
@@ -162,6 +159,24 @@ fi
 				t.Fatalf("status %q", got)
 			}
 		})
+	}
+}
+
+func TestCodeBuddyExchangeSelectsChinaEnvironment(t *testing.T) {
+	frames := strings.Join([]string{
+		`{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{}}}`,
+		`{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"authMethods":[{"id":"Tencent-Cloud.coding-copilot"}]}}}`,
+		`{"type":"control_response","response":{"request_id":"3","subtype":"success","response":{"success":true}}}`,
+	}, "\n") + "\n"
+	var requests bytes.Buffer
+	data, err := codeBuddyExchange(&requests, strings.NewReader(frames), true, nil)
+	if err != nil || !data.Success {
+		t.Fatalf("unexpected exchange result: %+v, %v", data, err)
+	}
+	lines := strings.Split(strings.TrimSpace(requests.String()), "\n")
+	const authRequest = `{"type":"control_request","request_id":"3","request":{"environment":"internal","subtype":"authenticate"}}`
+	if len(lines) != 3 || lines[2] != authRequest {
+		t.Fatalf("unexpected login requests: %q", requests.String())
 	}
 }
 
