@@ -47,6 +47,14 @@ private integration branch.
 
 ## Private change register
 
+### 2026-12-17
+
+Manual and AI-assisted agent creation check the selected local WorkBuddy runtime, including a preselected runtime. If the CLI needs authorization, show a dismissible prompt and keep a sign-in action below the model selector. Preserve the draft, block model requests and conversation startup until ready, then reload the account models. Remote machines and custom profiles keep their own authentication. See `workbuddy-ai-create.test.tsx`, `workbuddy-dialog.test.tsx` and `create-agent-dialog.test.tsx`.
+
+On Windows, show the WorkBuddy CLI action beside DSH. Verify the installed Electron host and unpacked CLI files against the reviewed WorkBuddy AI x64 build 5.12.5.46571376 before login. Use the same protected profile for status, official browser authorization, model discovery and tasks. Keep the desktop account option on macOS only. See `TestWorkBuddyWindows*`, `TestWorkBuddyManagedHome` and `TestWorkBuddyBrowserCallback`.
+
+Windows installers, executables, shortcuts and uninstall entries use MissionOS or MissionOS Preview while retaining the existing app IDs and update channels. The download page accepts legacy stable assets and excludes preview builds. See `package.test.mjs`, `parse-release-assets.test.ts` and the Windows installation check in `desktop-release.yml`.
+
 2026-12-16: Mission on macOS recommends the signed WorkBuddy AI bundled CLI and keeps the desktop connection available separately. The CLI uses a persistent profile per Mission channel and user. Only open a validated HTTPS callback on `www.workbuddy.ai` once per sign-in through the managed process launcher. Confirm a fresh CLI can restore the credential before reporting authorization and read the account's model catalog without sending a prompt. Keep credentials and callback URLs out of logs. Coverage includes `TestWorkBuddyCLIStatus`, `TestWorkBuddyCLILogin`, `TestWorkBuddyBrowserCallback`, `TestWorkBuddyManagedHome`, `TestWorkBuddyModelDiscovery` and the process checks in `server/pkg/agent/launch_test.go`.
 
 2026-12-15: On macOS, Mission Desktop can connect the built-in WorkBuddy runtime to a locally signed-in WorkBuddy AI desktop account. Use Runtimes → local machine → WorkBuddy → Allow connection. Custom commands and unbound profiles keep their independent CLI login. The desktop adapter checks the application signature, reviewed SDK files, loopback listener, account and working directory. It uses ask mode with default permissions. Account changes require disconnecting and reconnecting. Other processes on this Mac can access the debugging port until WorkBuddy quits. The adapter uses a private interface and may require updates when WorkBuddy changes. Tests live in `server/pkg/agent/workbuddydesktop` and `apps/desktop/src/renderer/src/components/workbuddy-dialog.test.tsx`.
