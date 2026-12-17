@@ -63,7 +63,7 @@ MissionOS; they are not used as the complete GitHub Release audit trail.
    separate application identity and are outside this migration.
 3. Verify the public download page picks the branded assets. Check the new
    Windows ARM64 and Linux packages on their target architectures.
-4. For the standalone CLI, `v0.5.26` also ships the two historical
+4. For the standalone CLI, `v0.5.27` also ships the two historical
    `multica-cli-<version>-<os>-<arch>` and `multica_<os>_<arch>` archive
    families with checksums. Verify an older CLI can self-update to that tag
    and then recognize `MissionOS-CLI-<version>-<os>-<arch>`. Users who skip

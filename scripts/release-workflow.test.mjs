@@ -211,15 +211,15 @@ test("only the manual desktop workflow builds installers", () => {
   assert.doesNotMatch(desktop, /builder-debug\.yml|multica-desktop-/);
 });
 
-test("the first stable CLI release alone includes both legacy archives", () => {
+test("the first published stable CLI release alone includes both legacy archives", () => {
   for (const tag of ["v0.5.26", "v0.5.26-beta.8", "v0.5.27"]) {
     const config = execFileSync("ruby", ["scripts/cli-release-config.rb", tag], { encoding: "utf8" });
     assert.match(config, /binary: missionos/);
     assert.match(config, /project_name: MissionOS/);
     assert.match(config, /\.ProjectName }}-CLI-/);
-    assert.equal(config.includes("binary: multica"), tag === "v0.5.26");
-    assert.equal(config.includes("multica-cli-"), tag === "v0.5.26");
-    assert.equal(config.includes("multica_{{"), tag === "v0.5.26");
+    assert.equal(config.includes("binary: multica"), tag === "v0.5.27");
+    assert.equal(config.includes("multica-cli-"), tag === "v0.5.27");
+    assert.equal(config.includes("multica_{{"), tag === "v0.5.27");
   }
 });
 
