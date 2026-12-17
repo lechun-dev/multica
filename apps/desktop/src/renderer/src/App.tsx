@@ -16,6 +16,7 @@ import { Toaster } from "@multica/ui/components/ui/sonner";
 import { DesktopLoginPage } from "./pages/login";
 import { DesktopAuthRecoveryPage } from "./pages/auth-recovery";
 import { DesktopShell } from "./components/desktop-layout";
+import { WorkBuddyProvider } from "./components/workbuddy-dialog";
 import { UpdateNotification } from "./components/update-notification";
 import { DingTalkDWSAuthorizationDialog } from "@multica/views/dingtalk";
 import { IssueWindow } from "./components/issue-window";
@@ -488,7 +489,9 @@ export default function App() {
           {windowContext.kind === "issue" ? (
             <IssueWindowContent />
           ) : (
-            <AppContent />
+            <WorkBuddyProvider>
+              <AppContent />
+            </WorkBuddyProvider>
           )}
           <DingTalkDWSAuthorizationDialog
             client={import.meta.env.DEV ? "desktop-dev" : "desktop-lechun"}

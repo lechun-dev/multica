@@ -14,6 +14,7 @@ import { Checkbox } from "@multica/ui/components/ui/checkbox";
 import { Input } from "@multica/ui/components/ui/input";
 import { Textarea } from "@multica/ui/components/ui/textarea";
 import { cn } from "@multica/ui/lib/utils";
+import { useCreationRuntimeIssue, useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { AvatarUploadControl } from "../../common/avatar-upload-control";
 import { useT } from "../../i18n";
@@ -73,6 +74,7 @@ export function AgentConfigurationPanel({
   );
   const selectedRuntime =
     runtimes.find((runtime) => runtime.id === draft.runtimeId) ?? null;
+  const issue = useCreationRuntimeIssue(selectedRuntime);
   const set = <K extends keyof AgentDraft>(key: K, value: AgentDraft[K]) =>
     onChange({ ...draft, [key]: value });
   const otherMembers = members.filter(
@@ -218,6 +220,7 @@ export function AgentConfigurationPanel({
               )}
             </div>
             <ModelDropdown
+              accessIssue={issue}
               runtimeProvider={selectedRuntime?.provider}
               runtimeId={selectedRuntime?.id ?? null}
               runtimeOnline={selectedRuntime?.status === "online"}
@@ -398,7 +401,8 @@ export function AgentExecutionOverrides({
   onChange: (draft: AgentDraft) => void;
 }) {
   const { t } = useT("agents");
-  const runtimeOnline = runtime?.status === "online";
+  const issue = useLocalRuntimeIssue(runtime);
+  const runtimeOnline = !issue && runtime?.status === "online";
   return (
     <>
       <ThinkingSettingField

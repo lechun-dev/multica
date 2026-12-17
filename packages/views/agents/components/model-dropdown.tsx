@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { RuntimeAccessIssue } from "../../platform/local-runtime-access";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { ChevronDown, Cpu, Loader2, Plus, Check, Info } from "lucide-react";
 import { useRuntimeModelCatalog } from "@multica/core/runtimes";
@@ -29,6 +30,7 @@ import { useT } from "../../i18n";
 // creatable manual-entry input below — which is exactly the fallback a user
 // needs when their runtime could not enumerate anything (MUL-6606).
 export function ModelDropdown({
+  accessIssue,
   runtimeId,
   runtimeProvider,
   runtimeOnline,
@@ -36,6 +38,7 @@ export function ModelDropdown({
   onChange,
   disabled,
 }: {
+  accessIssue?: RuntimeAccessIssue | null;
   runtimeId: string | null;
   runtimeProvider: string | undefined;
   runtimeOnline: boolean;
@@ -48,7 +51,7 @@ export function ModelDropdown({
   const [search, setSearch] = useState("");
 
   const workspaceId = useWorkspaceId();
-  const modelsQuery = useRuntimeModelCatalog(workspaceId, runtimeId, runtimeOnline, runtimeProvider);
+  const modelsQuery = useRuntimeModelCatalog(workspaceId, accessIssue ? null : runtimeId, runtimeOnline && !accessIssue, runtimeProvider);
 
   const supported = modelsQuery.supported;
   const models = modelsQuery.models;
@@ -65,10 +68,10 @@ export function ModelDropdown({
   // model selection, clear any previously-saved value so we don't
   // persist a ghost configuration that never takes effect.
   useEffect(() => {
-    if (!supported && !modelsQuery.isCatalogLoading && value !== "") {
+    if (!accessIssue && !supported && !modelsQuery.isCatalogLoading && value !== "") {
       onChange("");
     }
-  }, [supported, modelsQuery.isCatalogLoading, value, onChange]);
+  }, [accessIssue, supported, modelsQuery.isCatalogLoading, value, onChange]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return grouped;
@@ -107,7 +110,7 @@ export function ModelDropdown({
           : t(($) => $.model_dropdown.default_provider)
         : t(($) => $.model_dropdown.runtime_offline_manual));
 
-  if (!supported && !modelsQuery.isCatalogLoading) {
+  if (!accessIssue && !supported && !modelsQuery.isCatalogLoading) {
     return (
       <div className="flex flex-col min-w-0">
         <div className="flex h-6 items-center">
@@ -130,7 +133,7 @@ export function ModelDropdown({
     <div className="flex flex-col min-w-0">
       <div className="flex h-6 items-center justify-between">
         <Label className="text-caption text-muted-foreground">{t(($) => $.model_dropdown.label)}</Label>
-        {modelsQuery.isError && (
+        {!accessIssue && modelsQuery.isError && (
           <span
             className="text-caption text-muted-foreground"
             title={discoveryError ?? undefined}
@@ -139,9 +142,9 @@ export function ModelDropdown({
           </span>
         )}
       </div>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={!accessIssue && open} onOpenChange={setOpen}>
         <PopoverTrigger
-          disabled={disabled}
+          disabled={disabled || !!accessIssue}
           className="flex w-full min-w-0 items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 mt-1.5 text-left text-body transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
         >
           <Cpu className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -150,9 +153,9 @@ export function ModelDropdown({
                 two pickers sit side-by-side; inline-in-flex vs block-line-
                 box height calc would otherwise leave them ~1px misaligned. */}
             <div className="flex items-center gap-2">
-              <span className="truncate font-medium">{triggerLabel}</span>
+              <span className="truncate font-medium">{accessIssue?.label ?? triggerLabel}</span>
             </div>
-            {value && (
+            {!accessIssue && value && (
               <div className="truncate text-caption text-muted-foreground">
                 {modelLabel(models, value)}
               </div>
@@ -293,6 +296,11 @@ export function ModelDropdown({
           </div>
         </PopoverContent>
       </Popover>
+      {accessIssue && (
+        <div key={runtimeId} className="mt-1 flex min-w-0 justify-end">
+          {accessIssue.control}
+        </div>
+      )}
     </div>
   );
 }

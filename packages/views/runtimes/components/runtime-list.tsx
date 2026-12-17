@@ -53,6 +53,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@multica/ui/components/ui/tooltip";
+import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import { useIntentNavigate, useRowLink } from "../../navigation";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { useViewingTimezone } from "../../common/use-viewing-timezone";
@@ -299,6 +300,7 @@ function HealthCell({
 }) {
   const { t } = useT("runtimes");
   const { t: tAgents } = useT("agents");
+  const issue = useLocalRuntimeIssue(runtime);
   const labelOf = useHealthLabel();
   const timeAgo = useTimeAgo();
   if (isDisabledCustomRuntime(runtime)) {
@@ -341,6 +343,8 @@ function HealthCell({
       </ListGridCell>
     );
   }
+
+  if (issue) return <ListGridCell>{issue.control}</ListGridCell>;
 
   const health = deriveRuntimeHealth(runtime, now);
   const offline = health === "offline" || health === "long_offline";

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Cloud, Loader2, Lock, Search } from "lucide-react";
+import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import { ProviderLogo } from "../../runtimes/components/provider-logo";
 import { ActorAvatar } from "../../common/actor-avatar";
 import {
@@ -28,6 +29,16 @@ export type RuntimeFilter = "mine" | "all";
 // a search box. Machine grouping kicks in independently whenever more than one
 // machine is present.
 const SEARCH_THRESHOLD = 6;
+
+function RuntimeAvailability({ runtime }: { runtime: RuntimeDevice }) {
+  const issue = useLocalRuntimeIssue(runtime);
+  if (issue) return <span className="text-caption text-warning">{issue.label}</span>;
+  return (
+    <span className={`h-2 w-2 shrink-0 rounded-full ${
+      runtime.status === "online" ? "bg-success" : "bg-muted-foreground/40"
+    }`} />
+  );
+}
 
 export function RuntimePicker({
   runtimes,
@@ -303,13 +314,7 @@ export function RuntimePicker({
                             )}
                           </div>
                         </div>
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            device.status === "online"
-                              ? "bg-success"
-                              : "bg-muted-foreground/40"
-                          }`}
-                        />
+                        <RuntimeAvailability runtime={device} />
                       </button>
                     );
                   })}

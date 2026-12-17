@@ -19,6 +19,7 @@ import {
 import { isImeComposing } from "@multica/core/utils";
 import { Input } from "@multica/ui/components/ui/input";
 import { Textarea } from "@multica/ui/components/ui/textarea";
+import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import { AvatarUploadControl } from "../../common/avatar-upload-control";
 import {
   SettingsCard,
@@ -117,10 +118,11 @@ export function AgentDetailInspector({
     isEqual: profileDraftsEqual,
   });
 
+  const issue = useLocalRuntimeIssue(runtime);
   const isOnline = runtime?.status === "online";
   const canReadRuntime =
     runtime != null && isRuntimeUsableForUser(runtime, currentUserId);
-  const canDiscoverRuntimeModels = isOnline && canReadRuntime;
+  const canDiscoverRuntimeModels = isOnline && canReadRuntime && !issue;
   const nameInvalid = name.trim().length === 0;
 
   // Same query the Thinking / Speed fields already use, so switching model
@@ -268,16 +270,18 @@ export function AgentDetailInspector({
             label={t(($) => $.inspector.prop_model)}
             size="select-wide"
           >
-            <ModelPicker
-              runtimeProvider={runtime?.provider}
-              variant="field"
-              showLabel={false}
-              runtimeId={agent.runtime_id}
-              runtimeOnline={canDiscoverRuntimeModels}
-              value={agent.model ?? ""}
-              canEdit={canEdit}
-              onChange={handleModelChange}
-            />
+            {issue && canEdit && canReadRuntime ? issue.control : (
+              <ModelPicker
+                runtimeProvider={runtime?.provider}
+                variant="field"
+                showLabel={false}
+                runtimeId={agent.runtime_id}
+                runtimeOnline={canDiscoverRuntimeModels}
+                value={agent.model ?? ""}
+                canEdit={canEdit}
+                onChange={handleModelChange}
+              />
+            )}
           </SettingsRow>
           <ThinkingSettingField
             label={t(($) => $.inspector.prop_thinking)}

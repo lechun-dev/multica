@@ -2,19 +2,23 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import type {
   Agent,
   AgentRuntime,
   RuntimeModelListRequest,
 } from "@multica/core/types";
+import { LocalRuntimeAccess } from "../../platform/local-runtime-access";
 import { renderWithI18n } from "../../test/i18n";
 
 const mockInitiateListModels = vi.hoisted(() => vi.fn());
 const mockGetListModelsResult = vi.hoisted(() => vi.fn());
 
+vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
+
 vi.mock("@multica/core/api", () => ({
   api: {
+    listWorkspaceRuntimeModels: async () => [],
     initiateListModels: (...args: unknown[]) =>
       mockInitiateListModels(...args),
     getListModelsResult: (...args: unknown[]) =>
@@ -70,18 +74,22 @@ const completedModelsRequest = {
 
 let queryClient: QueryClient;
 
-function renderInspector(currentUserId: string) {
+function renderInspector(currentUserId: string, runtime: AgentRuntime = privateRuntime) {
   renderWithI18n(
     <QueryClientProvider client={queryClient}>
-      <AgentDetailInspector
-        agent={agent}
-        runtime={privateRuntime}
-        runtimes={[privateRuntime]}
-        members={[]}
-        currentUserId={currentUserId}
-        canEdit
-        onUpdate={vi.fn(async () => {})}
-      />
+      <LocalRuntimeAccess.Provider value={{
+        daemonId: "daemon-1", provider: "workbuddy", issue: { label: "Pending", control: "Sign in" },
+      }}>
+        <AgentDetailInspector
+          agent={agent}
+          runtime={runtime}
+          runtimes={[runtime]}
+          members={[]}
+          currentUserId={currentUserId}
+          canEdit
+          onUpdate={vi.fn(async () => {})}
+        />
+      </LocalRuntimeAccess.Provider>
     </QueryClientProvider>,
   );
 }
@@ -101,6 +109,13 @@ describe("AgentDetailInspector runtime access", () => {
     queryClient.clear();
   });
 
+  it("offers sign-in instead of requesting models from an unauthorized CLI", async () => {
+    renderInspector(privateRuntime.owner_id, { ...privateRuntime, provider: "workbuddy" });
+    expect(screen.getByText("Sign in")).toBeInTheDocument();
+    await act(async () => { await Promise.resolve(); });
+    expect(mockInitiateListModels).not.toHaveBeenCalled();
+  });
+
   it("does not discover models for another member's private runtime", async () => {
     renderInspector("admin-1");
 
@@ -115,7 +130,7 @@ describe("AgentDetailInspector runtime access", () => {
     renderInspector(privateRuntime.owner_id);
 
     await waitFor(() => {
-      expect(mockInitiateListModels).toHaveBeenCalledWith(privateRuntime.id);
+      expect(mockInitiateListModels).toHaveBeenCalledWith(privateRuntime.id, expect.any(Object));
     });
   });
 });

@@ -31,6 +31,7 @@ import {
   runtimeModelsOptions,
 } from "@multica/core/runtimes";
 import type { AgentBuilderSessionSummary } from "@multica/core/types";
+import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import { AgentConfigurationPanel } from "./agent-configuration-panel";
 import { BuilderConversation } from "./builder-conversation";
 import { CreateAgentFooter } from "./create-agent-footer";
@@ -102,9 +103,10 @@ export function BuilderWorkspace({
     setDraft,
   });
 
+  const issue = useLocalRuntimeIssue(selectedRuntime);
   const builderModelsQuery = useQuery(
     runtimeModelsOptions(
-      selectedRuntime?.status === "online" ? selectedRuntime.id : null,
+      !issue && selectedRuntime?.status === "online" ? selectedRuntime.id : null,
     ),
   );
   // `null` means discovery is not available yet (or failed), while `[]` is
@@ -309,7 +311,7 @@ export function BuilderWorkspace({
             messages={displayMessages}
             loading={builder.messagesLoading}
             pendingTask={builder.pendingTask}
-            runtimeOnline={selectedRuntime?.status === "online"}
+            runtimeOnline={!issue && selectedRuntime?.status === "online"}
             onSend={builder.send}
             onStop={() => void builder.stop()}
             restoreDraftRequest={builder.restoreDraftRequest}

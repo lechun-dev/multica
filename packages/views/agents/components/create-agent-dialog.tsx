@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Globe, Lock, Users } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useCreationRuntimeIssue } from "../../platform/local-runtime-access";
 import { ModelDropdown } from "./model-dropdown";
 import { RuntimePicker } from "./runtime-picker";
 import { isRuntimeUsableForUser } from "@multica/core/runtimes";
@@ -134,6 +135,7 @@ export function CreateAgentDialog({
   // (e.g. duplicate of an agent whose template runtime is now locked, and
   // the workspace has no usable fallback), gate Create on it so we don't
   // submit a request the backend will reject with 403.
+  const issue = useCreationRuntimeIssue(selectedRuntime);
   const selectedRuntimeLocked =
     selectedRuntime != null &&
     !isRuntimeUsableForUser(selectedRuntime, currentUserId);
@@ -178,6 +180,7 @@ export function CreateAgentDialog({
     if (
       !name.trim() ||
       !selectedRuntime ||
+      issue ||
       selectedRuntimeLocked ||
       accessSelectionInvalid || creating
     ) {
@@ -405,6 +408,7 @@ export function CreateAgentDialog({
             />
 
             <ModelDropdown
+              accessIssue={issue}
               runtimeProvider={selectedRuntime?.provider}
               runtimeId={selectedRuntime?.id ?? null}
               runtimeOnline={selectedRuntime?.status === "online"}
@@ -446,7 +450,7 @@ export function CreateAgentDialog({
           <Button
             onClick={handleSubmit}
             disabled={
-              creating || !name.trim() || !selectedRuntime || selectedRuntimeLocked
+              creating || !name.trim() || !selectedRuntime || !!issue || selectedRuntimeLocked
             }
             title={
               selectedRuntimeLocked

@@ -25,3 +25,4 @@ export {
   type ScrollRestorationAdapter,
   type ScrollRestorationEntry,
 } from "./scroll-restoration";
+export { LocalRuntimeAccess, useCreationRuntimeIssue, useLocalRuntimeIssue } from "./local-runtime-access";

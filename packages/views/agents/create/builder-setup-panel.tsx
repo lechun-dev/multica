@@ -6,6 +6,7 @@ import type {
   AgentBuilderSessionSummary,
   RuntimeDevice,
 } from "@multica/core/types";
+import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import { BuilderSetup } from "./builder-conversation";
 import { UnfinishedDraftsBanner } from "./unfinished-drafts";
 import { useBuilderSession } from "./use-builder-session";
@@ -48,8 +49,9 @@ export function BuilderSetupPanel({
     onRuntimeLabel(selectedRuntime);
   }, [onRuntimeLabel, selectedRuntime]);
 
+  const issue = useLocalRuntimeIssue(selectedRuntime);
   const startConversation = async () => {
-    if (selectedRuntime?.status !== "online") return;
+    if (issue || selectedRuntime?.status !== "online") return;
     const startedId = await builder.start(selectedRuntime.id, draft.model);
     if (startedId) onStarted(startedId, selectedRuntime.id);
   };

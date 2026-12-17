@@ -106,6 +106,9 @@ func signedApp(ctx context.Context, app string) bool {
 // SignedCLI does not require the desktop renderer bridge or a running app.
 // Never ask an unrelated PATH command to initiate an interactive sign-in.
 func SignedCLI(ctx context.Context, path string) bool {
+	if runtime.GOOS == "windows" {
+		return verifiedWindowsCLI(ctx, path)
+	}
 	const suffix = "/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"
 	app, ok := strings.CutSuffix(path, suffix)
 	if runtime.GOOS != "darwin" || !ok || !filepath.IsAbs(app) || filepath.Ext(app) != ".app" {

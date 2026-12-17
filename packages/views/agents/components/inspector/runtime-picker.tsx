@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { isRuntimeUsableForUser } from "@multica/core/runtimes";
 import type { AgentRuntime, MemberWithUser } from "@multica/core/types";
+import { LocalRuntimeAccess, localRuntimeIssue } from "../../../platform/local-runtime-access";
 import { ActorAvatar } from "../../../common/actor-avatar";
 import {
   PickerItem,
@@ -111,7 +112,10 @@ export function RuntimePicker({
       : (selectedLabel ?? "")
     : t(($) => $.pickers.runtime_none);
 
+  const access = useContext(LocalRuntimeAccess);
+  const issue = localRuntimeIssue(access, selected);
   const isOnline = selected?.status === "online";
+  const dot = issue ? "bg-warning" : isOnline ? "bg-success" : "bg-muted-foreground/40";
 
   if (!canEdit) {
     const icon = selected ? (
@@ -129,9 +133,7 @@ export function RuntimePicker({
           <span className="min-w-0 flex-1 truncate">{combinedLabel}</span>
           {selected ? (
             <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                isOnline ? "bg-success" : "bg-muted-foreground/40"
-              }`}
+              className={`h-2 w-2 shrink-0 rounded-full ${dot}`}
               aria-hidden="true"
             />
           ) : null}
@@ -158,9 +160,7 @@ export function RuntimePicker({
         <span className="min-w-0 truncate font-mono">{combinedLabel}</span>
         {selected && (
           <span
-            className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${
-              isOnline ? "bg-success" : "bg-muted-foreground/40"
-            }`}
+            className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${dot}`}
           />
         )}
       </span>
@@ -170,7 +170,7 @@ export function RuntimePicker({
   const triggerTitle = selected
     ? t(($) => $.pickers.runtime_tooltip, {
         name: combinedLabel,
-        status: isOnline ? t(($) => $.pickers.runtime_online) : t(($) => $.pickers.runtime_offline),
+        status: issue?.label ?? (isOnline ? t(($) => $.pickers.runtime_online) : t(($) => $.pickers.runtime_offline)),
       })
     : t(($) => $.pickers.runtime_tooltip_none);
 
@@ -299,9 +299,7 @@ export function RuntimePicker({
           )}
           {selected && (
             <span
-              className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${
-                isOnline ? "bg-success" : "bg-muted-foreground/40"
-              }`}
+              className={`ml-auto h-1.5 w-1.5 shrink-0 rounded-full ${dot}`}
             />
           )}
           {variant === "field" ? (
@@ -353,13 +351,14 @@ export function RuntimePicker({
       {drilled ? (
         drilled.runtimes.map((rt) => {
           const owner = getOwner(rt.owner_id);
+          const rtIssue = localRuntimeIssue(access, rt);
           const rtOnline = rt.status === "online";
           const locked = isDisabled(rt);
           const label = runtimeRowLabel(rt, drilled.title);
           const tooltip = [
             label,
             owner ? t(($) => $.pickers.runtime_owned_by, { name: owner.name }) : null,
-            rtOnline ? t(($) => $.pickers.runtime_online) : t(($) => $.pickers.runtime_offline),
+            rtIssue?.label ?? (rtOnline ? t(($) => $.pickers.runtime_online) : t(($) => $.pickers.runtime_offline)),
             locked ? t(($) => $.create_dialog.runtime_private_locked_tooltip) : null,
           ]
             .filter(Boolean)
@@ -393,12 +392,14 @@ export function RuntimePicker({
                   {t(($) => $.create_dialog.runtime_private_badge)}
                 </span>
               )}
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  rtOnline ? "bg-success" : "bg-muted-foreground/40"
-                }`}
-                aria-label={rtOnline ? t(($) => $.pickers.runtime_online) : t(($) => $.pickers.runtime_offline)}
-              />
+              {rtIssue ? <span className="text-caption text-warning">{rtIssue.label}</span> : (
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    rtOnline ? "bg-success" : "bg-muted-foreground/40"
+                  }`}
+                  aria-label={rtOnline ? t(($) => $.pickers.runtime_online) : t(($) => $.pickers.runtime_offline)}
+                />
+              )}
             </PickerItem>
           );
         })

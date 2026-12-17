@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
 import {
   useEffect,
   useMemo,
@@ -121,6 +122,7 @@ export function useCreateAgentForm(options?: {
     setDraft((current) => ({ ...current, runtimeId: next }));
   }, [draft.runtimeId, seedReady, seedRuntimeId, usableRuntimes]);
 
+  const runtimeIssue = useLocalRuntimeIssue(selectedRuntime);
   const accessInvalid =
     draft.permissionScope === "members" &&
     draft.memberIds.size === 0 &&
@@ -146,6 +148,7 @@ export function useCreateAgentForm(options?: {
     workspaceSkills,
     currentUserId,
     draftReady:
+      !runtimeIssue &&
       selectedRuntime != null &&
       isRuntimeUsableForUser(selectedRuntime, currentUserId) &&
       isDraftDescriptionWithinLimit(draft.description) &&

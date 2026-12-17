@@ -45,12 +45,8 @@ func CLIHome(dir string) (string, error) {
 	}
 	for _, part := range []string{"workbuddy-cli", digest(app + "\x00" + owner)} {
 		dir = filepath.Join(dir, part)
-		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+		if err := ensurePrivateHome(dir); err != nil {
 			return "", err
-		}
-		info, err := os.Lstat(dir)
-		if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-			return "", errAccount
 		}
 	}
 	return dir, nil

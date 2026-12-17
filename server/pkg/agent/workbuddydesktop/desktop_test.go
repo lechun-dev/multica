@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -209,7 +210,7 @@ func TestWorkBuddyCLIHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Lstat(first); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+	if info, err := os.Lstat(first); err != nil || !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) {
 		t.Fatal("expected a private persistent home")
 	}
 	if next, err := CLIHome(c.dir); err != nil || next != first {

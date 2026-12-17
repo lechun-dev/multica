@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,7 @@ func TestWorkBuddyModelDiscovery(t *testing.T) {
 	writeTestExecutable(t, path, []byte(`#!/bin/sh
 test -z "$CODEBUDDY_AUTH_TOKEN" || exit 1
 test "$CODEBUDDY_FORCE_LITE_WB_BUNDLE" = 1 || exit 2
+test "$CODEBUDDY_CONFIG_DIR" = "$HOME/.workbuddy-cli" || exit 4
 IFS= read -r line
 test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}' || exit 3
 echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"currentModelId":"balanced-model"}}}'
@@ -65,6 +67,19 @@ echo '{"type":"control_response","response":{"request_id":"1","subtype":"success
 	if _, err := discoverWorkBuddyModels(ctx, Command{Path: hung}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected discovery timeout, got %v", err)
 	}
+}
+
+func workBuddyTestProfile(t *testing.T) string {
+	t.Helper()
+	t.Setenv("MULTICA_WORKBUDDY_APP_ID", "Canary")
+	profile := filepath.Join(t.TempDir(), "desktop-test")
+	if err := os.Mkdir(profile, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profile, ".desktop-user-id"), []byte("user"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return profile
 }
 
 func TestWorkBuddyCLIStatus(t *testing.T) {
@@ -90,8 +105,21 @@ IFS= read -r line
 test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}' || exit 3
 echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"models":[{"id":"hy4"}],"account":`+tc.account+`}}}'
 `))
-			if got, count := WorkBuddyCLIStatus(t.Context(), Command{Path: path}, false); got != tc.want || (count == 1) != (got == "cli_detected") {
+			cmd := Command{Path: path, WorkBuddyDesktopDir: workBuddyTestProfile(t)}
+			if got, count := WorkBuddyCLIStatus(t.Context(), cmd, false); got != tc.want || (count == 1) != (got == "cli_detected") {
 				t.Fatalf("status %q", got)
+			}
+			data, err := authorizedWorkBuddyCLI(t.Context(), cmd)
+			hint := workbuddyLoginHint
+			if tc.want == "cli_unsaved" {
+				hint = workbuddyCredentialHint
+			}
+			if tc.want == "cli_detected" {
+				if err != nil || len(data.Models) != 1 {
+					t.Fatalf("authorized catalog unavailable: %v", err)
+				}
+			} else if err == nil || err.Error() != hint || len(data.Models) != 0 {
+				t.Fatal("an unauthenticated CLI must not provide a catalog or pass the task check")
 			}
 		})
 	}
@@ -102,6 +130,7 @@ func TestWorkBuddyCLILogin(t *testing.T) {
 		t.Skip("POSIX fixtures")
 	}
 	for _, tc := range []struct{ mode, want string }{
+		{"transient", "cli_unsaved"}, {"renew", "cli_detected"}, {"stale", "cli_detected"},
 		{"persist", "cli_detected"}, {"unsaved", "cli_unsaved"}, {"failed", "cli_failed"}, {"unsupported", "cli_unsupported"}, {"foreign", "cli_unsupported"}, {"timeout", "cli_timeout"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -110,13 +139,24 @@ func TestWorkBuddyCLILogin(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "workbuddy")
 			writeTestExecutable(t, path, []byte(`#!/bin/sh
 set -eu
+test "$CODEBUDDY_CONFIG_DIR" = "$HOME/.workbuddy-cli"
 IFS= read -r line
 test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}'
 if test -f "$HOME/saved"; then
+ if test "$FAKE_MODE" = transient; then mv "$HOME/saved" "$HOME/expired"; fi
  echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"token":"saved-private"}}}}'
  exit
 fi
-echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"uid":"private"}}}}'
+if test -f "$HOME/expired"; then
+ echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"uid":"private"},"models":[{"id":"hy4"}]}}}'
+ exit
+fi
+case "$FAKE_MODE" in
+ renew) account='{"uid":"known"}';;
+ stale) account='{"uid":"known","token":"expired"}';;
+ *) account=null;;
+esac
+printf '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":%s}}}\n' "$account"
 IFS= read -r line
 test "$line" = '{"type":"control_request","request_id":"2","request":{"subtype":"get_auth_methods"}}'
 if test "$FAKE_MODE" = foreign; then
@@ -140,7 +180,7 @@ case "$FAKE_MODE" in
 esac
 echo '{"type":"control_request","request":{"subtype":"auth_result_callback","success":true,"userinfo":{"token":"private"}}}'
 echo '{"type":"control_response","response":{"request_id":"3","subtype":"success","response":{"success":true,"userinfo":{"token":"private"}}}}'
-if test "$FAKE_MODE" = persist; then
+if test "$FAKE_MODE" != unsaved; then
  # Save only after stdin reaches EOF, just before the CLI exits.
  if IFS= read -r line; then exit 1; fi
  touch "$HOME/saved"
@@ -152,7 +192,7 @@ fi
 				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
 				defer cancel()
 			}
-			if got, _ := WorkBuddyCLIStatus(ctx, Command{Path: path}, true); got != tc.want {
+			if got, _ := WorkBuddyCLIStatus(ctx, Command{Path: path, WorkBuddyDesktopDir: workBuddyTestProfile(t)}, true); got != tc.want {
 				t.Fatalf("status %q", got)
 			}
 		})
@@ -194,10 +234,8 @@ func TestWorkBuddyBrowserCallback(t *testing.T) {
 }
 
 func TestWorkBuddyManagedHome(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("macOS profile")
-	}
 	t.Setenv("MULTICA_WORKBUDDY_APP_ID", "Canary")
+	t.Setenv("CODEBUDDY_CONFIG_DIR", "unrelated")
 	t.Setenv("SSH_AUTH_SOCK", "inherited")
 	t.Setenv("HOME", t.TempDir())
 	profile := filepath.Join(t.TempDir(), "desktop-test")
@@ -231,11 +269,45 @@ func TestWorkBuddyManagedHome(t *testing.T) {
 	if err != nil || home == os.Getenv("HOME") || get(other, "HOME") != home || get(other, "CODEBUDDY_CONFIG_DIR") != filepath.Join(home, ".workbuddy-cli") || get(other, "SSH_AUTH_SOCK") != "test" || get(other, "MULTICA_TASK_ID") != "id" || strings.Contains(strings.Join(other, "\n"), "CODEBUDDY_API_KEY=wrong") {
 		t.Fatal("unexpected task environment")
 	}
+	if get(env, "CODEBUDDY_CONFIG_DIR") != get(other, "CODEBUDDY_CONFIG_DIR") {
+		t.Fatal("probe and task use different login directories")
+	}
+	if runtime.GOOS == "windows" {
+		for key, expected := range map[string]string{
+			"USERPROFILE": home, "APPDATA": filepath.Join(home, "AppData", "Roaming"),
+			"LOCALAPPDATA": filepath.Join(home, "AppData", "Local"),
+		} {
+			if get(env, key) != expected || get(other, key) != expected {
+				t.Fatalf("probe or task redirected %s", key)
+			}
+		}
+	}
 	if get(buildCodebuddyEnv(nil), "HOME") != os.Getenv("HOME") {
 		t.Fatal("other runtime home changed")
 	}
 	models, err := readWorkBuddyModels(strings.NewReader(`{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"token":"fake"},"models":[{"value":"hy4","name":"Hy4"}]}}}`))
 	if err != nil || len(models) != 1 || models[0].Provider != "workbuddy-cli" || models[0].ID != "hy4" {
 		t.Fatal("missing authorized catalog")
+	}
+}
+
+func TestWorkBuddyWindowsLaunch(t *testing.T) {
+	host := filepath.Join(t.TempDir(), "WorkBuddy AI", "versions", "5.12.5", "WorkBuddyAI-app.exe")
+	cmd := NewCommand(host, []string{"--verbose"})
+	launch, env := windowsWorkBuddyLaunch(cmd, []string{
+		"Node_Options=--require other.js", "NODE_PATH=other", "NODE_COMPILE_CACHE=other",
+		"ELECTRON_NO_ASAR=1", "Electron_Run_As_Node=0", "USERPROFILE=local profile",
+	})
+	script := filepath.Join(filepath.Dir(host), "resources", "app.asar.unpacked", "cli", "bin", "codebuddy")
+	if launch.Path != host || !slices.Equal(launch.Argv("-p"), []string{script, "--verbose", "-p"}) {
+		t.Fatalf("unexpected launch: %q %q", launch.Path, launch.Argv("-p"))
+	}
+	if !slices.Equal(env, []string{"USERPROFILE=local profile", "ELECTRON_RUN_AS_NODE=1"}) {
+		t.Fatalf("unexpected environment: %q", env)
+	}
+	cmd.Path = "workbuddy"
+	unchanged, env := workBuddyLaunch(cmd, []string{"NODE_OPTIONS=test"})
+	if !slices.Equal(unchanged.Prefix, cmd.Prefix) || !slices.Equal(env, []string{"NODE_OPTIONS=test"}) {
+		t.Fatal("changed standalone CLI invocation")
 	}
 }

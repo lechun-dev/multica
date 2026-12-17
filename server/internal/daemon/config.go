@@ -1049,6 +1049,9 @@ func automaticWorkBuddyBundle(cmd string) (string, bool) {
 }
 
 var workBuddyBundlePaths = func() []string {
+	if runtime.GOOS == "windows" {
+		return windowsWorkBuddyPaths()
+	}
 	if runtime.GOOS != "darwin" {
 		return nil
 	}

@@ -44,7 +44,7 @@ export class WorkBuddyManager {
   private execute(target: Target, action: WorkBuddyAction, signal?: AbortSignal): Promise<WorkBuddyStatus> {
     return new Promise((resolve) => {
       execFile(target.bin, ["daemon", "workbuddy-desktop", action, ...target.args],
-        { timeout: action === "cli-login" ? 340_000 : 35_000, maxBuffer: 4096, env: target.env, signal },
+        { windowsHide: true, timeout: action === "cli-login" ? 340_000 : 35_000, maxBuffer: 4096, env: target.env, signal },
         (error, stdout) => resolve(signal?.aborted ? cancelled : error ? failed : parseWorkBuddyStatus(stdout)));
     });
   }

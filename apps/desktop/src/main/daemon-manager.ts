@@ -1304,7 +1304,7 @@ async function startDaemon(
   ) {
     return { success: false, error: "Daemon recovery was superseded" };
   }
-  if (process.platform === "darwin") workBuddy.prepare(workBuddyTarget(bin, active));
+  if (process.platform === "darwin" || process.platform === "win32") workBuddy.prepare(workBuddyTarget(bin, active));
   const existing = await fetchHealthAtPort(active.port);
   if (daemonStatusAlive(existing?.status)) {
     // A daemon is already up ("running") or booting ("starting") on this port —
@@ -1769,7 +1769,9 @@ export function setupDaemonManager(
 
   ipcMain.handle("daemon:workbuddy-desktop", async (event, action: WorkBuddyAction): Promise<WorkBuddyStatus> => {
     const failed: WorkBuddyStatus = { state: "error", enabled: false };
-    if (process.platform !== "darwin" || event.sender !== getMainWindow()?.webContents ||
+    const supported = process.platform === "darwin" || (process.platform === "win32" &&
+      (action === "status" || action === "cli-login" || action === "cancel"));
+    if (!supported || event.sender !== getMainWindow()?.webContents ||
         event.senderFrame !== event.sender.mainFrame ||
         !workBuddyActions.includes(action)) return failed;
     if (action === "cancel") return workBuddy.cancel();

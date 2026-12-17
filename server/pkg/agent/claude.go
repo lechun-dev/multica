@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	wb "github.com/multica-ai/multica/server/pkg/agent/workbuddydesktop"
 	"github.com/multica-ai/multica/server/pkg/taskfailure"
 )
 
@@ -1123,6 +1124,10 @@ func detectCLIVersion(ctx context.Context, runtimeCmd Command) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, detectVersionTimeout)
 	defer cancel()
 	if runtime.GOOS == "windows" {
+		// The bare Windows host is a GUI app. Only a verified CLI launch can use it.
+		if strings.EqualFold(filepath.Base(runtimeCmd.Path), wb.WindowsHost) {
+			return "", nil
+		}
 		if native := resolveCodeArtsNativeFromShim(runtimeCmd.Path, os.Stat); native != "" {
 			runtimeCmd.Path = native
 		}

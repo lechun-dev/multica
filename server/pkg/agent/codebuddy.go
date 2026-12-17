@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -31,7 +32,8 @@ type codebuddyBackend struct {
 
 const workbuddyCLIHome = ".workbuddy-cli"
 
-const workbuddyLoginHint = "WorkBuddy CLI login required. 本机 WorkBuddy CLI 未通过身份验证。请在 Mission 的本机运行时中打开 WorkBuddy，授权或重新授权独立 CLI。"
+const workbuddyLoginHint = "WorkBuddy CLI authentication failed. 本机 WorkBuddy CLI 未通过身份验证。请在 Mission 的本机运行时中授权或重新授权 WorkBuddy CLI。"
+const workbuddyCredentialHint = "WorkBuddy CLI credential unavailable. 已识别本机 WorkBuddy 账号，但独立 CLI 无法使用该账号的调用凭据。请在 Mission 的本机运行时中重新授权 WorkBuddy CLI。"
 
 func workbuddyExecutionError(message string) string {
 	lower := strings.ToLower(message)
@@ -128,8 +130,14 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 	var workbuddyEnv []string
 	if isWorkBuddy {
 		var err error
-		if b.cfg.WorkBuddyDesktopDir != "" && !wb.SignedCLI(ctx, execPath) {
+		if (isWindowsWorkBuddyHost(execPath) || b.cfg.WorkBuddyDesktopDir != "") && !wb.SignedCLI(ctx, execPath) {
 			return nil, fmt.Errorf("cannot verify the WorkBuddy AI CLI")
+		}
+		if b.cfg.WorkBuddyDesktopDir != "" {
+			cmd := Command{Path: execPath, WorkBuddyDesktopDir: b.cfg.WorkBuddyDesktopDir}
+			if _, err := authorizedWorkBuddyCLI(ctx, cmd); err != nil {
+				return nil, err
+			}
 		}
 		workbuddyEnv, err = buildWorkBuddyEnv(b.cfg.WorkBuddyDesktopDir, b.cfg.Env)
 		if err != nil {
@@ -170,7 +178,11 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 		}
 	}()
 
-	cmd := b.cfg.commandAt(execPath).exec(runCtx, args...)
+	launch := b.cfg.commandAt(execPath)
+	if isWorkBuddy {
+		launch, workbuddyEnv = workBuddyLaunch(launch, workbuddyEnv)
+	}
+	cmd := launch.exec(runCtx, args...)
 	hideAgentWindow(cmd)
 	b.cfg.logAgentCommand(cmd, newAgentCommandLogArgs(args))
 	cmd.WaitDelay = 10 * time.Second
@@ -613,6 +625,30 @@ func workBuddyAccountEnv(key string) bool {
 	return strings.HasPrefix(key, "CODEBUDDY_") || strings.HasPrefix(key, "ANTHROPIC_") || strings.HasPrefix(key, "OPENAI_")
 }
 
+func isWindowsWorkBuddyHost(path string) bool {
+	return runtime.GOOS == "windows" && strings.EqualFold(filepath.Base(path), wb.WindowsHost)
+}
+
+func workBuddyLaunch(cmd Command, env []string) (Command, []string) {
+	if !isWindowsWorkBuddyHost(cmd.Path) {
+		return cmd, env
+	}
+	return windowsWorkBuddyLaunch(cmd, env)
+}
+
+func windowsWorkBuddyLaunch(cmd Command, env []string) (Command, []string) {
+	cmd.Prefix = append([]string{wb.WindowsScript(cmd.Path)}, cmd.Prefix...)
+	env = slices.DeleteFunc(env, func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(key) {
+		case "NODE_PATH", "NODE_OPTIONS", "NODE_COMPILE_CACHE", "ELECTRON_RUN_AS_NODE", "ELECTRON_NO_ASAR":
+			return true
+		}
+		return false
+	})
+	return cmd, append(env, "ELECTRON_RUN_AS_NODE=1")
+}
+
 func buildWorkBuddyEnv(profile string, extra map[string]string) ([]string, error) {
 	// Preserve task overrides without inheriting another provider's account.
 	inherited := slices.DeleteFunc(os.Environ(), func(entry string) bool {
@@ -630,8 +666,17 @@ func buildWorkBuddyEnv(profile string, extra map[string]string) ([]string, error
 		// Task overrides must not redirect the managed login or select a gateway.
 		env = slices.DeleteFunc(env, func(entry string) bool {
 			key, _, _ := strings.Cut(entry, "=")
+			if runtime.GOOS == "windows" {
+				switch strings.ToUpper(key) {
+				case "USERPROFILE", "APPDATA", "LOCALAPPDATA":
+					return true
+				}
+			}
 			return strings.EqualFold(key, "HOME") || workBuddyAccountEnv(key)
 		})
+		if runtime.GOOS == "windows" {
+			env = append(env, "USERPROFILE="+home, "APPDATA="+filepath.Join(home, "AppData", "Roaming"), "LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"))
+		}
 		env = append(env, "HOME="+home, "CODEBUDDY_DISABLE_PLUGIN_INSTALLS=1", "CODEBUDDY_DISABLE_REMOTE_CONTROL=1", "CODEBUDDY_API_KEY_HELPER_DISABLED=1")
 		configDir = filepath.Join(home, workbuddyCLIHome)
 	} else if configDir == "" {

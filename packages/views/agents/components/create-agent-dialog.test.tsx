@@ -31,7 +31,7 @@ vi.mock("@multica/core/hooks", () => ({
 // ModelDropdown talks to the api; the create dialog only needs it as a
 // stand-in here, so swap it out.
 vi.mock("./model-dropdown", () => ({
-  ModelDropdown: () => null,
+  ModelDropdown: ({ accessIssue }: { accessIssue?: RuntimeAccessIssue | null }) => accessIssue?.control ?? null,
 }));
 
 // Provider logos don't matter for these assertions but they pull in SVGs.
@@ -48,6 +48,7 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+import { LocalRuntimeAccess, type RuntimeAccessIssue } from "../../platform/local-runtime-access";
 import { CreateAgentDialog } from "./create-agent-dialog";
 
 const ME = "user-me";
@@ -135,14 +136,19 @@ function renderDialog(runtimes: RuntimeDevice[], template?: Agent) {
       <QueryClientProvider client={queryClient}>
         <WorkspaceSlugProvider slug="test-ws">
         <NavigationProvider value={navigationStub}>
-          <CreateAgentDialog
-            runtimes={runtimes}
-            members={members}
-            currentUserId={ME}
-            template={template}
-            onClose={onClose}
-            onCreate={onCreate}
-          />
+          <LocalRuntimeAccess.Provider value={{
+            daemonId: "here", provider: "workbuddy", issue: { label: "Pending", control: "Sign in" },
+            creationIssue: { label: "Pending", control: "Authorize CLI" },
+          }}>
+            <CreateAgentDialog
+              runtimes={runtimes}
+              members={members}
+              currentUserId={ME}
+              template={template}
+              onClose={onClose}
+              onCreate={onCreate}
+            />
+          </LocalRuntimeAccess.Provider>
         </NavigationProvider>
         </WorkspaceSlugProvider>
       </QueryClientProvider>
@@ -161,6 +167,17 @@ describe("CreateAgentDialog runtime visibility gate", () => {
   afterEach(() => {
     cleanup();
     document.body.innerHTML = "";
+  });
+
+  it("blocks creation while the local CLI needs authorization", () => {
+    const local = makeRuntime({ daemon_id: "here", provider: "workbuddy" });
+    const { onCreate } = renderDialog([local], makeDuplicateSource(local.id));
+    expect(screen.getByText("Authorize CLI")).toBeInTheDocument();
+    expect(screen.queryByText("Sign in")).toBeNull();
+    const create = screen.getByRole("button", { name: "Create" });
+    expect(create).toBeDisabled();
+    fireEvent.click(create);
+    expect(onCreate).not.toHaveBeenCalled();
   });
 
   it("disables another member's private runtime in the picker", () => {

@@ -46,15 +46,16 @@ vi.mock("@multica/core/api", async (importOriginal) => ({
   },
 }));
 
-function renderDropdown(runtimeOnline = true, runtimeProvider = "codex") {
+function renderDropdown(runtimeOnline = true, runtimeProvider = "codex", accessIssue?: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const onChange = vi.fn();
-  const view = render(
+  const dropdown = (issue?: string) => (
     <I18nProvider locale="en" resources={TEST_RESOURCES}>
       <QueryClientProvider client={queryClient}>
         <ModelDropdown
+          accessIssue={issue ? { label: "Authorization required", control: issue } : undefined}
           runtimeId="rt-codex"
           runtimeProvider={runtimeProvider}
           runtimeOnline={runtimeOnline}
@@ -62,9 +63,10 @@ function renderDropdown(runtimeOnline = true, runtimeProvider = "codex") {
           onChange={onChange}
         />
       </QueryClientProvider>
-    </I18nProvider>,
+    </I18nProvider>
   );
-  return { ...view, onChange };
+  const view = render(dropdown(accessIssue));
+  return { ...view, onChange, clearIssue: () => view.rerender(dropdown()) };
 }
 
 function openDropdown(container: HTMLElement) {
@@ -83,6 +85,26 @@ const systemModel: WorkspaceRuntimeModel = {
 };
 
 describe("ModelDropdown", () => {
+  it("waits for local sign-in and then automatically loads the WorkBuddy catalog", async () => {
+    discovery = vi.fn(async () => ({
+      models: [{ id: "wb-fast", label: "Fast", provider: "workbuddy" }],
+      supported: true,
+    }));
+    const { container, clearIssue, onChange } = renderDropdown(true, "workbuddy", "Sign in");
+    const trigger = screen.getByRole("button", { name: "Authorization required" });
+    expect(trigger).toBeDisabled();
+    expect(trigger.compareDocumentPosition(screen.getByText("Sign in")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-slot="popover-content"]')).toBeNull();
+    expect(discovery).not.toHaveBeenCalled();
+    clearIssue();
+    expect(screen.queryByText("Sign in")).toBeNull();
+    expect(trigger).toBeEnabled();
+    expect(discovery).toHaveBeenCalledTimes(1);
+    openDropdown(container);
+    fireEvent.click(await screen.findByText("Fast"));
+    expect(onChange).toHaveBeenCalledWith("wb-fast");
+  });
+
   it("labels connected desktop models and omits the independent CLI hint", async () => {
     configuredModels = [systemModel];
     discovery = async () => ({

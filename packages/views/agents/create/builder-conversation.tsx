@@ -17,6 +17,7 @@ import type {
 } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
+import { useCreationRuntimeIssue } from "../../platform/local-runtime-access";
 import { ChatInput } from "../../chat/components/chat-input";
 import {
   ChatMessageList,
@@ -62,6 +63,7 @@ export function BuilderSetup({
   banner?: ReactNode;
 }) {
   const { t } = useT("agents");
+  const issue = useCreationRuntimeIssue(selectedRuntime);
   const hasOnline = runtimes.some(
     (runtime) =>
       runtime.status === "online" &&
@@ -95,6 +97,7 @@ export function BuilderSetup({
             }}
           />
           <ModelDropdown
+            accessIssue={issue}
             runtimeProvider={selectedRuntime?.provider}
             runtimeId={selectedRuntime?.id ?? null}
             runtimeOnline={selectedRuntime?.status === "online"}
@@ -112,7 +115,7 @@ export function BuilderSetup({
           {hasOnline ? (
             <Button
               onClick={onStart}
-              disabled={starting || selectedRuntime?.status !== "online"}
+              disabled={starting || !!issue || selectedRuntime?.status !== "online"}
             >
               {starting && <Loader2 className="size-4 animate-spin" />}
               {t(($) => $.creation_studio.builder.start)}
