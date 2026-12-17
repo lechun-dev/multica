@@ -269,6 +269,23 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.26",
+          date: "2026-12-17",
+          title: "WorkBuddy 및 CodeBuddy 로컬 런타임, MissionOS 데스크톱 브랜딩",
+          changes: [],
+          features: [
+            "CLI 또는 데스크톱 계정으로 로컬 WorkBuddy 런타임을 연결하고, 생성 전에 권한을 부여하며, 해당 런타임에서 사용할 수 있는 모델만 표시합니다.",
+            "모델을 불러오거나 에이전트를 만들기 전에 로컬 CodeBuddy CLI 자격 증명을 확인합니다. CodeBuddy는 중국 내 사이트에서 로그인하고, CLI가 없으면 런타임 목록에서 설치할 수 있습니다.",
+          ],
+          improvements: [
+            "Windows 설치 프로그램, 실행 파일, 바로 가기, 제거 항목에 MissionOS 또는 MissionOS Preview 브랜드를 적용하고 기존 앱 ID와 업데이트 채널을 유지합니다. 호환되는 WorkBuddy CLI를 자동으로 찾습니다.",
+            "태스크 목록, 검색, 받은 편지함 요약, 서버 읽기에서 중복 권한 계산과 불필요한 요청을 줄였습니다.",
+          ],
+          fixes: [
+            "WorkBuddy CLI의 기본 로그인 흐름을 사용하고, 권한 부여 성공을 보고하기 전에 새 프로세스에서 세션을 복원할 수 있는지 확인합니다.",
+          ],
+        },
+        {
           version: "0.5.25",
           date: "2026-12-10",
           title: "태스크 조회, 받은 편지함 읽기 및 과거 활동 표시 개선",

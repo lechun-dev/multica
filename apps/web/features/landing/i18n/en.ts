@@ -294,6 +294,23 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.26",
+        date: "2026-12-17",
+        title: "WorkBuddy and CodeBuddy local runtimes, MissionOS desktop branding",
+        changes: [],
+        features: [
+          "Connect local WorkBuddy runtimes through the CLI or a desktop account, authorize before creation, and list only the models available to that runtime.",
+          "Check local CodeBuddy CLI credentials before model loading or agent creation, sign in through the domestic CodeBuddy site, and install a missing CLI from its runtime row.",
+        ],
+        improvements: [
+          "Brand Windows installers, executables, shortcuts and uninstall entries as MissionOS or MissionOS Preview while keeping existing app IDs and update channels, and discover compatible WorkBuddy CLIs automatically.",
+          "Reduce repeated permission work and avoid unnecessary requests in issue lists, search, inbox summaries, and server reads.",
+        ],
+        fixes: [
+          "Use the WorkBuddy CLI's default sign-in flow and verify that a fresh process restores the session before reporting authorization.",
+        ],
+      },
+      {
         version: "0.5.25",
         date: "2026-12-10",
         title: "Issue queries, inbox reads and activity identities",

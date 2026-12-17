@@ -270,6 +270,23 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.26",
+          date: "2026-12-17",
+          title: "WorkBuddy と CodeBuddy のローカルランタイム、MissionOS デスクトップブランド",
+          changes: [],
+          features: [
+            "CLI またはデスクトップアカウントからローカルの WorkBuddy ランタイムに接続し、作成前に認証して、そのランタイムで利用できるモデルだけを表示します。",
+            "モデルの読み込みやエージェント作成の前にローカル CodeBuddy CLI の認証情報を確認します。CodeBuddy は中国国内のサイトでログインし、CLI が未インストールの場合はランタイム一覧からインストールできます。",
+          ],
+          improvements: [
+            "Windows のインストーラー、実行ファイル、ショートカット、アンインストール項目に MissionOS または MissionOS Preview のブランドを適用し、既存のアプリ ID と更新チャネルを維持します。互換性のある WorkBuddy CLI を自動的に検出します。",
+            "タスク一覧、検索、受信トレイのサマリー、サーバーの読み取りでの重複した権限計算と不要なリクエストを削減しました。",
+          ],
+          fixes: [
+            "WorkBuddy CLI のデフォルトのログインフローを使用し、認証成功を報告する前に新しいプロセスがセッションを復元できることを確認します。",
+          ],
+        },
+        {
           version: "0.5.25",
           date: "2026-12-10",
           title: "タスク検索、受信トレイ取得、過去のアクティビティ表示を改善",
