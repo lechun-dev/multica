@@ -42,7 +42,12 @@ linux:
       StartupWMClass: MissionOS
 
 win:
-  artifactName: multica-lechun-${version}-windows-${arch}.${ext}
+  executableName: MissionOS
+  artifactName: MissionOS-${version}-windows-${arch}.${ext}
+
+nsis:
+  shortcutName: MissionOS
+  uninstallDisplayName: MissionOS
 
 # Linux package managers require a machine-safe package name. Keep this
 # separate from productName so the installed app still displays "MissionOS" while

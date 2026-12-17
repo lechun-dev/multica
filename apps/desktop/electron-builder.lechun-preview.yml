@@ -40,8 +40,13 @@ linux:
       StartupWMClass: MissionOS Preview
 
 win:
-  artifactName: multica-lechun-preview-${version}-windows-${arch}.${ext}
+  executableName: MissionOS Preview
+  artifactName: MissionOS-Preview-${version}-windows-${arch}.${ext}
   icon: build-beta/icon.ico
+
+nsis:
+  shortcutName: MissionOS Preview
+  uninstallDisplayName: MissionOS Preview
 
 deb:
   packageName: multica-lechun-preview

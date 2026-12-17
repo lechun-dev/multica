@@ -6,7 +6,7 @@
  *
  * Desktop artifact naming (see apps/desktop/electron-builder.lechun.yml):
  *   multica-lechun-{version}-mac-{arch}.{dmg|zip}
- *   multica-lechun-{version}-windows-{arch}.exe
+ *   MissionOS-{version}-windows-{arch}.exe (formerly multica-lechun)
  *   multica-lechun-{version}-linux-{arch}.{AppImage|deb|rpm}
  *
  * Linux arch appears as amd64 / x86_64 / arm64 / aarch64 depending
@@ -53,6 +53,11 @@ export function parseReleaseAssets(raw: GitHubAsset[]): DownloadAssets {
     if (name.endsWith(".blockmap") || name.endsWith(".yml")) continue;
     if (name.startsWith("checksums")) continue;
 
+    if (/^MissionOS-\d+\.\d+\.\d+-windows-x64\.exe$/i.test(name)) {
+      out.winX64Exe = asset.browser_download_url;
+      continue;
+    }
+
     const match = DESKTOP_ARTIFACT_RE.exec(name);
     if (!match) continue;
     const platform = match[1];
@@ -73,7 +78,7 @@ export function parseReleaseAssets(raw: GitHubAsset[]): DownloadAssets {
       }
     } else if (platform === "windows") {
       if (extLower !== "exe") continue;
-      if (archLower === "x64") out.winX64Exe = url;
+      if (archLower === "x64") out.winX64Exe ??= url;
     } else if (platform === "linux") {
       const normalized = normalizeLinuxArch(arch);
       if (!normalized) continue;

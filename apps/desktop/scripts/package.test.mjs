@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { afterEach, describe, it, expect } from "vitest";
@@ -20,6 +22,33 @@ import {
   isPrereleaseTag,
   resolveReleaseRuntimeConfig,
 } from "./release-runtime-config.mjs";
+
+describe("Windows distribution", () => {
+  it.each([
+    ["lechun", "MissionOS", "ai.multica.desktop.lechun"],
+    ["lechun-preview", "MissionOS Preview", "ai.multica.desktop.lechun.preview"],
+  ])("resolves %s installer branding after inheritance", async (variant, name, appId) => {
+    const require = createRequire(import.meta.url);
+    const builder = createRequire(require.resolve("electron-builder"));
+    const { getConfig, validateConfiguration } = builder("app-builder-lib/out/util/config/config");
+    const config = await getConfig(resolve(fileURLToPath(import.meta.url), "../.."), `electron-builder.${variant}.yml`, {
+      extraMetadata: { version: "0.5.26" },
+    });
+    await validateConfiguration(config, { isEnabled: false });
+    expect(config).toMatchObject({
+      appId,
+      productName: name,
+      extraMetadata: { productName: name },
+      publish: { channel: `latest-${variant}` },
+      win: {
+        target: ["nsis"],
+        executableName: name,
+        artifactName: name.replace(" ", "-") + "-${version}-windows-${arch}.${ext}",
+      },
+      nsis: { shortcutName: name, uninstallDisplayName: name },
+    });
+  });
+});
 
 describe("release runtime config", () => {
   it("recognizes semver prerelease tags only", () => {

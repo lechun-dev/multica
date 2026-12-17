@@ -10,6 +10,14 @@ function asset(name: string) {
 }
 
 describe("parseReleaseAssets", () => {
+  it("prefers the branded stable Windows installer and excludes Preview", () => {
+    const stable = asset("MissionOS-0.5.26-windows-x64.exe");
+    const preview = asset("MissionOS-Preview-0.5.26-beta.7-windows-x64.exe");
+    expect(parseReleaseAssets([preview, asset(stable.name + ".blockmap")])).toEqual({});
+    expect(parseReleaseAssets([stable, asset("multica-lechun-0.5.26-windows-x64.exe"), preview]))
+      .toEqual({ winX64Exe: stable.browser_download_url });
+  });
+
   it("keeps both Apple Silicon and Intel macOS installers", () => {
     const assets = parseReleaseAssets([
       asset("multica-lechun-0.4.2-mac-arm64.dmg"),
