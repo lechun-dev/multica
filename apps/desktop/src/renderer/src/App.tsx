@@ -17,6 +17,7 @@ import { DesktopLoginPage } from "./pages/login";
 import { DesktopAuthRecoveryPage } from "./pages/auth-recovery";
 import { DesktopShell } from "./components/desktop-layout";
 import { WorkBuddyProvider } from "./components/workbuddy-dialog";
+import { CodeBuddyProvider } from "./components/codebuddy-dialog";
 import { UpdateNotification } from "./components/update-notification";
 import { DingTalkDWSAuthorizationDialog } from "@multica/views/dingtalk";
 import { IssueWindow } from "./components/issue-window";
@@ -490,7 +491,9 @@ export default function App() {
             <IssueWindowContent />
           ) : (
             <WorkBuddyProvider>
-              <AppContent />
+              <CodeBuddyProvider>
+                <AppContent />
+              </CodeBuddyProvider>
             </WorkBuddyProvider>
           )}
           <DingTalkDWSAuthorizationDialog

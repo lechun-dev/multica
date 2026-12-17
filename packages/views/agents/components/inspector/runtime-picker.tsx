@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { isRuntimeUsableForUser } from "@multica/core/runtimes";
 import type { AgentRuntime, MemberWithUser } from "@multica/core/types";
-import { LocalRuntimeAccess, localRuntimeIssue } from "../../../platform/local-runtime-access";
+import { localRuntimeIssue, useLocalRuntimeAccesses } from "../../../platform/local-runtime-access";
 import { ActorAvatar } from "../../../common/actor-avatar";
 import {
   PickerItem,
@@ -112,7 +112,7 @@ export function RuntimePicker({
       : (selectedLabel ?? "")
     : t(($) => $.pickers.runtime_none);
 
-  const access = useContext(LocalRuntimeAccess);
+  const access = useLocalRuntimeAccesses();
   const issue = localRuntimeIssue(access, selected);
   const isOnline = selected?.status === "online";
   const dot = issue ? "bg-warning" : isOnline ? "bg-success" : "bg-muted-foreground/40";

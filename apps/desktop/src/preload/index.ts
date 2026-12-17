@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import type { WorkBuddyAction, WorkBuddyStatus } from "../shared/workbuddy";
+import type { CodeBuddyAction, CodeBuddyInstallResult, CodeBuddyStatus } from "../shared/codebuddy";
 import type { DshCliStatus } from "../shared/dsh-cli";
 import type { RuntimeConfigResult } from "../shared/runtime-config";
 import type { FreezeBreadcrumb } from "../shared/freeze-breadcrumb";
@@ -267,6 +268,10 @@ type DaemonReauthResult =
 const daemonAPI = {
   workBuddyDesktop: (action: WorkBuddyAction): Promise<WorkBuddyStatus> =>
     ipcRenderer.invoke("daemon:workbuddy-desktop", action),
+  codeBuddyCli: (action: CodeBuddyAction): Promise<CodeBuddyStatus> =>
+    ipcRenderer.invoke("daemon:codebuddy-cli", action),
+  installCodeBuddy: (): Promise<CodeBuddyInstallResult> =>
+    ipcRenderer.invoke("daemon:codebuddy-install"),
   getDshCliStatus: (): Promise<DshCliStatus> => ipcRenderer.invoke("daemon:dsh-cli-status"),
   repairDshCli: (): Promise<DshCliStatus> => ipcRenderer.invoke("daemon:dsh-cli-repair"),
   start: (): Promise<DaemonActionResult> => ipcRenderer.invoke("daemon:start"),

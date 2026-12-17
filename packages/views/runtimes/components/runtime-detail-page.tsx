@@ -30,6 +30,10 @@ import { pendingRuntimesForProfiles } from "./pending-runtime";
 import { MachineCliSection } from "./machine-cli-section";
 import { HealthIcon, useHealthLabel } from "./shared";
 import { useT, useTimeAgo } from "../../i18n";
+import {
+  localRuntimePlaceholdersForMachine,
+  useLocalRuntimeAccesses,
+} from "../../platform/local-runtime-access";
 
 export interface RuntimeDetailPageProps {
   /** A machine id, or a legacy runtime id that locates its machine. */
@@ -97,6 +101,7 @@ export function RuntimeDetailPage({
   const healthLabel = useHealthLabel();
   const timeAgo = useTimeAgo();
   const currentUserId = useAuthStore((state) => state.user?.id);
+  const localRuntimeAccesses = useLocalRuntimeAccesses();
   const { data: runtimes = [], isLoading } = useQuery(runtimeListOptions(wsId));
   const { data: agents = [] } = useQuery(agentListOptions(wsId));
   const { data: tasks = [] } = useQuery(agentTaskSnapshotOptions(wsId));
@@ -155,6 +160,16 @@ export function RuntimeDetailPage({
       fallbackMachineName: baseMachine.title,
     });
   }, [baseMachine, profileRows]);
+  const runtimePlaceholders = useMemo(
+    () => baseMachine?.mode === "local"
+      ? localRuntimePlaceholdersForMachine(
+          localRuntimeAccesses,
+          baseMachine.daemonId,
+          machineRuntimes,
+        )
+      : [],
+    [baseMachine, localRuntimeAccesses, machineRuntimes],
+  );
   const machine = baseMachine;
   const handleDaemonEvent = useCallback(() => {
     qc.invalidateQueries({ queryKey: runtimeKeys.all(wsId) });
@@ -255,7 +270,7 @@ export function RuntimeDetailPage({
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-caption text-muted-foreground">
                   <span>
                     {t(($) => $.machine.runtime_count, {
-                      count: machineRuntimes.length,
+                      count: machineRuntimes.length + runtimePlaceholders.length,
                     })}
                   </span>
                   <span>
@@ -320,12 +335,13 @@ export function RuntimeDetailPage({
               </Button>
             )}
           </div>
-          {machineRuntimes.length > 0 ? (
+          {machineRuntimes.length > 0 || runtimePlaceholders.length > 0 ? (
             <div className="overflow-hidden rounded-lg border bg-card">
               <RuntimeList
                 runtimes={machineRuntimes}
                 now={now}
                 machineTitle={machine.title}
+                placeholders={runtimePlaceholders}
                 runtimeHref={(childRuntimeId) =>
                   paths.runtimeSettings(machine.id, childRuntimeId)
                 }

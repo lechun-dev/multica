@@ -167,6 +167,21 @@ func init() {
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(status)
 		},
 	})
+	daemonCmd.AddCommand(&cobra.Command{
+		Use: "codebuddy-cli <status|cli-login>", Hidden: true, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			profile := resolveProfile(cmd)
+			if inDaemonTaskIdentityContext() || !strings.HasPrefix(profile, "desktop-") || filepath.Base(profile) != profile {
+				return errors.New("requires a local Desktop profile")
+			}
+			if args[0] != "status" && args[0] != "cli-login" {
+				return fmt.Errorf("unsupported action %q", args[0])
+			}
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(codeBuddyCLIState(ctx, args[0] == "cli-login"))
+		},
+	})
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonDiskUsageCmd)
 }
@@ -178,6 +193,21 @@ func workBuddyCLIState(ctx context.Context, dir string, login bool) workbuddydes
 	}
 	cmd := agent.Command{Path: paths[0], WorkBuddyCandidates: paths, WorkBuddyDesktopDir: dir}
 	return agent.WorkBuddyCLIStatus(ctx, cmd, login)
+}
+
+type codeBuddyCLIStatus struct {
+	State      string `json:"state"`
+	ModelCount int    `json:"modelCount,omitempty"`
+}
+
+func codeBuddyCLIState(ctx context.Context, login bool) codeBuddyCLIStatus {
+	path, found := daemon.CodeBuddyCLI()
+	if !found {
+		return codeBuddyCLIStatus{State: "cli_missing"}
+	}
+	cmd := agent.NewCommand(path, nil)
+	state, count := agent.CodeBuddyCLIStatus(ctx, cmd, login)
+	return codeBuddyCLIStatus{State: state, ModelCount: count}
 }
 
 type daemonRuntimeProbe struct {

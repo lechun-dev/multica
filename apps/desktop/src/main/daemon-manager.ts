@@ -83,6 +83,9 @@ import {
 } from "./agent-cli-repair";
 import { WorkBuddyManager } from "./workbuddy-manager";
 import { workBuddyActions, type WorkBuddyAction, type WorkBuddyStatus } from "../shared/workbuddy";
+import { CodeBuddyManager } from "./codebuddy-manager";
+import { installCodeBuddyCli } from "./codebuddy-install";
+import { codeBuddyActions, type CodeBuddyAction, type CodeBuddyInstallResult, type CodeBuddyStatus } from "../shared/codebuddy";
 import { DshCliManager } from "./dsh-cli";
 
 const POLL_INTERVAL_MS = 5_000;
@@ -504,6 +507,7 @@ async function ensureActiveProfile(): Promise<ActiveProfile | null> {
 
 function invalidateActiveProfile(): void {
   workBuddy.cancel();
+  codeBuddy.cancel();
   activeProfile = null;
   externalDaemonObserved = false;
   recoveryPolicy.reset();
@@ -979,6 +983,7 @@ async function restartDaemonAfterUserSwitch(
   // If we just rotated credentials onto a running daemon, restart it so the
   // in-memory token in the Go process matches the new config.
   workBuddy.cancel();
+  codeBuddy.cancel();
   const existing = await fetchHealthAtPort(active.port);
   if (daemonStatusAlive(existing?.status)) {
     // Restart whether it's "running" or still "starting" — a booting daemon
@@ -1210,8 +1215,12 @@ async function probeLocalRuntimes(): Promise<LocalRuntimeProbe> {
 // 2026-10-08 coder(lq): Share launcher selection between automatic daemon startup and the diagnostics dialog.
 const dshCli = new DshCliManager();
 const workBuddy = new WorkBuddyManager();
+const codeBuddy = new CodeBuddyManager();
 
 function workBuddyTarget(bin: string, active: ActiveProfile) {
+  return { bin, profile: active.name, args: profileArgs(active.name), env: desktopSpawnEnv(null) };
+}
+function codeBuddyTarget(bin: string, active: ActiveProfile) {
   return { bin, profile: active.name, args: profileArgs(active.name), env: desktopSpawnEnv(null) };
 }
 
@@ -1781,6 +1790,26 @@ export function setupDaemonManager(
     return workBuddy.run(workBuddyTarget(bin, active), action);
   });
 
+  ipcMain.handle("daemon:codebuddy-cli", async (event, action: CodeBuddyAction): Promise<CodeBuddyStatus> => {
+    const failed: CodeBuddyStatus = { state: "error" };
+    if (event.sender !== getMainWindow()?.webContents ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !codeBuddyActions.includes(action)) return failed;
+    if (action === "cancel") return codeBuddy.cancel();
+    const active = await ensureActiveProfile();
+    const bin = await resolveCliBinary();
+    if (!active || active !== activeProfile || !bin) return failed;
+    return codeBuddy.run(codeBuddyTarget(bin, active), action);
+  });
+
+  ipcMain.handle("daemon:codebuddy-install", async (event): Promise<CodeBuddyInstallResult> => {
+    if (event.sender !== getMainWindow()?.webContents ||
+        event.senderFrame !== event.sender.mainFrame) {
+      return { ok: false, reason: "install_failed" };
+    }
+    return installCodeBuddyCli(desktopSpawnEnv(null));
+  });
+
   ipcMain.handle("daemon:set-target-api-url", async (_e, url: string) => {
     const normalized = url || null;
     if (targetApiBaseUrl !== normalized) {
@@ -1962,6 +1991,7 @@ export function setupDaemonManager(
   app.on("before-quit", (event) => {
     if (isQuitting) return;
     workBuddy.cancel();
+    codeBuddy.cancel();
     setDesiredDaemonRunning(false);
     stopPolling();
     stopLogTail();

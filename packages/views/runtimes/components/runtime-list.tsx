@@ -30,6 +30,7 @@ import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import {
   deriveRuntimeHealth,
   isRuntimeUsableForUser,
+  providerDisplayName,
   runtimeProfileListOptions,
   runtimeUsageOptions,
 } from "@multica/core/runtimes";
@@ -53,7 +54,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@multica/ui/components/ui/tooltip";
-import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
+import {
+  useLocalRuntimeIssue,
+  type LocalRuntimePlaceholder,
+} from "../../platform/local-runtime-access";
 import { useIntentNavigate, useRowLink } from "../../navigation";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { useViewingTimezone } from "../../common/use-viewing-timezone";
@@ -669,6 +673,7 @@ export function RuntimeList({
   now,
   runtimeHref,
   machineTitle,
+  placeholders = [],
 }: {
   runtimes: AgentRuntime[];
   now: number;
@@ -680,6 +685,8 @@ export function RuntimeList({
    * while a per-runtime alias still shows (MUL-5248).
    */
   machineTitle?: string;
+  /** Local providers that should stay visible before their runtime registers. */
+  placeholders?: LocalRuntimePlaceholder[];
 }) {
   const { t } = useT("runtimes");
   const wsId = useWorkspaceId();
@@ -854,6 +861,49 @@ export function RuntimeList({
             </ListGridRow>
           );
         })}
+        {placeholders.map((placeholder) => (
+          <ListGridRow
+            key={`placeholder:${placeholder.provider}`}
+            className="cursor-default"
+          >
+            <ListGridCell className="gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+                <ProviderLogo
+                  provider={placeholder.provider}
+                  className="h-5 w-5"
+                />
+              </div>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="block min-w-0 shrink truncate text-body font-medium">
+                  {providerDisplayName(placeholder.provider)}
+                </span>
+                <span className="inline-flex shrink-0 items-center rounded-xs bg-muted px-1 text-micro font-medium text-muted-foreground">
+                  {t(($) => $.list.badge_builtin)}
+                </span>
+              </div>
+            </ListGridCell>
+            <ListGridCell>{placeholder.issue.control}</ListGridCell>
+            {showOwner ? (
+              <ListGridCell className="hidden @2xl:flex">
+                <span className="text-caption text-faint-foreground">—</span>
+              </ListGridCell>
+            ) : (
+              <ListGridCell className="hidden px-0 @2xl:flex" />
+            )}
+            <ListGridCell className="hidden @2xl:flex">
+              <span className="text-caption text-faint-foreground">—</span>
+            </ListGridCell>
+            <ListGridCell className="hidden @2xl:flex">
+              <div className="w-full text-right">
+                <span className="text-caption text-faint-foreground">—</span>
+              </div>
+            </ListGridCell>
+            <ListGridCell className="hidden @2xl:flex">
+              <span className="text-caption text-faint-foreground">—</span>
+            </ListGridCell>
+            <ListGridCell className="justify-end px-0" />
+          </ListGridRow>
+        ))}
       </ListGrid>
     </div>
   );

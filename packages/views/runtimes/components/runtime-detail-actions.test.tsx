@@ -6,6 +6,7 @@ import { I18nProvider } from "@multica/core/i18n/react";
 import enCommon from "../../locales/en/common.json";
 import enRuntimes from "../../locales/en/runtimes.json";
 import { RuntimeDetailPage } from "./runtime-detail-page";
+import { LocalRuntimeAccess } from "../../platform/local-runtime-access";
 
 const state = vi.hoisted(() => ({ current: true, placeholder: false }));
 vi.mock("@tanstack/react-query", async (original) => ({
@@ -36,7 +37,20 @@ vi.mock("./runtime-machines", () => ({
     runtimes: state.placeholder ? [] : [{ id: "rt-1", owner_id: "user-1" }],
   }],
 }));
-vi.mock("./runtime-list", () => ({ buildWorkloadIndex: () => new Map(), RuntimeList: () => null }));
+vi.mock("./runtime-list", () => ({
+  buildWorkloadIndex: () => new Map(),
+  RuntimeList: ({ placeholders = [] }: {
+    placeholders?: { provider: string; issue: { label: string } }[];
+  }) => (
+    <div data-testid="runtime-list">
+      {placeholders.map((placeholder) => (
+        <span key={placeholder.provider} data-testid={`runtime-placeholder-${placeholder.provider}`}>
+          {placeholder.issue.label}
+        </span>
+      ))}
+    </div>
+  ),
+}));
 vi.mock("./pending-runtime", () => ({ pendingRuntimesForProfiles: (value: { runtimes: unknown[] }) => value.runtimes }));
 vi.mock("./machine-cli-section", () => ({ MachineCliSection: () => null }));
 vi.mock("./rename-machine-dialog", () => ({ RenameMachineDialog: () => null }));
@@ -81,5 +95,23 @@ describe("machine detail local setup actions", () => {
     show(false);
     expect(screen.queryByRole("button", { name: "DSH CLI" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rename machine" })).toBeInTheDocument();
+  });
+
+  it("keeps a local provider placeholder visible before its runtime registers", () => {
+    state.placeholder = true;
+    render(
+      <LocalRuntimeAccess.Provider value={{
+        daemonId: "daemon-1",
+        provider: "codebuddy",
+        issue: { label: "Not installed", control: <button>Install</button> },
+        placeholder: true,
+      }}>
+        <I18nProvider locale="en" resources={{ en: { common: enCommon, runtimes: enRuntimes } }}>
+          <RuntimeDetailPage runtimeId="machine-1" />
+        </I18nProvider>
+      </LocalRuntimeAccess.Provider>,
+    );
+    expect(screen.getByTestId("runtime-placeholder-codebuddy")).toHaveTextContent("Not installed");
+    expect(screen.queryByText("No runtimes registered")).not.toBeInTheDocument();
   });
 });
