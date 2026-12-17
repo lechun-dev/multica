@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -152,7 +153,7 @@ test("macOS verification requires both installers and checks both notarization t
       mkdir -p "$bin"
       for cli in missionos multica; do touch "$bin/$cli"; chmod +x "$bin/$cli"; done
       if [[ "$MISSING" != "$arch" ]]; then
-        echo fixture > "$output/multica-lechun-preview-1.0.0-beta.1-mac-$arch.dmg"
+        echo fixture > "$output/MissionOS-Preview-1.0.0-beta.1-mac-$arch.dmg"
       fi
     done
     codesign() {
@@ -185,3 +186,69 @@ test("macOS verification requires both installers and checks both notarization t
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("only the manual desktop workflow builds installers", () => {
+  assert.doesNotMatch(workflow, /^  desktop:|scripts\/package\.mjs/m);
+  for (const os of ["linux", "windows"]) {
+    for (const arch of ["x64", "arm64"]) {
+      assert.ok(desktop.includes("- platform: " + os + "\n            arch: " + arch));
+    }
+  }
+  assert.match(desktop, /ruby scripts\/desktop-release-assets.rb/);
+  assert.doesNotMatch(desktop, /builder-debug\.yml|multica-desktop-/);
+});
+
+test("the first stable CLI release alone includes both legacy archives", () => {
+  for (const tag of ["v0.5.26", "v0.5.26-beta.8", "v0.5.27"]) {
+    const config = execFileSync("ruby", ["scripts/cli-release-config.rb", tag], { encoding: "utf8" });
+    assert.match(config, /binary: missionos/);
+    assert.match(config, /project_name: MissionOS/);
+    assert.match(config, /\.ProjectName }}-CLI-/);
+    assert.equal(config.includes("binary: multica"), tag === "v0.5.26");
+    assert.equal(config.includes("multica-cli-"), tag === "v0.5.26");
+    assert.equal(config.includes("multica_{{"), tag === "v0.5.26");
+  }
+});
+
+for (const preview of [false, true]) {
+  const version = preview ? "0.5.26-beta.8" : "0.5.26";
+  test("validates all packages before uploading manifests for " + version, () => {
+    const dir = mkdtempSync(join(tmpdir(), "desktop-release-"));
+    const run = () => spawnSync("ruby", ["scripts/desktop-release-assets.rb", "v" + version, dir], { encoding: "utf8" });
+    const prefix = (preview ? "MissionOS-Preview-" : "MissionOS-") + version + "-";
+    const channel = preview ? "latest-lechun-preview" : "latest-lechun";
+    const targets = {
+      "-mac": ["mac-arm64.zip", "mac-arm64.dmg"],
+      "-x64-mac": ["mac-x64.zip", "mac-x64.dmg"],
+      "": ["windows-x64.exe"],
+      "-arm64": ["windows-arm64.exe"],
+      "-linux": ["linux-x86_64.AppImage", "linux-amd64.deb", "linux-x86_64.rpm"],
+      "-linux-arm64": ["linux-arm64.AppImage", "linux-arm64.deb", "linux-aarch64.rpm"],
+    };
+    try {
+      for (const [suffix, formats] of Object.entries(targets)) {
+        const files = formats.map((format) => {
+          const url = prefix + format;
+          writeFileSync(join(dir, url), url);
+          return { url, sha512: createHash("sha512").update(url).digest("base64") };
+        });
+        writeFileSync(join(dir, channel + suffix + ".yml"), JSON.stringify({
+          version, files, path: files[0].url, sha512: files[0].sha512,
+        }));
+      }
+      writeFileSync(join(dir, prefix + "windows-x64.exe.blockmap"), "blockmap");
+      const result = run();
+      assert.equal(result.status, 0, result.stderr);
+      const paths = result.stdout.trim().split("\n");
+      assert.equal(paths.length, 19);
+      assert.ok(paths.slice(-6).every((path) => path.endsWith(".yml")));
+      writeFileSync(join(dir, prefix + "mac-arm64.zip"), "corrupt");
+      const failure = run();
+      assert.notEqual(failure.status, 0);
+      assert.match(failure.stderr, /SHA512 mismatch/);
+      assert.equal(failure.stdout, "");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

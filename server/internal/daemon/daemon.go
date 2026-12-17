@@ -4523,6 +4523,7 @@ func (d *Daemon) handleModelList(ctx context.Context, rt Runtime, requestID stri
 
 	modelCommand := agent.NewCommand(execPath, fixedArgs)
 	modelCommand.WorkBuddyDesktopDir = d.workBuddyDesktopDir(rt.Provider, rt.ProfileID != "")
+	modelCommand.WorkBuddyCandidates = workBuddyCandidatesForProfile(modelCommand.WorkBuddyDesktopDir)
 	catalog, err := listModels(ctx, rt.Provider, modelCommand)
 	if err != nil {
 		d.reportModelListResult(ctx, rt, requestID, map[string]any{
@@ -8278,7 +8279,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// daemon never calls agent.New or agent.NewRuntime directly, so the two
 	// factories stay meaning exactly one thing each.
 	desktopDir := d.workBuddyDesktopDir(provider, usesCustomProfileCommand)
+	workBuddyPaths := workBuddyCandidatesForProfile(desktopDir)
 	backend, err := agent.ResolveBackend(provider, agent.Config{
+		WorkBuddyCandidates: workBuddyPaths,
 		WorkBuddyDesktopDir: desktopDir,
 		ExecutablePath:      entry.Path,
 		LaunchPrefix:        profileFixedArgs,
@@ -8354,6 +8357,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	}
 	modelCommand := agent.NewCommand(entry.Path, profileFixedArgs)
 	modelCommand.WorkBuddyDesktopDir = desktopDir
+	modelCommand.WorkBuddyCandidates = workBuddyPaths
 	selection := resolveTaskModelSelection(ctx, provider, modelCommand,
 		taskModelSelection{Model: model, ThinkingLevel: thinkingLevel, ServiceTier: serviceTier}, taskLog)
 	model, thinkingLevel, serviceTier = selection.Model, selection.ThinkingLevel, selection.ServiceTier

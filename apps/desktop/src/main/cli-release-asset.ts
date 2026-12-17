@@ -1,5 +1,3 @@
-const RELEASE_ARCHIVE_PREFIX = "multica-cli-";
-
 function platformArchiveDescriptor(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
@@ -35,22 +33,17 @@ export function selectPlatformReleaseAssetName(
   );
   const names = [...assetNames];
 
-  // Prefer the versioned `multica-cli-<v>-<os>-<arch>.<ext>` name; fall
-  // back to the legacy `multica_<os>_<arch>.<ext>` so older releases that
-  // only ship the legacy archive keep working.
   const suffix = `-${os}-${mappedArch}.${ext}`;
-  const matches = names.filter(
-    (name) =>
-      name.startsWith(RELEASE_ARCHIVE_PREFIX) && name.endsWith(suffix),
-  );
-
-  if (matches.length === 1) {
-    return matches[0];
-  }
-  if (matches.length > 1) {
-    throw new Error(
-      `multiple release assets matched current platform ${suffix}: ${matches.join(", ")}`,
+  for (const prefix of ["MissionOS-CLI-", "multica-cli-"]) {
+    const matches = names.filter(
+      (name) => name.startsWith(prefix) && name.endsWith(suffix),
     );
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) {
+      throw new Error(
+        `multiple release assets matched current platform ${suffix}: ${matches.join(", ")}`,
+      );
+    }
   }
 
   const legacyName = `multica_${os}_${mappedArch}.${ext}`;

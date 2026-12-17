@@ -107,7 +107,7 @@ func init() {
 	})
 }
 
-var rootHelpTemplate = `Work seamlessly with Multica from the command line.
+var rootHelpTemplate = `Work seamlessly with MissionOS from the command line.
 
 USAGE
   missionos <command> <subcommand> [flags]

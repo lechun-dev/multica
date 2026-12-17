@@ -10,6 +10,25 @@ function asset(name: string) {
 }
 
 describe("parseReleaseAssets", () => {
+  it("prefers stable MissionOS packages and ignores CLI and Preview artifacts", () => {
+    const mac = asset("MissionOS-0.5.26-mac-arm64.zip");
+    const linux = asset("MissionOS-0.5.26-linux-aarch64.rpm");
+    const windows = asset("MissionOS-0.5.26-windows-arm64.exe");
+    const assets = [
+      mac, linux, windows, asset("multica-lechun-0.5.26-mac-arm64.zip"),
+      asset("MissionOS-Preview-0.5.26-beta.1-mac-x64.zip"),
+      asset("MissionOS-0.5.26-beta.1-mac-x64.zip"),
+      asset("MissionOS-CLI-0.5.26-windows-arm64.zip"),
+    ];
+    for (const order of [assets, [...assets].reverse()]) {
+      expect(parseReleaseAssets(order)).toEqual({
+        macArm64Zip: mac.browser_download_url,
+        linuxArm64Rpm: linux.browser_download_url,
+        winArm64Exe: windows.browser_download_url,
+      });
+    }
+  });
+
   it("prefers the branded stable Windows installer and excludes Preview", () => {
     const stable = asset("MissionOS-0.5.26-windows-x64.exe");
     const preview = asset("MissionOS-Preview-0.5.26-beta.7-windows-x64.exe");
@@ -64,7 +83,7 @@ describe("hasCompleteAssetSet", () => {
     expect(hasCompleteAssetSet(assets)).toBe(true);
   });
 
-  it("does not require retired Linux artifacts", () => {
+  it("keeps older releases without Linux eligible", () => {
     const assets = parseReleaseAssets(
       ALL_ARTIFACT_NAMES.filter((n) => !n.includes("-linux-")).map(asset),
     );

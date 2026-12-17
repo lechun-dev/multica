@@ -262,7 +262,7 @@ export async function prepareMacUpdate(
   extractor: MacUpdateExtractor = (archivePath, extractionDirectory) =>
     run("ditto", ["-x", "-k", archivePath, extractionDirectory]),
 ): Promise<DownloadedMacUpdate> {
-  const archivePath = join(cacheDirectory, `multica-${version}-${arch}.zip`);
+  const archivePath = join(cacheDirectory, `MissionOS-${version}-mac-${arch}.zip`);
   await downloadMacUpdate(file, archivePath, onProgress, requester);
   const legacyExtractionDirectory = join(cacheDirectory, `extract-${version}-${arch}`);
   await removeUpdateDirectory(legacyExtractionDirectory);

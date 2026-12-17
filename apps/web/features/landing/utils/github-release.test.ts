@@ -2,14 +2,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchLatestRelease } from "./github-release";
 
-/** The supported five-package desktop release; Linux is retired. */
+/** Minimum desktop release across both naming schemes. */
 function completeAssets(version: string) {
   return [
-    `multica-lechun-${version}-mac-arm64.dmg`,
-    `multica-lechun-${version}-mac-arm64.zip`,
-    `multica-lechun-${version}-mac-x64.dmg`,
-    `multica-lechun-${version}-mac-x64.zip`,
-    `multica-lechun-${version}-windows-x64.exe`,
+    `MissionOS-${version}-mac-arm64.dmg`,
+    `MissionOS-${version}-mac-arm64.zip`,
+    `MissionOS-${version}-mac-x64.dmg`,
+    `MissionOS-${version}-mac-x64.zip`,
+    `MissionOS-${version}-windows-x64.exe`,
   ].map((name) => ({
     name,
     browser_download_url: `https://github.test/download/v${version}/${name}`,

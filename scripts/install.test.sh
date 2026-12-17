@@ -27,6 +27,7 @@ if [[ "$*" == *"-sI"* ]]; then
   exit 0
 fi
 
+url="$2"
 out=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -44,7 +45,29 @@ if [[ -z "$out" ]]; then
   echo "stub curl expected -o" >&2
   exit 2
 fi
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+case $(uname -m) in
+  x86_64) arch=amd64 ;;
+  *) arch=arm64 ;;
+esac
+asset="MissionOS-CLI-0.3.2-$os-$arch.tar.gz"
+legacy="multica-cli-0.3.2-$os-$arch.tar.gz"
+if [[ "$url" == */checksums.txt ]]; then
+  if command -v sha256sum >/dev/null; then
+    hash=$(sha256sum "$MULTICA_TEST_ARCHIVE")
+  else
+    hash=$(shasum -a 256 "$MULTICA_TEST_ARCHIVE")
+  fi
+  echo "${hash%% *}  $legacy" > "$out"
+  if [[ "${OLD_RELEASE:-}" != 1 ]]; then
+    echo "${hash%% *}  $asset" >> "$out"
+  fi
+  exit 0
+fi
+if [[ "${OLD_RELEASE:-}" == 1 ]]; then asset="$legacy"; fi
+[[ "$url" == */"$asset" ]] || exit 42
 cp "$MULTICA_TEST_ARCHIVE" "$out"
+if [[ "${CORRUPT:-}" == 1 ]]; then echo changed >> "$out"; fi
 STUB
   chmod +x "$stub_bin/curl"
 }
@@ -504,6 +527,21 @@ STUB
   fi
 }
 
+test_release_checksums() {
+  local tmp
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' RETURN
+  _setup_sandbox "$tmp"
+  if CORRUPT=1 _run_installer "$tmp" 2>/dev/null; then
+    echo "expected corrupted download to fail" >&2
+    return 1
+  fi
+  grep -q "Checksum verification failed" "$tmp/install.err"
+  [[ ! -e "$tmp/install-bin/missionos" ]]
+  OLD_RELEASE=1 _run_installer "$tmp"
+}
+
+test_release_checksums
 test_brew_install_failure_falls_back_to_release_binary
 test_brew_tap_failure_falls_back_to_release_binary
 test_remote_ssh_install_prints_token_login_hint

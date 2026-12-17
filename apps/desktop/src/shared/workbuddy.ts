@@ -5,13 +5,14 @@ const states = [
   "cli", "ready", "ordinary", "offline", "account", "login",
   "missing", "unsupported", "unsafe", "profile", "error",
   "cli_login", "cli_detected", "cli_timeout", "cli_failed", "cli_unsaved",
-  "cli_missing", "cli_error", "cli_unsupported", "cli_unverified", "cli_cancelled",
+  "cli_missing", "cli_error", "cli_unsupported", "cli_cancelled",
 ] as const;
 
 export type WorkBuddyStatus = {
   state: (typeof states)[number];
   enabled: boolean;
   modelCount?: number;
+  cliPath?: string;
 };
 
 export function parseWorkBuddyStatus(raw: string): WorkBuddyStatus {
@@ -20,10 +21,17 @@ export function parseWorkBuddyStatus(raw: string): WorkBuddyStatus {
     if (states.includes(result.state) && typeof result.enabled === "boolean" &&
         !(result.enabled && result.state.startsWith("cli")) &&
         !(!result.enabled && result.state === "ready")) {
-      const { state, enabled, modelCount } = result;
-      return state === "cli_detected" && Number.isSafeInteger(modelCount) && modelCount > 0
-        ? { state, enabled, modelCount }
-        : { state, enabled };
+      const { state, enabled, modelCount, cliPath } = result;
+      const status: WorkBuddyStatus = { state, enabled };
+      if (state === "cli_detected" && Number.isSafeInteger(modelCount) && modelCount > 0) {
+        status.modelCount = modelCount;
+      }
+      if (state.startsWith("cli_") && typeof cliPath === "string" &&
+          /^(?:\/(?!\/)|[a-z]:[\\/])/i.test(cliPath) &&
+          !/[\p{Cc}\p{Bidi_Control}]/u.test(cliPath)) {
+        status.cliPath = cliPath;
+      }
+      return status;
     }
   } catch {
     // Never forward raw process output to the renderer.

@@ -12,6 +12,8 @@ vi.mock("../../i18n", () => ({
           macX64Label: "macOS · Intel",
           winX64Label: "Windows · x64",
           winArm64Label: "Windows · ARM64",
+          linuxX64Label: "Linux · x64",
+          linuxArm64Label: "Linux · ARM64",
           formatDmg: ".dmg",
           formatZip: ".zip",
           formatExe: ".exe",
@@ -52,6 +54,14 @@ describe("AllPlatforms", () => {
     );
     expect(screen.queryByText("Windows · ARM64")).not.toBeInTheDocument();
     expect(screen.queryByText("Linux · x64")).not.toBeInTheDocument();
+    expect(screen.queryByText("Linux · ARM64")).not.toBeInTheDocument();
+  });
+
+  it("adds Windows ARM and Linux links only for available packages", () => {
+    render(<AllPlatforms assets={{ winArm64Exe: "/arm.exe", linuxAmd64Deb: "/linux.deb" }} />);
+    expect(screen.getByText("Windows · ARM64")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: ".exe" })).toHaveAttribute("href", "/arm.exe");
+    expect(screen.getByRole("link", { name: ".deb" })).toHaveAttribute("href", "/linux.deb");
     expect(screen.queryByText("Linux · ARM64")).not.toBeInTheDocument();
   });
 

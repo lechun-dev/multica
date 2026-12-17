@@ -4,7 +4,7 @@
 
 Release from a reviewed commit on `main` by creating and pushing a new semantic
 version tag such as `v0.18.4`. A tag push normally starts the Release workflow
-that publishes binaries, Homebrew formulae, and container images. If the push
+that publishes CLI archives, container images, and the Helm chart. If the push
 event was missed, run **Release** from `main` and enter the existing tag in
 `tag`; do not delete, move, or recreate the tag. Recovery uses the current
 release policy, resolves the exact tagged commit, and runs the same tests and
@@ -12,7 +12,7 @@ vulnerability gate before any publishing. A stable tag must be contained in
 the default branch. All builds, version metadata, and image labels use the
 verified tag and commit, not the workflow's `main` ref.
 
-Private macOS/Windows installers use the separate **Desktop release** workflow.
+MissionOS macOS, Windows, and Linux installers use the separate **Desktop release** workflow.
 Run it from `main` with the same existing tag; pushing a tag does not start it.
 It scans the tagged source with the latest Go 1.26 patch before packaging and
 preserves signing/notarization checks. Starting a workflow is not confirmation
@@ -42,6 +42,31 @@ retry or a different job completion order cannot leave a partial changelog.
 The localized entries above remain the curated product summary shown inside
 MissionOS; they are not used as the complete GitHub Release audit trail.
 
+## Stable desktop upgrade checks
+
+1. Use **Desktop release** for all six OS and architecture combinations.
+   The publisher checks all twelve installers and archives against the expected
+   names and validates SHA-512 for files listed in the six update manifests.
+   It uploads packages and available blockmaps before any manifests. Wait for
+   this job to finish even when GitHub already shows the new tag as Latest.
+2. Keep the existing application ID, signing identity, data directory and
+   update channels. On a test machine with MissionOS 0.5.25, check for updates
+   on both Mac architectures and Windows x64. Confirm the old feeds
+   `latest-lechun-mac.yml`, `latest-lechun-x64-mac.yml` and `latest-lechun.yml`
+   point to the matching `MissionOS-<version>-<platform>-<arch>` files.
+   A full download is acceptable when differential updates cannot use an
+   earlier blockmap. Restart, verify the new version and saved workspace, and
+   check the application name and shortcuts. The generic Multica feeds have a
+   separate application identity and are outside this migration.
+3. Verify the public download page picks the branded assets. Check the new
+   Windows ARM64 and Linux packages on their target architectures.
+4. For the standalone CLI, `v0.5.26` also ships the two historical
+   `multica-cli-<version>-<os>-<arch>` and `multica_<os>_<arch>` archive
+   families with checksums. Verify an older CLI can self-update to that tag
+   and then recognize `MissionOS-CLI-<version>-<os>-<arch>`. Users who skip
+   this transition and have an older CLI can rerun the installer from
+   [CLI_INSTALL.md](../CLI_INSTALL.md). Leave historical releases untouched.
+
 ## Test / prerelease release
 
 To distribute a build to selected testers without showing it on the public
@@ -65,8 +90,8 @@ download page, use a semver prerelease tag such as `v0.4.70-beta.1`:
    backend.
 5. Give testers the direct GitHub Release URL. Do not add the URL to the
    website or stable install instructions.
-6. Testers can download the CLI archive and run `missionos version` (or the
-   compatible `multica version`) against the normal server.
+6. Testers can download the CLI archive and run `missionos version` against
+   the normal server.
 7. After validation, create the corresponding stable tag (for example
    `v0.4.70`). That stable release becomes **Latest** and is then picked up by
    the website and automatic update checks.

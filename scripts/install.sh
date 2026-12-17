@@ -95,7 +95,7 @@ detect_os() {
     MINGW*|MSYS*|CYGWIN*)
             fail "This script does not support Windows. Use the PowerShell installer instead:
   irm https://raw.githubusercontent.com/lechun-dev/multica/main/scripts/install.ps1 | iex" ;;
-    *)      fail "Unsupported operating system: $(uname -s). Multica supports macOS, Linux, and Windows." ;;
+    *)      fail "Unsupported operating system: $(uname -s). MissionOS supports macOS, Linux, and Windows." ;;
   esac
 
   ARCH="$(uname -m)"
@@ -129,17 +129,40 @@ install_cli_binary() {
   fi
 
   local version="${latest#v}"
-  local url="${REPO_WEB_URL}/releases/download/${latest}/multica-cli-${version}-${OS}-${ARCH}.tar.gz"
-  local tmp_dir
+  local base="$REPO_WEB_URL/releases/download/$latest"
+  local tmp_dir asset expected actual
   tmp_dir=$(mktemp -d)
+  if ! curl -fsSL "$base/checksums.txt" -o "$tmp_dir/checksums.txt"; then
+    rm -rf "$tmp_dir"
+    fail "Could not download CLI checksums."
+  fi
 
-  info "Downloading $url ..."
-  if ! curl -fsSL "$url" -o "$tmp_dir/multica.tar.gz"; then
+  for asset in "MissionOS-CLI-$version-$OS-$ARCH.tar.gz" \
+               "multica-cli-$version-$OS-$ARCH.tar.gz" \
+               "multica_${OS}_$ARCH.tar.gz"; do
+    expected=$(awk -v file="$asset" '$2 == file {print $1}' "$tmp_dir/checksums.txt")
+    [ -z "$expected" ] || break
+  done
+  if ! [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]; then
+    rm -rf "$tmp_dir"
+    fail "Missing or invalid CLI checksum for $OS/$ARCH."
+  fi
+  info "Downloading $base/$asset ..."
+  if ! curl -fsSL "$base/$asset" -o "$tmp_dir/missionos.tar.gz"; then
     rm -rf "$tmp_dir"
     fail "Failed to download CLI binary."
   fi
+  if command_exists sha256sum; then
+    actual=$(sha256sum "$tmp_dir/missionos.tar.gz")
+  else
+    actual=$(shasum -a 256 "$tmp_dir/missionos.tar.gz")
+  fi
+  if [ "${actual%% *}" != "$expected" ]; then
+    rm -rf "$tmp_dir"
+    fail "Checksum verification failed for $asset."
+  fi
 
-  tar -xzf "$tmp_dir/multica.tar.gz" -C "$tmp_dir"
+  tar -xzf "$tmp_dir/missionos.tar.gz" -C "$tmp_dir"
   local extracted="$tmp_dir/$CLI_PRIMARY_NAME"
   [ -f "$extracted" ] || extracted="$tmp_dir/$CLI_COMPAT_NAME"
   [ -f "$extracted" ] || fail "CLI binary not found in downloaded archive."
@@ -179,7 +202,7 @@ add_to_path() {
   local line="export PATH=\"$dir:\$PATH\""
   for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
     if [ -f "$rc" ] && ! grep -qF "$dir" "$rc"; then
-      printf '\n# Added by Multica installer\n%s\n' "$line" >> "$rc"
+      printf '\n# Added by MissionOS installer\n%s\n' "$line" >> "$rc"
     fi
   done
 }
@@ -257,16 +280,16 @@ install_cli() {
       if ! command_exists "$CLI_PRIMARY_NAME" && command_exists "$CLI_COMPAT_NAME"; then
         ln -sf "$(command -v "$CLI_COMPAT_NAME")" "$HOME/.local/bin/$CLI_PRIMARY_NAME" 2>/dev/null || true
       fi
-      ok "Multica CLI is up to date ($current_ver)"
+      ok "MissionOS CLI is up to date ($current_ver)"
       return 0
     fi
 
-    info "Multica CLI $current_ver installed, latest is $latest_ver — upgrading..."
+    info "MissionOS CLI $current_ver installed, latest is $latest_ver — upgrading..."
     install_cli_binary
 
     local new_ver
     new_ver=$($CLI_PRIMARY_NAME version 2>/dev/null | awk 'NR==1{print $2}' || echo "unknown")
-    ok "Multica CLI upgraded ($current_ver → $new_ver)"
+    ok "MissionOS CLI upgraded ($current_ver → $new_ver)"
     return 0
   fi
 
@@ -284,7 +307,7 @@ install_cli() {
 check_docker() {
   if ! command_exists docker; then
     printf "\n"
-    fail "Docker is not installed. Multica self-hosting requires Docker and Docker Compose.
+    fail "Docker is not installed. MissionOS self-hosting requires Docker and Docker Compose.
 
 Install Docker:
   macOS:  https://docs.docker.com/desktop/install/mac-install/
@@ -304,7 +327,7 @@ After installing Docker, re-run this script with --with-server."
 # Server setup (self-host / --with-server)
 # ---------------------------------------------------------------------------
 setup_server() {
-  info "Setting up Multica server..."
+  info "Setting up MissionOS server..."
   local server_ref
   server_ref=$(get_selfhost_ref)
   info "Using self-host assets from ${server_ref}..."
@@ -313,7 +336,7 @@ setup_server() {
     info "Updating existing installation at $INSTALL_DIR..."
     cd "$INSTALL_DIR"
   else
-    info "Cloning Multica repository..."
+    info "Cloning MissionOS repository..."
     if ! command_exists git; then
       fail "Git is not installed. Please install git and re-run."
     fi
@@ -353,9 +376,9 @@ setup_server() {
   fi
 
   # Start Docker Compose
-  info "Pulling official Multica images..."
+  info "Pulling official MissionOS images..."
   pull_official_selfhost_images
-  info "Starting Multica services (this may take a few minutes on first run)..."
+  info "Starting MissionOS services (this may take a few minutes on first run)..."
   docker compose -f docker-compose.selfhost.yml up -d
 
   # Read the ports Compose actually published, once, and reuse them for both the
@@ -381,7 +404,7 @@ setup_server() {
   done
 
   if [ "$ready" = true ]; then
-    ok "Multica server is running"
+    ok "MissionOS server is running"
   else
     warn "Server is still starting. You can check logs with:"
     echo "  cd $INSTALL_DIR && docker compose -f docker-compose.selfhost.yml logs"
@@ -423,7 +446,7 @@ run_default() {
 # ---------------------------------------------------------------------------
 run_with_server() {
   printf "\n"
-  printf "${BOLD}  Multica — Self-Host Installer${RESET}\n"
+  printf "${BOLD}  MissionOS — Self-Host Installer${RESET}\n"
   printf "  Provisioning server infrastructure + installing CLI\n"
   printf "\n"
 
@@ -434,7 +457,7 @@ run_with_server() {
 
   printf "\n"
   printf "${BOLD}${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}\n"
-  printf "${BOLD}${GREEN}  ✓ Multica server is running and CLI is ready!${RESET}\n"
+  printf "${BOLD}${GREEN}  ✓ MissionOS server is running and CLI is ready!${RESET}\n"
   printf "${BOLD}${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}\n"
   printf "\n"
   printf "  ${BOLD}Frontend:${RESET}  http://localhost:%s\n" "$SELFHOST_FRONTEND_PORT"
@@ -443,7 +466,7 @@ run_with_server() {
   printf "\n"
   printf "  ${BOLD}Next: configure your CLI to connect${RESET}\n"
   printf "\n"
-  printf "     ${CYAN}multica setup self-host${RESET}   # Configure + authenticate + start daemon\n"
+  printf "     ${CYAN}missionos setup self-host${RESET}   # Configure + authenticate + start daemon\n"
   printf "\n"
   printf "  ${BOLD}Login:${RESET} configure ${CYAN}RESEND_API_KEY${RESET} in .env for email codes,\n"
   printf "  or read the generated code from backend logs when Resend is unset.\n"
@@ -458,7 +481,7 @@ run_with_server() {
 # ---------------------------------------------------------------------------
 run_stop() {
   printf "\n"
-  info "Stopping Multica services..."
+  info "Stopping MissionOS services..."
 
   if [ -d "$INSTALL_DIR" ]; then
     cd "$INSTALL_DIR"
@@ -469,7 +492,7 @@ run_stop() {
       warn "No docker-compose.selfhost.yml found at $INSTALL_DIR"
     fi
   else
-    warn "No Multica installation found at $INSTALL_DIR"
+    warn "No MissionOS installation found at $INSTALL_DIR"
   fi
 
   if command_exists multica; then
@@ -493,7 +516,7 @@ main() {
       --help|-h)
         echo "Usage: install.sh [--with-server | --stop]"
         echo ""
-        echo "  (default)       Install / upgrade the Multica CLI"
+        echo "  (default)       Install / upgrade the MissionOS CLI"
         echo "  --with-server   Install CLI + provision a self-host server (Docker)"
         echo "  --stop          Stop a self-hosted installation"
         echo ""
@@ -506,7 +529,7 @@ main() {
         echo "  MULTICA_SELFHOST_REF  Git ref to check out for self-host assets"
         echo "                        (default: latest release tag, falling back to main)"
         echo ""
-        echo "After installation, run 'multica setup' to configure your environment."
+        echo "After installation, run 'missionos setup' to configure your environment."
         exit 0
         ;;
       *) warn "Unknown option: $1" ;;

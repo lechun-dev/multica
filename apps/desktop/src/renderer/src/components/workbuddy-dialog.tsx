@@ -11,7 +11,6 @@ import { LocalRuntimeAccess, useLocalDaemonStatus } from "@multica/views/platfor
 import { useT } from "@multica/views/i18n";
 import type { WorkBuddyAction as Action, WorkBuddyStatus } from "../../../shared/workbuddy";
 
-const verifiedWindowsVersion = "5.12.5.46571376";
 const failed: WorkBuddyStatus = { state: "error", enabled: false };
 
 const OpenSettings = createContext<(() => void) | null>(null);
@@ -58,7 +57,7 @@ function LocalWorkBuddyProvider({ children }: { children: ReactNode }) {
     queryFn: async ({ signal }) => {
       const previous = client.getQueryData<WorkBuddyStatus>(key);
       const result = await window.daemonAPI.workBuddyDesktop("status").catch(() => failed);
-      if (!signal.aborted && previous && previous.state !== result.state) refreshModels();
+      if (!signal.aborted && previous && (previous.state !== result.state || previous.cliPath !== result.cliPath)) refreshModels();
       return result;
     },
     staleTime: 30_000,
@@ -102,7 +101,7 @@ function LocalWorkBuddyProvider({ children }: { children: ReactNode }) {
     : status.state === "cli_unsaved" ? t(($) => $.desktop.daemon.workbuddy.credential_unavailable)
     : login ? t(($) => $.desktop.daemon.workbuddy.pending)
     : status.state === "cli_missing" ? t(($) => $.desktop.daemon.workbuddy.not_installed)
-    : status.state === "cli_error" || status.state === "cli_unverified" || status.state === "error"
+    : status.state === "cli_error" || status.state === "error"
       ? t(($) => $.desktop.daemon.workbuddy.check_failed)
     : t(($) => $.desktop.daemon.workbuddy.unavailable);
   const issue = !ready ? {
@@ -164,6 +163,11 @@ interface ConnectionProps {
   change: (action: Change) => Promise<void>;
 }
 
+function CLIPath({ path }: { path?: string }) {
+  if (!path) return null;
+  return <code dir="ltr" className="block min-w-0 break-all text-caption text-muted-foreground">{path}</code>;
+}
+
 function CreationAccess({ status, busy, change, settingsOpen }: ConnectionProps & { settingsOpen: boolean }) {
   const { t } = useT("settings");
   // Dismissal belongs to this selection. Focus checks and login retries
@@ -176,8 +180,6 @@ function CreationAccess({ status, busy, change, settingsOpen }: ConnectionProps 
       <div className="flex min-w-0 items-start gap-2 text-caption">
         <span className="text-warning" role="status">
           {status.enabled ? t(($) => $.desktop.daemon.workbuddy.unavailable)
-            : status.state === "cli_unverified" && window.desktopAPI.appInfo.os === "windows"
-              ? t(($) => $.desktop.daemon.workbuddy.windows_unverified, { version: verifiedWindowsVersion })
             : status.state === "cli_unsupported" ? t(($) => $.desktop.daemon.workbuddy.update_cli)
             : t(($) => $.desktop.daemon.workbuddy[status.state])}
         </span>
@@ -215,6 +217,7 @@ function CreationAccess({ status, busy, change, settingsOpen }: ConnectionProps 
           <DialogHeader>
             <DialogTitle>{t(($) => $.desktop.daemon.workbuddy.create_title)}</DialogTitle>
             <DialogDescription aria-live="polite">{message}</DialogDescription>
+            <CLIPath path={status.cliPath} />
           </DialogHeader>
           <DialogFooter aria-busy={waiting}>
             {waiting ? (
@@ -253,8 +256,6 @@ function ConnectionDialog({ status, busy, change }: ConnectionProps) {
         <DialogDescription aria-live="polite">
           {busy === "cli-login" ? t(($) => $.desktop.daemon.workbuddy.waiting)
             : !status || busy ? t(($) => $.desktop.daemon.cli_checking)
-            : status.state === "cli_unverified" && !supportsDesktop
-              ? t(($) => $.desktop.daemon.workbuddy.windows_unverified, { version: verifiedWindowsVersion })
             : t(($) => $.desktop.daemon.workbuddy[status.state])}
           {!busy && status?.modelCount != null && status.modelCount > 0 && (
             <> · {t(($) => $.desktop.daemon.workbuddy.model_count, { count: status.modelCount })}</>
@@ -269,6 +270,7 @@ function ConnectionDialog({ status, busy, change }: ConnectionProps) {
               {cli && activeBadge}
             </h3>
             <p className="text-sm text-muted-foreground">{t(($) => $.desktop.daemon.workbuddy.cli_notice)}</p>
+            <CLIPath path={status.cliPath} />
             {desktop && (
               <Button variant="outline" size="sm" disabled={!!busy} onClick={() => void change("disconnect")}>
                 {t(($) => $.desktop.daemon.workbuddy.disconnect)}

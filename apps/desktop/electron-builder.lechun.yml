@@ -21,22 +21,19 @@ protocols:
       - multica-lechun
 
 mac:
-  artifactName: multica-lechun-${version}-mac-${arch}.${ext}
+  artifactName: MissionOS-${version}-mac-${arch}.${ext}
   # The bundled Go CLIs live outside app.asar and must carry the same
   # Developer ID signature as the Electron application.
   binaries:
     - Contents/Resources/app.asar.unpacked/resources/bin/missionos
     - Contents/Resources/app.asar.unpacked/resources/bin/multica
 
-# `dmg.artifactName` overrides the parent mac target's name for DMG output.
-# Keep it in the Lechun namespace so the release workflow selects the DMG
-# alongside the matching Lechun ZIP instead of producing `multica-desktop-*`.
 dmg:
-  artifactName: multica-lechun-${version}-mac-${arch}.${ext}
+  artifactName: MissionOS-${version}-mac-${arch}.${ext}
 
 linux:
-  artifactName: multica-lechun-${version}-linux-${arch}.${ext}
-  executableName: multica-lechun
+  artifactName: MissionOS-${version}-linux-${arch}.${ext}
+  executableName: missionos-desktop
   desktop:
     entry:
       StartupWMClass: MissionOS
@@ -53,7 +50,7 @@ nsis:
 # separate from productName so the installed app still displays "MissionOS" while
 # deb/rpm metadata uses a valid identifier without spaces.
 deb:
-  packageName: multica-lechun
+  packageName: missionos
 
 rpm:
-  packageName: multica-lechun
+  packageName: missionos

@@ -1,6 +1,6 @@
 version: 2
 
-project_name: multica
+project_name: MissionOS
 
 # Keep semver prerelease tags (for example v0.4.70-beta.1) in GitHub's
 # prerelease channel. This prevents them from becoming the repository's
@@ -10,10 +10,10 @@ release:
   prerelease: auto
 
 builds:
-  - id: multica
+  - id: missionos
     main: ./cmd/multica
     dir: server
-    binary: multica
+    binary: missionos
     ldflags:
       - -s -w
       - -X main.version={{.Version}}
@@ -30,10 +30,8 @@ builds:
       - arm64
 
 archives:
-  # Legacy archive name kept so already-released CLIs (whose `multica update`
-  # looks for `multica_{os}_{arch}.{ext}`) can keep self-updating. Remove
-  # once those versions are no longer in use.
-  - id: legacy
+  - id: missionos
+    ids: [missionos]
     files:
       - LICENSE*
       - README*
@@ -44,21 +42,7 @@ archives:
       - goos: windows
         formats:
           - zip
-    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
-  # Versioned archive name used by current CLI / install scripts /
-  # desktop bootstrap going forward.
-  - id: versioned
-    files:
-      - LICENSE*
-      - README*
-      - NOTICE
-    formats:
-      - tar.gz
-    format_overrides:
-      - goos: windows
-        formats:
-          - zip
-    name_template: "{{ .ProjectName }}-cli-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    name_template: "{{ .ProjectName }}-CLI-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
 
 checksum:
   name_template: "checksums.txt"

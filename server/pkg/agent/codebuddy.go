@@ -123,22 +123,23 @@ func (b *codebuddyBackend) Execute(ctx context.Context, prompt string, opts Exec
 	}
 	provider := cmp.Or(b.providerLabel, "codebuddy")
 	execPath := cmp.Or(b.cfg.ExecutablePath, b.defaultExecutable, "codebuddy")
+	isWorkBuddy := b.cfg.provider == "workbuddy"
+	if isWorkBuddy && b.cfg.WorkBuddyDesktopDir != "" {
+		cmd := b.cfg.commandAt(execPath)
+		cmd.WorkBuddyDesktopDir = b.cfg.WorkBuddyDesktopDir
+		cmd.WorkBuddyCandidates = b.cfg.WorkBuddyCandidates
+		selected, _, err := authorizedWorkBuddyCLI(ctx, cmd)
+		if err != nil {
+			return nil, err
+		}
+		execPath = selected.Path
+	}
 	if _, err := exec.LookPath(execPath); err != nil {
 		return nil, fmt.Errorf("%s executable not found at %q: %w", provider, execPath, err)
 	}
-	isWorkBuddy := b.cfg.provider == "workbuddy"
 	var workbuddyEnv []string
 	if isWorkBuddy {
 		var err error
-		if (isWindowsWorkBuddyHost(execPath) || b.cfg.WorkBuddyDesktopDir != "") && !wb.SignedCLI(ctx, execPath) {
-			return nil, fmt.Errorf("cannot verify the WorkBuddy AI CLI")
-		}
-		if b.cfg.WorkBuddyDesktopDir != "" {
-			cmd := Command{Path: execPath, WorkBuddyDesktopDir: b.cfg.WorkBuddyDesktopDir}
-			if _, err := authorizedWorkBuddyCLI(ctx, cmd); err != nil {
-				return nil, err
-			}
-		}
 		workbuddyEnv, err = buildWorkBuddyEnv(b.cfg.WorkBuddyDesktopDir, b.cfg.Env)
 		if err != nil {
 			return nil, err

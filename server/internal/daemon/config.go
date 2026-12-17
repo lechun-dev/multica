@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -1031,9 +1032,49 @@ func preferredAutomaticCodexBundle(cmd string) (string, bool) {
 	return "", false
 }
 
-// WorkBuddyCLI resolves the same local command used by built-in tasks.
-func WorkBuddyCLI() (string, bool) {
-	return reresolveAgentCommand("workbuddy", envOrDefault("MULTICA_WORKBUDDY_PATH", "workbuddy"))
+// WorkBuddyCLICandidates returns local launch paths without running any CLI.
+// An explicit override must never fall through to another installation.
+func WorkBuddyCLICandidates() []string {
+	if cmd := strings.TrimSpace(os.Getenv("MULTICA_WORKBUDDY_PATH")); cmd != "" {
+		if path, ok := reresolveAgentCommand("workbuddy", cmd); ok {
+			return []string{path}
+		}
+		return nil
+	}
+	var paths []string
+	for _, path := range workBuddyBundlePaths() {
+		if filepath.IsAbs(path) && executableCandidate(path) && !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	// A broken wrapper earlier on PATH must not mask a working CLI.
+	// Ignore empty and relative entries so a workspace cannot supply a CLI.
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		path, err := exec.LookPath(filepath.Join(dir, "workbuddy"))
+		if err != nil || isInMulticaHooksDir(path) {
+			continue
+		}
+		path = discoveredExecutablePath(path)
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	if len(paths) == 0 {
+		if path, ok := resolveAgentsViaLoginShell([]string{"workbuddy"})["workbuddy"]; ok {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+func workBuddyCandidatesForProfile(dir string) []string {
+	if dir == "" {
+		return nil
+	}
+	return WorkBuddyCLICandidates()
 }
 
 func automaticWorkBuddyBundle(cmd string) (string, bool) {
@@ -1061,9 +1102,16 @@ var workBuddyBundlePaths = func() []string {
 		roots = append(roots, filepath.Join(home, "Applications"))
 	}
 	for _, root := range roots {
-		for _, app := range []string{"WorkBuddy AI.app", "WorkBuddy.app"} {
-			path := filepath.Join(root, app, "Contents/Resources/app.asar.unpacked/cli/bin/codebuddy")
-			paths = append(paths, path)
+		apps := []string{"WorkBuddy AI.app", "WorkBuddy.app"}
+		entries, _ := os.ReadDir(root)
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, "WorkBuddy") && strings.HasSuffix(name, ".app") && !slices.Contains(apps, name) {
+				apps = append(apps, name)
+			}
+		}
+		for _, app := range apps {
+			paths = append(paths, filepath.Join(root, app, "Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"))
 		}
 	}
 	return paths

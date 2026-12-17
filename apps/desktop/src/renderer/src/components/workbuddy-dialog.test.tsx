@@ -64,12 +64,13 @@ describe("WorkBuddy CLI during agent creation", () => {
   const create = (runtime = local) => show("macos", runtime, undefined, true);
 
   it("prompts on selection, stays dismissed on focus and signs in directly below the model", async () => {
-    manage.mockResolvedValue({ state: "cli_login", enabled: false });
+    manage.mockResolvedValue({ state: "cli_login", enabled: false, cliPath: "/opt/tools/workbuddy" });
     const client = create({ ...local, id: "other", provider: "dsh" });
     await waitFor(() => expect(manage).toHaveBeenCalledWith("status"));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByText("选 WorkBuddy"));
     const dialog = await screen.findByRole("dialog", { name: "WorkBuddy CLI 授权" });
+    expect(dialog).toHaveTextContent("/opt/tools/workbuddy");
     expect(dialog).not.toHaveTextContent("桌面模式");
     expect(manage.mock.calls).toEqual([["status"]]);
     fireEvent.click(within(dialog).getByText("暂不授权"));
@@ -144,7 +145,7 @@ describe("WorkBuddy CLI during agent creation", () => {
     create();
     await waitFor(() => expect(manage).toHaveBeenCalledWith("status"));
     if (state === "cli_missing") {
-      expect(await screen.findByText(/请将官方 WorkBuddy AI/)).toBeInTheDocument();
+      expect(await screen.findByText(/未找到 WorkBuddy CLI/)).toBeInTheDocument();
       expect(screen.getByText("创建并打开")).toBeDisabled();
     } else {
       await waitFor(() => expect(screen.getByText("创建并打开")).toBeEnabled());
@@ -175,7 +176,6 @@ describe("WorkBuddy desktop connection", () => {
   it.each([
     ["cli_missing", "未安装"],
     ["cli_error", "检查失败"],
-    ["cli_unverified", "检查失败"],
   ] as const)("does not send %s to browser sign-in", async (state, label) => {
     manage.mockResolvedValue({ state, enabled: false });
     show("macos", local);
@@ -342,7 +342,8 @@ describe("WorkBuddy desktop connection", () => {
   });
 
   it("offers only CLI sign-in on Windows and refreshes local health after login", async () => {
-    manage.mockResolvedValueOnce({ state: "cli_login", enabled: false })
+    const cliPath = "D:\\Tools\\WorkBuddyAI-app.exe";
+    manage.mockResolvedValueOnce({ state: "cli_login", enabled: false, cliPath })
       .mockResolvedValueOnce({ state: "cli_detected", enabled: false, modelCount: 31 });
     show("windows", local);
     expect(await screen.findByText("待授权")).toBeInTheDocument();
@@ -350,20 +351,21 @@ describe("WorkBuddy desktop connection", () => {
     const login = await screen.findByRole("button", { name: "授权 CLI" });
     expect(screen.queryByText(/桌面模式/)).toBeNull();
     expect(manage.mock.calls).toEqual([["status"]]);
+    expect(screen.getByText(cliPath)).toBeInTheDocument();
     fireEvent.click(login);
     expect(await screen.findByText(/检测到 31 个模型/)).toBeInTheDocument();
     expect(screen.getByTestId("health")).toHaveTextContent("online");
     expect(manage.mock.calls).toEqual([["status"], ["cli-login"]]);
   });
 
-  it("explains Windows version checks without offering sign-in to an unverified CLI", async () => {
-    manage.mockResolvedValue({ state: "cli_unverified", enabled: false });
+  it("explains a CLI communication failure on Windows without offering sign-in", async () => {
+    manage.mockResolvedValue({ state: "cli_error", enabled: false });
     show("windows", local, undefined, true);
-    expect(await screen.findByText(/WorkBuddy AI 5\.12\.5\.46571376/)).toBeInTheDocument();
+    expect(await screen.findByText(/无法与 WorkBuddy CLI 通信/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("5.12.5.46571376");
+    expect(dialog).toHaveTextContent("无法与 WorkBuddy CLI 通信");
     expect(within(dialog).queryByText("授权 CLI")).toBeNull();
     expect(manage.mock.calls).toEqual([["status"]]);
   });

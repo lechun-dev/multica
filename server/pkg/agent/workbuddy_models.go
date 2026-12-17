@@ -111,6 +111,8 @@ func workBuddyExchange(stdin io.Writer, stdout io.Reader, login bool, open func(
 	return workBuddyControlData{Success: auth.Success}, err
 }
 
+const workBuddyProbeTimeout = 18 * time.Second
+
 // Initialization never sends a prompt, resumes a conversation or authorizes tools.
 func runWorkBuddyControl(ctx context.Context, runtimeCmd Command, login bool) (workBuddyControlData, error) {
 	var empty workBuddyControlData
@@ -129,7 +131,7 @@ func runWorkBuddyControl(ctx context.Context, runtimeCmd Command, login bool) (w
 		return empty, err
 	}
 	defer os.RemoveAll(dir)
-	timeout := 18 * time.Second
+	timeout := workBuddyProbeTimeout
 	if login {
 		timeout = 5 * time.Minute
 	}
@@ -177,68 +179,99 @@ func runWorkBuddyControl(ctx context.Context, runtimeCmd Command, login bool) (w
 	return data, err
 }
 
-// WorkBuddyCLIStatus reports credential presence, never the credential itself.
-func WorkBuddyCLIStatus(ctx context.Context, cmd Command, login bool) (string, int) {
-	data, err := runWorkBuddyControl(ctx, cmd, login)
-	if err != nil {
-		switch {
-		case !login:
-			return "cli_error", 0
-		case errors.Is(err, context.DeadlineExceeded):
-			return "cli_timeout", 0
-		case errors.Is(err, errWorkBuddyNoMethod):
-			return "cli_unsupported", 0
-		default:
-			return "cli_failed", 0
+// Select by initialization only. A successful response without a credential
+// still identifies the right CLI. Never retry a login or task on another binary.
+func probeWorkBuddyCLI(ctx context.Context, cmd Command) (Command, workBuddyControlData, error) {
+	paths := cmd.WorkBuddyCandidates
+	if len(paths) == 0 {
+		paths = []string{cmd.Path}
+	}
+	ctx, cancel := context.WithTimeout(ctx, workBuddyProbeTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	var err error
+	for i, path := range paths {
+		if ctx.Err() != nil {
+			return cmd, workBuddyControlData{}, ctx.Err()
+		}
+		cmd.Path = path
+		probe, stop := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(len(paths)-i))
+		var data workBuddyControlData
+		data, err = runWorkBuddyControl(probe, cmd, false)
+		stop()
+		if err == nil {
+			return cmd, data, nil
 		}
 	}
+	return cmd, workBuddyControlData{}, err
+}
+
+// WorkBuddyCLIStatus reports the local executable and credential presence,
+// never a path from the CLI response or the credential itself.
+func WorkBuddyCLIStatus(ctx context.Context, cmd Command, login bool) wb.Status {
+	cmd, data, err := probeWorkBuddyCLI(ctx, cmd)
+	if err != nil {
+		if login && errors.Is(err, context.DeadlineExceeded) {
+			return wb.Status{State: "cli_timeout"}
+		}
+		return wb.Status{State: "cli_error"}
+	}
+	status := wb.Status{CLIPath: cmd.Path}
 	if login {
-		if !data.Success {
-			return "cli_failed", 0
+		auth, err := runWorkBuddyControl(ctx, cmd, true)
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			status.State = "cli_timeout"
+			return status
+		case errors.Is(err, errWorkBuddyNoMethod):
+			status.State = "cli_unsupported"
+			return status
+		case err != nil || !auth.Success:
+			status.State = "cli_failed"
+			return status
 		}
 		// A first process can still see a transient login immediately after
 		// OAuth. Require it to survive another restart before reporting it.
 		for range 2 {
 			data, err = runWorkBuddyControl(ctx, cmd, false)
 			if err != nil {
-				return "cli_error", 0
+				status.State = "cli_error"
+				return status
 			}
 			if !data.Account.Token {
-				return "cli_unsaved", 0
+				status.State = "cli_unsaved"
+				return status
 			}
 		}
 	}
 	if data.Account.Token {
 		models, _ := workBuddyModels(data)
-		return "cli_detected", len(models)
+		status.State, status.ModelCount = "cli_detected", len(models)
+	} else if data.hasAccount() {
+		status.State = "cli_unsaved"
+	} else {
+		status.State = "cli_login"
 	}
-	// A restored identity can outlive its credential across CLI restarts.
-	if data.hasAccount() {
-		return "cli_unsaved", 0
-	}
-	return "cli_login", 0
+	return status
 }
 
 // A public catalog or a remembered user ID alone cannot authorize a task.
-func authorizedWorkBuddyCLI(ctx context.Context, cmd Command) (workBuddyControlData, error) {
-	data, err := runWorkBuddyControl(ctx, cmd, false)
+func authorizedWorkBuddyCLI(ctx context.Context, cmd Command) (Command, workBuddyControlData, error) {
+	cmd, data, err := probeWorkBuddyCLI(ctx, cmd)
 	if err != nil {
-		return workBuddyControlData{}, err
+		return cmd, workBuddyControlData{}, err
 	}
 	if cmd.WorkBuddyDesktopDir != "" && !data.Account.Token {
 		if data.hasAccount() {
-			return workBuddyControlData{}, errors.New(workbuddyCredentialHint)
+			return cmd, workBuddyControlData{}, errors.New(workbuddyCredentialHint)
 		}
-		return workBuddyControlData{}, errors.New(workbuddyLoginHint)
+		return cmd, workBuddyControlData{}, errors.New(workbuddyLoginHint)
 	}
-	return data, nil
+	return cmd, data, nil
 }
 
 func discoverWorkBuddyModels(ctx context.Context, runtimeCmd Command) ([]Model, error) {
-	if (runtimeCmd.WorkBuddyDesktopDir != "" || isWindowsWorkBuddyHost(runtimeCmd.Path)) && !wb.SignedCLI(ctx, runtimeCmd.Path) {
-		return nil, errors.New("cannot verify the WorkBuddy AI CLI")
-	}
-	data, err := authorizedWorkBuddyCLI(ctx, runtimeCmd)
+	_, data, err := authorizedWorkBuddyCLI(ctx, runtimeCmd)
 	if err != nil {
 		return nil, err
 	}

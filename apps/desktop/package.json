@@ -1,6 +1,6 @@
 {
   "name": "@multica/desktop",
-  "productName": "Multica",
+  "productName": "MissionOS",
   "version": "0.5.1",
   "private": true,
   "description": "MissionOS Desktop — native desktop client for the MissionOS platform.",

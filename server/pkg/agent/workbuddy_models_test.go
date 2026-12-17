@@ -106,10 +106,10 @@ test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":
 echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"models":[{"id":"hy4"}],"account":`+tc.account+`}}}'
 `))
 			cmd := Command{Path: path, WorkBuddyDesktopDir: workBuddyTestProfile(t)}
-			if got, count := WorkBuddyCLIStatus(t.Context(), cmd, false); got != tc.want || (count == 1) != (got == "cli_detected") {
-				t.Fatalf("status %q", got)
+			if got := WorkBuddyCLIStatus(t.Context(), cmd, false); got.State != tc.want || got.CLIPath != path || (got.ModelCount == 1) != (got.State == "cli_detected") {
+				t.Fatalf("status %+v", got)
 			}
-			data, err := authorizedWorkBuddyCLI(t.Context(), cmd)
+			_, data, err := authorizedWorkBuddyCLI(t.Context(), cmd)
 			hint := workbuddyLoginHint
 			if tc.want == "cli_unsaved" {
 				hint = workbuddyCredentialHint
@@ -192,8 +192,9 @@ fi
 				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
 				defer cancel()
 			}
-			if got, _ := WorkBuddyCLIStatus(ctx, Command{Path: path, WorkBuddyDesktopDir: workBuddyTestProfile(t)}, true); got != tc.want {
-				t.Fatalf("status %q", got)
+			cmd := Command{WorkBuddyDesktopDir: workBuddyTestProfile(t), WorkBuddyCandidates: []string{filepath.Join(t.TempDir(), "missing"), path}}
+			if got := WorkBuddyCLIStatus(ctx, cmd, true); got.State != tc.want || (tc.mode != "timeout" && got.CLIPath != path) {
+				t.Fatalf("status %+v", got)
 			}
 		})
 	}
@@ -309,5 +310,61 @@ func TestWorkBuddyWindowsLaunch(t *testing.T) {
 	unchanged, env := workBuddyLaunch(cmd, []string{"NODE_OPTIONS=test"})
 	if !slices.Equal(unchanged.Prefix, cmd.Prefix) || !slices.Equal(env, []string{"NODE_OPTIONS=test"}) {
 		t.Fatal("changed standalone CLI invocation")
+	}
+}
+
+func TestWorkBuddyCompatibleCLI(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixtures")
+	}
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	path := filepath.Join(dir, "custom build")
+	writeTestExecutable(t, path, []byte(`#!/bin/sh
+IFS= read -r line
+case "$line" in
+*initialize*) echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"models":[{"id":"hy4"}],"account":{"token":"fixture"}}}}' ;;
+*) echo '{"type":"result","subtype":"success","is_error":false,"session_id":"fixture","result":"WB_OK"}' ;;
+esac
+`))
+	link := filepath.Join(dir, "workbuddy")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	profile := workBuddyTestProfile(t)
+	pending := filepath.Join(dir, "pending")
+	writeTestExecutable(t, pending, []byte(`#!/bin/sh
+IFS= read -r line
+echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":null,"cliPath":"/invalid"}}}'
+`))
+	unauthorized := Command{WorkBuddyDesktopDir: profile, WorkBuddyCandidates: []string{pending, link}}
+	if got := WorkBuddyCLIStatus(t.Context(), unauthorized, false); got.State != "cli_login" || got.CLIPath != pending {
+		t.Fatalf("must not skip a signed-out installation: %+v", got)
+	}
+	if _, err := discoverWorkBuddyModels(t.Context(), unauthorized); err == nil || err.Error() != workbuddyLoginHint {
+		t.Fatalf("unauthorized CLI returned a catalog or unexpected error: %v", err)
+	}
+	broken := filepath.Join(dir, "broken")
+	writeTestExecutable(t, broken, []byte("#!/bin/sh\necho unexpected\n"))
+	cmd := Command{Path: broken, WorkBuddyDesktopDir: profile, WorkBuddyCandidates: []string{broken, link}}
+	if got := WorkBuddyCLIStatus(t.Context(), cmd, false); got.State != "cli_detected" || got.CLIPath != link {
+		t.Fatalf("failed to select compatible CLI: %+v", got)
+	}
+	catalog, err := ListModels(t.Context(), "workbuddy", cmd)
+	if err != nil || len(catalog.Models) != 1 || catalog.Models[0].ID != "hy4" {
+		t.Fatalf("compatible linked CLI catalog: %v, %v", catalog, err)
+	}
+	backend, err := ResolveBackend("workbuddy", Config{ExecutablePath: cmd.Path, WorkBuddyDesktopDir: profile, WorkBuddyCandidates: cmd.WorkBuddyCandidates})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := backend.Execute(t.Context(), "fixture", ExecOptions{Cwd: dir, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range session.Messages {
+	}
+	if result := <-session.Result; result.Status != "completed" || result.Output != "WB_OK" {
+		t.Fatalf("task did not use compatible CLI: %+v", result)
 	}
 }

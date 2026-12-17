@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"strings"
 )
 
 // The conversation API is private. Accept only the reviewed SDK, including
@@ -101,19 +100,4 @@ func signedApp(ctx context.Context, app string) bool {
 	const requirement = `identifier "com.workbuddy.workbuddy-ai" and anchor apple generic and certificate leaf[subject.OU] = "FN2V63AD2J"`
 	real, err := filepath.EvalSymlinks(app)
 	return err == nil && real == app && exec.CommandContext(ctx, "/usr/bin/codesign", "--verify", "--strict", "-R="+requirement, app).Run() == nil
-}
-
-// SignedCLI does not require the desktop renderer bridge or a running app.
-// Never ask an unrelated PATH command to initiate an interactive sign-in.
-func SignedCLI(ctx context.Context, path string) bool {
-	if runtime.GOOS == "windows" {
-		return verifiedWindowsCLI(ctx, path)
-	}
-	const suffix = "/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"
-	app, ok := strings.CutSuffix(path, suffix)
-	if runtime.GOOS != "darwin" || !ok || !filepath.IsAbs(app) || filepath.Ext(app) != ".app" {
-		return false
-	}
-	real, err := filepath.EvalSymlinks(path)
-	return err == nil && real == path && signedApp(ctx, app)
 }

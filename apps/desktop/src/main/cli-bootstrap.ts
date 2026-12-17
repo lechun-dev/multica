@@ -11,7 +11,7 @@ import { Readable } from "stream";
 import { selectPlatformReleaseAssetName } from "./cli-release-asset";
 import { isSupportedReleaseServerUrl } from "../shared/runtime-config";
 
-// Desktop prefers the bundled `multica` CLI shipped inside the app for
+// Desktop prefers the bundled `missionos` CLI shipped inside the app for
 // same-repo builds, but it can also repair or bootstrap a managed copy in
 // userData on first launch when the bundled binary is missing or unusable.
 
@@ -116,7 +116,7 @@ async function installFresh(serverUrl?: string): Promise<string> {
   }
   const url = `${GITHUB_LATEST_BASE}/${assetName}`;
 
-  const workDir = join(tmpdir(), `multica-cli-${Date.now()}`);
+  const workDir = join(tmpdir(), `missionos-cli-${Date.now()}`);
   await mkdir(workDir, { recursive: true });
 
   try {

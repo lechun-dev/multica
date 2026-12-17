@@ -25,15 +25,15 @@ extraResources:
     to: resources/icon.png
 
 mac:
-  artifactName: multica-lechun-preview-${version}-mac-${arch}.${ext}
+  artifactName: MissionOS-Preview-${version}-mac-${arch}.${ext}
   icon: build-beta/icon.icns
 
 dmg:
-  artifactName: multica-lechun-preview-${version}-mac-${arch}.${ext}
+  artifactName: MissionOS-Preview-${version}-mac-${arch}.${ext}
 
 linux:
-  artifactName: multica-lechun-preview-${version}-linux-${arch}.${ext}
-  executableName: multica-lechun-preview
+  artifactName: MissionOS-Preview-${version}-linux-${arch}.${ext}
+  executableName: missionos-desktop-preview
   icon: build-beta/icons
   desktop:
     entry:
@@ -49,7 +49,7 @@ nsis:
   uninstallDisplayName: MissionOS Preview
 
 deb:
-  packageName: multica-lechun-preview
+  packageName: missionos-preview
 
 rpm:
-  packageName: multica-lechun-preview
+  packageName: missionos-preview

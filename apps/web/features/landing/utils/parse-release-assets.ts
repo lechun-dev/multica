@@ -4,10 +4,8 @@
  * manifests, checksums) and the CLI tarballs — only desktop
  * installer artifacts are relevant on the /download page.
  *
- * Desktop artifact naming (see apps/desktop/electron-builder.lechun.yml):
- *   multica-lechun-{version}-mac-{arch}.{dmg|zip}
- *   MissionOS-{version}-windows-{arch}.exe (formerly multica-lechun)
- *   multica-lechun-{version}-linux-{arch}.{AppImage|deb|rpm}
+ * Stable builds use MissionOS-{version}-{platform}-{arch}.{ext}.
+ * Historical private releases used the multica-lechun prefix.
  *
  * Linux arch appears as amd64 / x86_64 / arm64 / aarch64 depending
  * on the format; we normalize to amd64 and arm64.
@@ -24,6 +22,7 @@ export interface DownloadAssets {
   macX64Dmg?: string;
   macX64Zip?: string;
   winX64Exe?: string;
+  winArm64Exe?: string;
   linuxAmd64AppImage?: string;
   linuxAmd64Deb?: string;
   linuxAmd64Rpm?: string;
@@ -33,7 +32,7 @@ export interface DownloadAssets {
 }
 
 const DESKTOP_ARTIFACT_RE =
-  /^multica-lechun-[^-]+-(mac|windows|linux)-([a-z0-9_]+)\.(dmg|zip|exe|AppImage|deb|rpm)$/i;
+  /^(?:MissionOS|multica-lechun)-\d+\.\d+\.\d+-(mac|windows|linux)-([a-z0-9_]+)\.(dmg|zip|exe|AppImage|deb|rpm)$/i;
 
 function normalizeLinuxArch(arch: string): "amd64" | "arm64" | null {
   const a = arch.toLowerCase();
@@ -44,23 +43,13 @@ function normalizeLinuxArch(arch: string): "amd64" | "arm64" | null {
 
 export function parseReleaseAssets(raw: GitHubAsset[]): DownloadAssets {
   const out: DownloadAssets = {};
-  for (const asset of raw) {
+  // Apply branded links last regardless of the order returned by GitHub.
+  const branded = (asset: GitHubAsset) => /^MissionOS-/i.test(asset.name);
+  for (const asset of [...raw.filter((a) => !branded(a)), ...raw.filter(branded)]) {
     const name = asset.name;
-    // Skip auxiliary files that share the release (update manifests,
-    // blockmaps, checksums). CLI tarballs and other non-desktop
-    // artifacts are excluded automatically because they don't match
-    // DESKTOP_ARTIFACT_RE below.
-    if (name.endsWith(".blockmap") || name.endsWith(".yml")) continue;
-    if (name.startsWith("checksums")) continue;
-
-    if (/^MissionOS-\d+\.\d+\.\d+-windows-x64\.exe$/i.test(name)) {
-      out.winX64Exe = asset.browser_download_url;
-      continue;
-    }
-
     const match = DESKTOP_ARTIFACT_RE.exec(name);
     if (!match) continue;
-    const platform = match[1];
+    const platform = match[1]?.toLowerCase();
     const arch = match[2];
     const ext = match[3];
     if (!platform || !arch || !ext) continue;
@@ -78,7 +67,8 @@ export function parseReleaseAssets(raw: GitHubAsset[]): DownloadAssets {
       }
     } else if (platform === "windows") {
       if (extLower !== "exe") continue;
-      if (archLower === "x64") out.winX64Exe ??= url;
+      if (archLower === "x64") out.winX64Exe = url;
+      else if (archLower === "arm64") out.winArm64Exe = url;
     } else if (platform === "linux") {
       const normalized = normalizeLinuxArch(arch);
       if (!normalized) continue;
@@ -102,17 +92,7 @@ export function hasAnyAsset(assets: DownloadAssets): boolean {
   return Object.values(assets).some((v) => typeof v === "string");
 }
 
-/**
- * The five desktop artifacts currently published by the private release
- * workflow: four Mac and one Windows. Linux assets remain parseable for
- * older releases, but are optional because the Lechun workflow no longer
- * builds Linux packages. Listed explicitly rather than counted, so adding an
- * optional key to `DownloadAssets` later cannot redefine "complete".
- *
- * 2026-08-28 coder(lq): Keep completeness aligned with the supported release
- * matrix; otherwise a newer five-package release is incorrectly hidden
- * behind an older eleven-package release that still includes Linux.
- */
+// Keep historical stable releases eligible while the new matrix rolls out.
 const REQUIRED_ASSET_KEYS: (keyof DownloadAssets)[] = [
   "macArm64Dmg",
   "macArm64Zip",
@@ -121,13 +101,7 @@ const REQUIRED_ASSET_KEYS: (keyof DownloadAssets)[] = [
   "winX64Exe",
 ];
 
-/**
- * Whether every platform/arch/format the /download page offers resolved
- * to a URL. A release that fails this is either mid-flight (some of the
- * platform jobs have not finished) or permanently broken (a packaging job
- * failed and was never re-run) — both render dead buttons, so both are worth
- * stepping back from. See `pickRelease` in `github-release.ts`.
- */
+/** Minimum set supported by all private stable releases. */
 export function hasCompleteAssetSet(assets: DownloadAssets): boolean {
   return REQUIRED_ASSET_KEYS.every((key) => typeof assets[key] === "string");
 }

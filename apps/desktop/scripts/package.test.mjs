@@ -23,7 +23,7 @@ import {
   resolveReleaseRuntimeConfig,
 } from "./release-runtime-config.mjs";
 
-describe("Windows distribution", () => {
+describe("Desktop distribution", () => {
   it.each([
     ["lechun", "MissionOS", "ai.multica.desktop.lechun"],
     ["lechun-preview", "MissionOS Preview", "ai.multica.desktop.lechun.preview"],
@@ -40,6 +40,16 @@ describe("Windows distribution", () => {
       productName: name,
       extraMetadata: { productName: name },
       publish: { channel: `latest-${variant}` },
+      mac: {
+        target: ["dmg", "zip"],
+        artifactName: name.replace(" ", "-") + "-${version}-mac-${arch}.${ext}",
+      },
+      dmg: { artifactName: name.replace(" ", "-") + "-${version}-mac-${arch}.${ext}" },
+      linux: {
+        target: ["AppImage", "deb", "rpm"],
+        artifactName: name.replace(" ", "-") + "-${version}-linux-${arch}.${ext}",
+        desktop: { entry: { StartupWMClass: name } },
+      },
       win: {
         target: ["nsis"],
         executableName: name,
@@ -47,6 +57,39 @@ describe("Windows distribution", () => {
       },
       nsis: { shortcutName: name, uninstallDisplayName: name },
     });
+  });
+});
+
+describe("stable GitHub updates", () => {
+  it.each([
+    ["darwin", "arm64", "latest-lechun-mac.yml", "mac-arm64.zip"],
+    ["darwin", "x64", "latest-lechun-x64-mac.yml", "mac-x64.zip"],
+    ["win32", "x64", "latest-lechun.yml", "windows-x64.exe"],
+    ["win32", "arm64", "latest-lechun-arm64.yml", "windows-arm64.exe"],
+  ])("resolves renamed %s %s packages from the existing feed", async (platform, arch, feed, suffix) => {
+    const { GitHubProvider } = createRequire(import.meta.url)("electron-updater/out/providers/GitHubProvider");
+    const channel = updateChannelForTarget({ platform: platform === "darwin" ? "mac" : "win", arch }, "lechun");
+    const base = "/lechun-dev/multica/releases";
+    const name = "MissionOS-0.5.26-" + suffix;
+    const executor = {
+      async request({ path }) {
+        if (path === base + ".atom") {
+          return '<feed><entry><link href="https://github.com/lechun-dev/multica/releases/tag/v0.5.26"/></entry></feed>';
+        }
+        if (path === base + "/latest") return JSON.stringify({ tag_name: "v0.5.26" });
+        expect(path).toBe(base + "/download/v0.5.26/" + feed);
+        return JSON.stringify({ version: "0.5.26", files: [{ url: name, sha512: "digest" }] });
+      },
+    };
+    const provider = new GitHubProvider(
+      { owner: "lechun-dev", repo: "multica", provider: "github" },
+      { channel, allowPrerelease: false, currentVersion: "0.5.25" },
+      { platform, executor },
+    );
+    const info = await provider.getLatestVersion();
+    const [file] = provider.resolveFiles(info);
+    expect(file.url.pathname).toBe(base + "/download/v0.5.26/" + name);
+    expect(file.info.sha512).toBe("digest");
   });
 });
 
@@ -669,10 +712,12 @@ describe("electron-builder.yml packaging config", () => {
     expect(config).toContain("extends: electron-builder.yml");
     expect(config).toContain("appId: ai.multica.desktop.lechun");
     expect(config).toContain("productName: MissionOS");
-    expect(config).toContain("deb:\n  packageName: multica-lechun");
-    expect(config).toContain("rpm:\n  packageName: multica-lechun");
+    expect(config).toContain("deb:\n  packageName: missionos");
+    expect(config).toContain("rpm:\n  packageName: missionos");
     expect(config).toContain("channel: latest-lechun");
-    expect(config).toContain("multica-lechun");
+    expect(config).toContain("executableName: missionos-desktop");
+    expect(config.match(/artifactName: MissionOS-\$/g)).toHaveLength(4);
+    expect(config).toContain("      - multica-lechun");
   });
 
   it("keeps Preview branding and identity separate from stable MissionOS", () => {
@@ -693,6 +738,8 @@ describe("electron-builder.yml packaging config", () => {
     expect(config).toContain("appId: ai.multica.desktop.lechun.preview");
     expect(config).toContain("icon: build-beta/icon.icns");
     expect(config).toContain("channel: latest-lechun-preview");
-    expect(config).toContain("multica-lechun-preview");
+    expect(config).toContain("executableName: missionos-desktop-preview");
+    expect(config.match(/artifactName: MissionOS-Preview-\$/g)).toHaveLength(4);
+    expect(config).toContain("      - multica-lechun-preview");
   });
 });

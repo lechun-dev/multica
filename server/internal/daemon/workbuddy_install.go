@@ -33,6 +33,9 @@ func installedWorkBuddyHost(dir, version string) string {
 	if !filepath.IsAbs(dir) || strings.HasPrefix(filepath.ToSlash(dir), "//") {
 		return ""
 	}
+	if host := filepath.Join(dir, wb.WindowsHost); version == "" && executableCandidate(host) && wb.HasWindowsScript(host) {
+		return host
+	}
 	versions := filepath.Join(dir, "versions")
 	if version == "" {
 		entries, err := os.ReadDir(versions)
@@ -41,7 +44,12 @@ func installedWorkBuddyHost(dir, version string) string {
 		}
 		var newest [3]uint64
 		for _, entry := range entries {
-			if v, ok := workBuddyVersion(entry.Name()); ok && entry.IsDir() && slices.Compare(v[:], newest[:]) > 0 {
+			v, ok := workBuddyVersion(entry.Name())
+			if !ok || slices.Compare(v[:], newest[:]) <= 0 {
+				continue
+			}
+			host := filepath.Join(versions, entry.Name(), wb.WindowsHost)
+			if executableCandidate(host) && wb.HasWindowsScript(host) {
 				newest, version = v, entry.Name()
 			}
 		}
@@ -53,7 +61,7 @@ func installedWorkBuddyHost(dir, version string) string {
 		return ""
 	}
 	host := filepath.Join(versions, version, wb.WindowsHost)
-	if !executableCandidate(host) {
+	if !executableCandidate(host) || !wb.HasWindowsScript(host) {
 		return ""
 	}
 	return host

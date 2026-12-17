@@ -3,22 +3,14 @@ import {
   hasCompleteAssetSet,
   type DownloadAssets,
 } from "../../utils/parse-release-assets";
-import { AppleIcon, WindowsIcon } from "./os-icons";
+import { AppleIcon, LinuxIcon, WindowsIcon } from "./os-icons";
 
 interface Props {
   assets: DownloadAssets;
-  /** GitHub releases escape hatch when the API cannot resolve an asset. */
   fallbackHref?: string;
 }
 
-/**
- * The private deployment release matrix. Keep this limited to the three
- * desktop platform variants that are built and supported for MissionOS.
- */
-export function AllPlatforms({
-  assets,
-  fallbackHref,
-}: Props) {
+export function AllPlatforms({ assets, fallbackHref }: Props) {
   const { t } = useLocale();
   const d = t.download.allPlatforms;
 
@@ -73,8 +65,31 @@ export function AllPlatforms({
               },
             ]}
             unavailable={d.unavailable}
-            isLast
           />
+          {assets.winArm64Exe && (
+            <Row
+              icon={<WindowsIcon className="text-[#0a0d12]" />}
+              label={d.winArm64Label}
+              formats={[{ label: d.formatExe, href: assets.winArm64Exe }]}
+              unavailable={d.unavailable}
+            />
+          )}
+          {(["linuxAmd64", "linuxArm64"] as const).map((arch) => {
+            const formats = [
+              { label: d.formatAppImage, href: assets[`${arch}AppImage`] },
+              { label: d.formatDeb, href: assets[`${arch}Deb`] },
+              { label: d.formatRpm, href: assets[`${arch}Rpm`] },
+            ];
+            return formats.some((f) => f.href) ? (
+              <Row
+                key={arch}
+                icon={<LinuxIcon className="text-[#0a0d12]" />}
+                label={arch === "linuxAmd64" ? d.linuxX64Label : d.linuxArm64Label}
+                formats={formats}
+                unavailable={d.unavailable}
+              />
+            ) : null;
+          })}
         </div>
         {fallbackHref && !hasCompleteAssetSet(assets) ? (
           <p className="mt-6 text-label text-[#0a0d12]/60">
@@ -105,13 +120,12 @@ interface RowProps {
     href: string | undefined;
   }[];
   unavailable: string;
-  isLast?: boolean;
 }
 
-function Row({ icon, label, formats, unavailable, isLast }: RowProps) {
+function Row({ icon, label, formats, unavailable }: RowProps) {
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-5 ${isLast ? "" : "border-b border-[#0a0d12]/8"}`}
+      className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-[#0a0d12]/8 px-6 py-5 last:border-0"
     >
       <div className="flex min-w-[220px] items-center gap-3">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0a0d12]/5">

@@ -162,7 +162,7 @@ func init() {
 			defer stop()
 			status := workbuddydesktop.Manage(ctx, dir, args[0])
 			if status.State == "cli" {
-				status.State, status.ModelCount = workBuddyCLIState(ctx, dir, args[0] == "cli-login")
+				status = workBuddyCLIState(ctx, dir, args[0] == "cli-login")
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(status)
 		},
@@ -171,18 +171,12 @@ func init() {
 	daemonCmd.AddCommand(daemonDiskUsageCmd)
 }
 
-func workBuddyCLIState(ctx context.Context, dir string, login bool) (string, int) {
-	path, found := daemon.WorkBuddyCLI()
-	if !found {
-		return "cli_missing", 0
+func workBuddyCLIState(ctx context.Context, dir string, login bool) workbuddydesktop.Status {
+	paths := daemon.WorkBuddyCLICandidates()
+	if len(paths) == 0 {
+		return workbuddydesktop.Status{State: "cli_missing"}
 	}
-	check, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if !workbuddydesktop.SignedCLI(check, path) {
-		return "cli_unverified", 0
-	}
-	cmd := agent.NewCommand(path, nil)
-	cmd.WorkBuddyDesktopDir = dir
+	cmd := agent.Command{Path: paths[0], WorkBuddyCandidates: paths, WorkBuddyDesktopDir: dir}
 	return agent.WorkBuddyCLIStatus(ctx, cmd, login)
 }
 

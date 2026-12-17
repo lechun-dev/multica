@@ -243,7 +243,7 @@ function showDwsAuthRequirement(requirement: DwsAuthRequirement): void {
   lastDwsAuthAlertKey = key;
   const notification = new Notification({
     title: "DWS 需要登录",
-    body: requirement.message || "打开 Multica 完成钉钉授权。",
+    body: requirement.message || "打开 MissionOS 完成钉钉授权。",
   });
   notification.on("click", () => {
     const mainWindow = getMainWindow();
@@ -1287,7 +1287,7 @@ async function startDaemon(
   selectedCodexPath?: string,
 ): Promise<DaemonActionResult> {
   const bin = await resolveCliBinary();
-  if (!bin) return { success: false, error: "multica CLI is not installed" };
+  if (!bin) return { success: false, error: "MissionOS CLI is not installed" };
 
   const active = await ensureActiveProfile();
   if (!active) {
@@ -1451,7 +1451,7 @@ async function stopDaemon(): Promise<{ success: boolean; error?: string }> {
   if (await lifecycleBlockedByForeignDaemon()) return { success: true };
 
   const bin = await resolveCliBinary();
-  if (!bin) return { success: false, error: "multica CLI is not installed" };
+  if (!bin) return { success: false, error: "MissionOS CLI is not installed" };
 
   const active = await ensureActiveProfile();
   if (!active) return { success: true };

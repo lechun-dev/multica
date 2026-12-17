@@ -4,17 +4,25 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	wb "github.com/multica-ai/multica/server/pkg/agent/workbuddydesktop"
 )
 
 func TestWorkBuddyWindowsInstallLocation(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "WorkBuddy AI")
 	install := func(version string) string {
 		t.Helper()
-		path := filepath.Join(dir, "versions", version, "WorkBuddyAI-app.exe")
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		path := filepath.Join(dir, "versions", version, wb.WindowsHost)
+		if version == "" {
+			path = filepath.Join(dir, wb.WindowsHost)
+		}
+		if err := os.MkdirAll(filepath.Dir(wb.WindowsScript(path)), 0700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(path, nil, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(wb.WindowsScript(path), []byte(version), 0600); err != nil {
 			t.Fatal(err)
 		}
 		return path
@@ -32,5 +40,17 @@ func TestWorkBuddyWindowsInstallLocation(t *testing.T) {
 		if got := installedWorkBuddyHost(dir, invalid); got != "" {
 			t.Fatalf("resolved %q as %q", invalid, got)
 		}
+	}
+	if err := os.Remove(wb.WindowsScript(current)); err != nil {
+		t.Fatal(err)
+	}
+	if got := installedWorkBuddyHost(dir, "5.12.5"); got != "" {
+		t.Fatal("selected a host without the CLI script")
+	}
+	if got := installedWorkBuddyHost(dir, ""); got != previous {
+		t.Fatalf("expected newest complete installation, got %q", got)
+	}
+	if direct := install(""); installedWorkBuddyHost(dir, "") != direct {
+		t.Fatal("missing direct install")
 	}
 }

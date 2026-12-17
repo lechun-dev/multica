@@ -75,6 +75,33 @@ foreach ($required in @(
 # ---------------------------------------------------------------------------
 $definitions = Get-InstallerDefinitions
 
+& {
+    Invoke-Expression $definitions
+    $legacy = "multica_windows_amd64.zip"
+    $old = "multica-cli-0.5.26-windows-amd64.zip"
+    $new = "MissionOS-CLI-0.5.26-windows-amd64.zip"
+    $lines = @()
+    foreach ($name in @($legacy, $old, $new)) {
+        $digest = [string]($lines.Count + 1) * 64
+        $lines += "$digest  $name"
+        $asset = Get-CliReleaseAsset -Version "0.5.26" -Arch "amd64" -Lines $lines
+        if ($asset.Name -cne $name -or $asset.Sha256 -cne $digest) {
+            Fail-Test "Expected the checksum for $name"
+        }
+    }
+    foreach ($manifest in @(
+        @{ Lines = $lines[0..1] + "bad  $new" }
+        @{ Lines = $lines + "$digest  $new" }
+    )) {
+        try {
+            Get-CliReleaseAsset -Version "0.5.26" -Arch "amd64" -Lines $manifest.Lines | Out-Null
+            Fail-Test "Missing rejection for a malformed or duplicate checksum"
+        } catch {
+            if ($_.Exception.Message -ne "Invalid checksum for $new") { throw }
+        }
+    }
+}
+
 $portReaderCases = @(
     @{ Label = "loopback binding"; Output = @("127.0.0.1:9500"); Expected = "9500" }
     @{ Label = "wildcard binding"; Output = @("0.0.0.0:9600"); Expected = "9600" }

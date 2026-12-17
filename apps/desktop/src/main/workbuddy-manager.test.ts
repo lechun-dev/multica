@@ -56,6 +56,17 @@ describe("WorkBuddy manager", () => {
     expect(parse(4, "cli_login")).toEqual({ state: "cli_login", enabled: false });
   });
 
+  it("only shows absolute local CLI paths without control characters", () => {
+    const parse = (cliPath: string) =>
+      parseWorkBuddyStatus(JSON.stringify({ ...detected, cliPath, token: "private" }));
+    for (const cliPath of ["/opt/My CLI/workbuddy", "D:\\Apps\\WorkBuddyAI-app.exe"]) {
+      expect(parse(cliPath)).toEqual({ ...detected, cliPath });
+    }
+    for (const path of ["workbuddy", "https://example.com", "//host/share", "/tmp/a\nb", "/foo/\u202ebar"]) {
+      expect(parse(path)).toEqual(detected);
+    }
+  });
+
   it("discards unknown, malformed and contradictory output", () => {
     for (const raw of ["private", '{"state":"private","enabled":true}', '{"state":"cli_detected","enabled":true}', '{"state":"ready","enabled":false}']) {
       expect(parseWorkBuddyStatus(raw)).toEqual({ state: "error", enabled: false });

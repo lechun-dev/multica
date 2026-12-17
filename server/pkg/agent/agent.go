@@ -293,6 +293,7 @@ type Result struct {
 
 // Config configures a Backend instance.
 type Config struct {
+	WorkBuddyCandidates []string          // Local executable paths in preference order for built-in WorkBuddy only.
 	WorkBuddyDesktopDir string            // Local Desktop profile only, never supplied by a task.
 	ExecutablePath      string            // path to CLI binary (claude, codebuddy, codex, copilot, opencode, codearts, openclaw, hermes, pi, cursor, kimi, reasonix, dsh, kiro-cli, agy, qodercli, qoderclicn, traecli, grok, qwen, qwenpaw, mcode, dim, zeroclaw)
 	CLIVersion          string            // detected version paired with ExecutablePath; vendor-specific usage semantics also require BuiltinRuntime

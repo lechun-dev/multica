@@ -136,6 +136,7 @@ func attach(ctx context.Context, dir string, b binding, start bool) (*Connection
 }
 
 type Status struct {
+	CLIPath    string `json:"cliPath,omitempty"`
 	State      string `json:"state"`
 	Enabled    bool   `json:"enabled"`
 	ModelCount int    `json:"modelCount,omitempty"`

@@ -4,6 +4,14 @@ import { describe, expect, it } from "vitest";
 import { selectPlatformReleaseAssetName } from "./cli-release-asset";
 
 describe("selectPlatformReleaseAssetName", () => {
+  it("prefers MissionOS when a release also contains compatibility archives", () => {
+    const current = "MissionOS-CLI-1.2.3-windows-arm64.zip";
+    const names = ["multica_windows_arm64.zip", "multica-cli-1.2.3-windows-arm64.zip", current];
+    expect(selectPlatformReleaseAssetName(names, "win32", "arm64")).toBe(current);
+    expect(() => selectPlatformReleaseAssetName([...names, current], "win32", "arm64"))
+      .toThrow(/multiple release assets/);
+  });
+
   it("prefers the versioned archive name when both exist", () => {
     const assetNames = [
       "checksums.txt",

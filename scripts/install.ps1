@@ -3,7 +3,7 @@
 # Install CLI (default): connects to MissionOS
 #   irm https://raw.githubusercontent.com/lechun-dev/multica/main/scripts/install.ps1 | iex
 #
-# Self-host: starts a local Multica server + installs CLI + configures
+# Self-host: starts a local MissionOS server + installs CLI + configures
 #   $env:MULTICA_MODE="local"; irm https://raw.githubusercontent.com/lechun-dev/multica/main/scripts/install.ps1 | iex
 #
 
@@ -233,11 +233,25 @@ function Get-InstalledCliVersion {
 # ---------------------------------------------------------------------------
 # CLI Installation
 # ---------------------------------------------------------------------------
+function Get-CliReleaseAsset {
+    param([string]$Version, [string]$Arch, [string[]]$Lines)
+    foreach ($asset in @("MissionOS-CLI-$Version-windows-$Arch.zip", "multica-cli-$Version-windows-$Arch.zip", "multica_windows_$Arch.zip")) {
+        $pattern = '^\S+\s+' + [regex]::Escape($asset) + '$'
+        $entries = @($Lines -cmatch $pattern)
+        if (!$entries.Count) { continue }
+        if ($entries.Count -eq 1 -and $entries[0] -match '^([a-fA-F0-9]{64})\s+') {
+            return @{ Name = $asset; Sha256 = $Matches[1] }
+        }
+        throw "Invalid checksum for $asset"
+    }
+    throw "Missing CLI checksum for windows/$Arch"
+}
+
 function Install-CliBinary {
     Write-Info "Installing MissionOS CLI from your GitHub Releases..."
 
     if (-not [Environment]::Is64BitOperatingSystem) {
-        Write-Fail "Multica requires a 64-bit Windows installation."
+        Write-Fail "MissionOS requires a 64-bit Windows installation."
     }
 
     $arch = Get-WindowsCliArch
@@ -248,54 +262,26 @@ function Install-CliBinary {
     }
 
     $version = $latest.TrimStart('v')
-    $url = "$RepoWebUrl/releases/download/$latest/multica-cli-$version-windows-$arch.zip"
-    $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "multica-install"
-
-    if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force }
+    $base = "$RepoWebUrl/releases/download/$latest"
+    $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName())
     New-Item -ItemType Directory -Path $tmpDir | Out-Null
-
-    Write-Info "Downloading $url ..."
     try {
-        Invoke-WebRequest -Uri $url -OutFile (Join-Path $tmpDir "multica.zip") -UseBasicParsing
+        $manifest = Join-Path $tmpDir "checksums.txt"
+        Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile $manifest -UseBasicParsing -ErrorAction Stop
+        $selected = Get-CliReleaseAsset -Version $version -Arch $arch -Lines @(Get-Content -LiteralPath $manifest)
+        $asset = $selected.Name
+        $expected = $selected.Sha256
+        $zipFile = Join-Path $tmpDir "missionos.zip"
+        Write-Info "Downloading $base/$asset ..."
+        Invoke-WebRequest -Uri "$base/$asset" -OutFile $zipFile -UseBasicParsing -ErrorAction Stop
+        if ((Get-FileHash -Path $zipFile -Algorithm SHA256).Hash -ne $expected) {
+            throw "Checksum verification failed for $asset"
+        }
+        Expand-Archive -Path $zipFile -DestinationPath $tmpDir -Force -ErrorAction Stop
     } catch {
         Remove-Item $tmpDir -Recurse -Force
-        Write-Fail "Failed to download CLI binary: $_"
+        Write-Fail "Failed to install MissionOS CLI: $_"
     }
-
-    # Verify SHA256 checksum
-    $checksumUrl = "$RepoWebUrl/releases/download/$latest/checksums.txt"
-    try {
-        $checksums = Invoke-WebRequest -Uri $checksumUrl -UseBasicParsing -ErrorAction Stop
-        $checksumContent = if ($checksums.Content -is [byte[]]) {
-            [System.Text.Encoding]::UTF8.GetString($checksums.Content)
-        } else {
-            [string]$checksums.Content
-        }
-        $zipFile = Join-Path $tmpDir "multica.zip"
-        $actualHash = (Get-FileHash -Path $zipFile -Algorithm SHA256).Hash.ToLower()
-        $releaseAsset = "multica-cli-$version-windows-$arch.zip"
-        $legacyAsset = "multica_windows_$arch.zip"
-        $expectedLine = ($checksumContent -split "`r?`n") |
-            Where-Object {
-                $_ -match [regex]::Escape($releaseAsset) -or
-                $_ -match [regex]::Escape($legacyAsset)
-            } |
-            Select-Object -First 1
-        if ($expectedLine) {
-            $expectedHash = ($expectedLine -split "\s+")[0].ToLower()
-            if ($actualHash -ne $expectedHash) {
-                Remove-Item $tmpDir -Recurse -Force
-                Write-Fail "Checksum verification failed. Expected: $expectedHash, Got: $actualHash"
-            }
-            Write-Ok "Checksum verified"
-        } else {
-            Write-Warn "Could not find checksum entry for $releaseAsset — skipping verification."
-        }
-    } catch {
-        Write-Warn "Could not download checksums.txt — skipping verification."
-    }
-
-    Expand-Archive -Path (Join-Path $tmpDir "multica.zip") -DestinationPath $tmpDir -Force
 
     $binDir = Join-Path $env:USERPROFILE ".multica\bin"
     if (-not (Test-Path $binDir)) {
@@ -380,7 +366,7 @@ function Install-Cli {
 function Test-Docker {
     if (-not (Test-CommandExists "docker")) {
         Write-Fail @"
-Docker is not installed. Multica self-hosting requires Docker and Docker Compose.
+Docker is not installed. MissionOS self-hosting requires Docker and Docker Compose.
 
 Install Docker Desktop for Windows:
   https://docs.docker.com/desktop/install/windows-install/
@@ -402,7 +388,7 @@ After installing Docker, re-run this script with `$env:MULTICA_MODE="local"`.
 # Server setup (self-host / local)
 # ---------------------------------------------------------------------------
 function Install-Server {
-    Write-Info "Setting up Multica server..."
+    Write-Info "Setting up MissionOS server..."
     $serverRef = Get-SelfHostRef
     Write-Info "Using self-host assets from $serverRef..."
 
@@ -410,7 +396,7 @@ function Install-Server {
         Write-Info "Updating existing installation at $InstallDir..."
         Write-Warn "Any local changes in $InstallDir will be overwritten."
     } else {
-        Write-Info "Cloning Multica repository..."
+        Write-Info "Cloning MissionOS repository..."
         if (-not (Test-CommandExists "git")) {
             Write-Fail "Git is not installed. Please install git and re-run."
         }
@@ -444,9 +430,9 @@ function Install-Server {
         Write-Ok "Using existing .env"
     }
 
-    Write-Info "Pulling official Multica images..."
+    Write-Info "Pulling official MissionOS images..."
     Pull-OfficialSelfHostImages
-    Write-Info "Starting Multica services (this may take a few minutes on first run)..."
+    Write-Info "Starting MissionOS services (this may take a few minutes on first run)..."
     docker compose -f docker-compose.selfhost.yml up -d
 
     # Read the ports Compose actually published, once, and reuse them for both
@@ -473,7 +459,7 @@ function Install-Server {
     }
 
     if ($ready) {
-        Write-Ok "Multica server is running"
+        Write-Ok "MissionOS server is running"
     } else {
         Write-Warn "Server is still starting. Check logs with:"
         Write-Host "  cd $InstallDir; docker compose -f docker-compose.selfhost.yml logs"
@@ -533,7 +519,7 @@ function Start-LocalInstall {
     Write-Host ""
     Write-Host "  Next: configure your CLI to connect"
     Write-Host ""
-    Write-Host "     multica setup self-host  " -NoNewline; Write-Host "# Configure + authenticate + start daemon" -ForegroundColor DarkGray
+    Write-Host "     missionos setup self-host  " -NoNewline; Write-Host "# Configure + authenticate + start daemon" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "  Login: configure RESEND_API_KEY in .env for email codes,"
     Write-Host "  or read the generated code from backend logs when Resend is unset."
@@ -548,7 +534,7 @@ function Start-LocalInstall {
 # ---------------------------------------------------------------------------
 function Start-Stop {
     Write-Host ""
-    Write-Info "Stopping Multica services..."
+    Write-Info "Stopping MissionOS services..."
 
     if (Test-Path $InstallDir) {
         Push-Location $InstallDir
@@ -560,7 +546,7 @@ function Start-Stop {
         }
         Pop-Location
     } else {
-        Write-Warn "No Multica installation found at $InstallDir"
+        Write-Warn "No MissionOS installation found at $InstallDir"
     }
 
     if ((Test-CommandExists "missionos") -or (Test-CommandExists "multica")) {

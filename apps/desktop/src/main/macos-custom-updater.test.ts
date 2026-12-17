@@ -64,6 +64,21 @@ describe("resolveMacUpdateUrl", () => {
     );
   });
 
+  it.each(["arm64", "x64"])("resolves the new %s archive on the existing release feed", (arch) => {
+    const name = `MissionOS-0.5.26-mac-${arch}.zip`;
+    const file = selectMacUpdateFile({
+      version: "0.5.26",
+      files: [
+        { url: name.replace(".zip", ".dmg"), sha512: "installer" },
+        { url: name, sha512: "archive" },
+      ],
+    }, arch);
+    expect(file.sha512).toBe("archive");
+    expect(resolveMacUpdateUrl(file.url, "v0.5.26")).toBe(
+      `https://github.com/lechun-dev/multica/releases/download/v0.5.26/${name}`,
+    );
+  });
+
   it("keeps an already-resolved URL unchanged", () => {
     const url = "https://github.com/lechun-dev/multica/releases/download/v0.4.57/update.zip";
     expect(resolveMacUpdateUrl(url, "v0.4.57")).toBe(url);
@@ -203,6 +218,7 @@ describe("prepareMacUpdate", () => {
     );
 
     expect(update.appPath).toMatch(/extract-0\.4\.81-arm64-[^/]+\/MissionOS\.app$/);
+    expect(update.archivePath).toBe(join(directory, "MissionOS-0.4.81-mac-arm64.zip"));
     expect(existsSync(update.appPath)).toBe(true);
     expect(existsSync(legacyDirectory)).toBe(false);
   });
