@@ -294,7 +294,7 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
-        version: "0.5.26",
+        version: "0.5.27",
         date: "2026-12-17",
         title: "WorkBuddy 与 CodeBuddy 本地运行时、MissionOS 桌面品牌",
         changes: [],
@@ -305,6 +305,7 @@ export function createZhDict(allowSignup: boolean): LandingDict {
         improvements: [
           "Windows 安装包、可执行文件、快捷方式和卸载项使用 MissionOS 或 MissionOS Preview 品牌，同时保留现有应用 ID 和更新通道；自动发现兼容的 WorkBuddy CLI。",
           "减少任务列表、搜索、收件箱摘要和服务端读取中的重复权限计算与不必要的请求。",
+          "同时发布历史 CLI 压缩包名称，使旧版 CLI 可以自动更新到 MissionOS CLI。",
         ],
         fixes: [
           "使用 WorkBuddy CLI 的默认登录流程，并在报告授权成功前验证新进程可以恢复会话。",

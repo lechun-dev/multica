@@ -294,7 +294,7 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
-        version: "0.5.26",
+        version: "0.5.27",
         date: "2026-12-17",
         title: "WorkBuddy and CodeBuddy local runtimes, MissionOS desktop branding",
         changes: [],
@@ -305,6 +305,7 @@ export function createEnDict(allowSignup: boolean): LandingDict {
         improvements: [
           "Brand Windows installers, executables, shortcuts and uninstall entries as MissionOS or MissionOS Preview while keeping existing app IDs and update channels, and discover compatible WorkBuddy CLIs automatically.",
           "Reduce repeated permission work and avoid unnecessary requests in issue lists, search, inbox summaries, and server reads.",
+          "Publish the historical CLI archive names once so older CLI installs can self-update to the MissionOS CLI.",
         ],
         fixes: [
           "Use the WorkBuddy CLI's default sign-in flow and verify that a fresh process restores the session before reporting authorization.",

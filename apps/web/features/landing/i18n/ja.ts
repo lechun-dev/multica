@@ -270,7 +270,7 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
-          version: "0.5.26",
+          version: "0.5.27",
           date: "2026-12-17",
           title: "WorkBuddy と CodeBuddy のローカルランタイム、MissionOS デスクトップブランド",
           changes: [],
@@ -281,6 +281,7 @@ export function createJaDict(allowSignup: boolean): LandingDict {
           improvements: [
             "Windows のインストーラー、実行ファイル、ショートカット、アンインストール項目に MissionOS または MissionOS Preview のブランドを適用し、既存のアプリ ID と更新チャネルを維持します。互換性のある WorkBuddy CLI を自動的に検出します。",
             "タスク一覧、検索、受信トレイのサマリー、サーバーの読み取りでの重複した権限計算と不要なリクエストを削減しました。",
+            "旧版 CLI が MissionOS CLI に自動更新できるよう、過去の CLI アーカイブ名も今回のリリースで一度だけ公開します。",
           ],
           fixes: [
             "WorkBuddy CLI のデフォルトのログインフローを使用し、認証成功を報告する前に新しいプロセスがセッションを復元できることを確認します。",
