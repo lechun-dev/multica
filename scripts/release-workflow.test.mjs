@@ -86,6 +86,19 @@ test("desktop packaging uses a patched toolchain and scans the exact tagged sour
   assert.ok(desktop.indexOf("name: Scan Go vulnerabilities") < desktop.indexOf("name: Build signed macOS installer"));
 });
 
+test("desktop builds use the source verified by the runtime tests and exercise Windows login", () => {
+  const [verify, build] = desktop.split("\n  build:\n");
+  assert.match(verify, /git checkout --detach "refs\/tags\/\$RELEASE_TAG"[\s\S]*git rev-parse HEAD/);
+  const goTests = verify.split("\n").find((line) => line.includes("run: go test "));
+  assert.match(goTests, /WorkBuddy.*CodexStaticModels.*DshDiscovery/);
+  assert.ok(verify.indexOf(goTests) > verify.indexOf("git checkout --detach"));
+  assert.match(verify, /vitest run workbuddy --passWithNoTests=false/);
+  assert.match(verify, /vitest run .*create-agent-dialog\.test\.tsx .*model-dropdown\.test\.tsx/);
+  assert.match(build, /needs: verify[\s\S]*ref: \$\{\{ needs.verify.outputs.commit \}\}/);
+  assert.match(build, /name: Test Windows WorkBuddy[\s\S]*TestWorkBuddyCLILogin\|TestWorkBuddyDefaultAuthorization[\s\S]*name: Build Windows/);
+  assert.doesNotMatch(desktop, /agentintegration|MULTICA_RUN_REAL_AGENT_SMOKE/);
+});
+
 function desktopScript(name) {
   const step = desktop.split(`      - name: ${name}\n`)[1].split("\n      - name:")[0];
   return step.split("        run: |\n")[1];

@@ -14,8 +14,11 @@ verified tag and commit, not the workflow's `main` ref.
 
 MissionOS macOS, Windows, and Linux installers use the separate **Desktop release** workflow.
 Run it from `main` with the same existing tag; pushing a tag does not start it.
-It scans the tagged source with the latest Go 1.26 patch before packaging and
-preserves signing/notarization checks. Starting a workflow is not confirmation
+For tags with WorkBuddy support, verification runs the simulated CLI login,
+desktop creation flows and Codex and DeepSeek regression tests before any
+installer build. Windows x64 also tests login and session recovery natively.
+The build scans the verified commit with the latest Go 1.26 patch before
+packaging and preserves signing/notarization checks. Starting a workflow is not confirmation
 that its assets or images are available; wait for the publishing jobs before
 running a deployment.
 

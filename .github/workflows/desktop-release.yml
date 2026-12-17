@@ -27,8 +27,12 @@ env:
 
 jobs:
   verify:
-    name: Verify release metadata
+    name: Verify release metadata and desktop runtimes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     steps:
       # 2026-09-23 coder(lq): Use the latest policy from the default branch so
       # historical tags can be rebuilt without carrying stale validation code.
@@ -48,6 +52,47 @@ jobs:
 
       - name: Require matching changelog entry
         run: node scripts/check-release-changelog.mjs "$RELEASE_TAG" --allow-existing-prerelease
+
+      - name: Select tagged sources for runtime tests
+        id: source
+        run: |
+          git checkout --detach "refs/tags/$RELEASE_TAG"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Older releases may predate the WorkBuddy integration.
+          if [[ -f server/pkg/agent/workbuddy_models.go ]]; then
+            echo "workbuddy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@v6
+        if: steps.source.outputs.workbuddy == 'true'
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+          cache-dependency-path: server/go.sum
+
+      - name: Test WorkBuddy, Codex and DeepSeek
+        if: steps.source.outputs.workbuddy == 'true'
+        working-directory: server
+        run: go test ./pkg/agent/workbuddydesktop ./pkg/agent ./internal/daemon -run '^(Test(Read)?WorkBuddy|TestCodexStaticModelsMatchVerifiedFallbackCatalog$|TestDshDiscoveryReusesDesktopConnection$|TestDshACPRejectsIncompatibleModelDiscovery$)' -count=1
+
+      - uses: pnpm/action-setup@v4
+        if: steps.source.outputs.workbuddy == 'true'
+        with:
+          version: 10.28.2
+          run_install: false
+
+      - uses: actions/setup-node@v5
+        if: steps.source.outputs.workbuddy == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Test WorkBuddy desktop authorization
+        if: steps.source.outputs.workbuddy == 'true'
+        run: |
+          pnpm --filter '@multica/desktop...' install --frozen-lockfile --ignore-scripts
+          pnpm --filter @multica/desktop exec vitest run workbuddy --passWithNoTests=false
+          pnpm --filter @multica/views exec vitest run agents/components/create-agent-dialog.test.tsx agents/components/model-dropdown.test.tsx --passWithNoTests=false
 
   build:
     name: Build ${{ matrix.platform }} ${{ matrix.arch }}
@@ -79,7 +124,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.verify.outputs.commit }}
           fetch-depth: 0
 
       - name: Set up pnpm
@@ -264,7 +309,7 @@ jobs:
       - name: Test Windows WorkBuddy discovery, launch and login storage
         if: matrix.platform == 'windows' && matrix.arch == 'x64'
         working-directory: server
-        run: go test ./pkg/agent/workbuddydesktop ./pkg/agent ./internal/daemon -run '^(TestWorkBuddyWindows.*|TestWorkBuddyCLIHome|TestWorkBuddyManagedHome|TestWorkBuddyCLIRejectsSymlink|TestWorkBuddyBrowserCallback)$' -count=1
+        run: go test ./pkg/agent/workbuddydesktop ./pkg/agent ./internal/daemon -run '^(TestWorkBuddyWindows.*|TestWorkBuddyCLIHome|TestWorkBuddyManagedHome|TestWorkBuddyCLIRejectsSymlink|TestWorkBuddyBrowserCallback|TestWorkBuddyCLILogin|TestWorkBuddyDefaultAuthorization|TestWorkBuddyCatalogCompatibility|TestReadWorkBuddyModels)$' -count=1
 
       - name: Build Windows and Linux installers
         if: matrix.platform != 'mac'
@@ -326,13 +371,13 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [verify, build]
     runs-on: ubuntu-latest
     steps:
       - name: Check out release tag
         uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.verify.outputs.commit }}
           fetch-depth: 0
 
       - name: Generate complete production release notes

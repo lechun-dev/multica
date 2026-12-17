@@ -19,7 +19,8 @@ type Change = Exclude<Action, "cancel">;
 function needsLogin(status?: WorkBuddyStatus) {
   return !!status && !status.enabled && (
     status.state === "cli_login" || status.state === "cli_unsaved" ||
-    status.state === "cli_failed" || status.state === "cli_timeout" || status.state === "cli_cancelled"
+    status.state === "cli_failed" || status.state === "cli_browser_failed" ||
+    status.state === "cli_timeout" || status.state === "cli_cancelled"
   );
 }
 
@@ -90,7 +91,8 @@ function LocalWorkBuddyProvider({ children }: { children: ReactNode }) {
     active.current = null;
     setBusy(null);
     client.setQueryData(key, result);
-    if (action === "status" || result.state === "cli_detected" || result.state === "ready" || action === "disconnect") {
+    if (action === "status" || action === "disconnect" || result.state === "ready" ||
+        result.state === "cli_detected" || result.state === "cli_models_missing") {
       refreshModels();
     }
   }
@@ -99,6 +101,7 @@ function LocalWorkBuddyProvider({ children }: { children: ReactNode }) {
   const login = needsLogin(status);
   const label = !status || busy ? t(($) => $.desktop.daemon.cli_checking)
     : status.state === "cli_unsaved" ? t(($) => $.desktop.daemon.workbuddy.credential_unavailable)
+    : status.state === "cli_models_missing" ? t(($) => $.desktop.daemon.workbuddy.cli_models_missing)
     : login ? t(($) => $.desktop.daemon.workbuddy.pending)
     : status.state === "cli_missing" ? t(($) => $.desktop.daemon.workbuddy.not_installed)
     : status.state === "cli_error" || status.state === "error"
@@ -180,7 +183,6 @@ function CreationAccess({ status, busy, change, settingsOpen }: ConnectionProps 
       <div className="flex min-w-0 items-start gap-2 text-caption">
         <span className="text-warning" role="status">
           {status.enabled ? t(($) => $.desktop.daemon.workbuddy.unavailable)
-            : status.state === "cli_unsupported" ? t(($) => $.desktop.daemon.workbuddy.update_cli)
             : t(($) => $.desktop.daemon.workbuddy[status.state])}
         </span>
         <Button type="button" variant="link" size="sm" className="h-6 shrink-0 px-1 text-caption"

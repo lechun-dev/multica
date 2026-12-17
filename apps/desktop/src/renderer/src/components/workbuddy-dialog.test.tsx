@@ -103,6 +103,26 @@ describe("WorkBuddy CLI during agent creation", () => {
     expect(manage.mock.calls).toEqual([["status"], ["cli-login"], ["cli-login"]]);
   });
 
+  it("retries browser launch, then rechecks missing models without another login", async () => {
+    manage.mockResolvedValueOnce({ state: "cli_login", enabled: false })
+      .mockResolvedValueOnce({ state: "cli_browser_failed", enabled: false })
+      .mockResolvedValueOnce({ state: "cli_models_missing", enabled: false })
+      .mockResolvedValueOnce({ state: "cli_detected", enabled: false, modelCount: 1 });
+    create();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByText("立即授权"));
+    expect(await within(dialog).findByText(/无法打开 WorkBuddy 官方授权页/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByText("立即授权"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const model = within(screen.getByTestId("model"));
+    expect(model.getByText(/已授权，但未能加载模型/)).toBeInTheDocument();
+    expect(model.queryByRole("button", { name: /授权/ })).toBeNull();
+    expect(screen.getByText("创建并打开")).toBeDisabled();
+    fireEvent.click(model.getByText("重新检测"));
+    await waitFor(() => expect(screen.getByText("创建并打开")).toBeEnabled());
+    expect(manage.mock.calls).toEqual([["status"], ["cli-login"], ["cli-login"], ["status"]]);
+  });
+
   it("keeps the browser flow alive on close and allows cancellation and retry under the model", async () => {
     let finish!: (status: WorkBuddyStatus) => void;
     const cancelled: WorkBuddyStatus = { state: "cli_cancelled", enabled: false };
@@ -176,6 +196,7 @@ describe("WorkBuddy desktop connection", () => {
   it.each([
     ["cli_missing", "未安装"],
     ["cli_error", "检查失败"],
+    ["cli_models_missing", "已授权，但未能加载模型。"],
   ] as const)("does not send %s to browser sign-in", async (state, label) => {
     manage.mockResolvedValue({ state, enabled: false });
     show("macos", local);

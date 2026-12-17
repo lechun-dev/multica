@@ -5,7 +5,7 @@ const states = [
   "cli", "ready", "ordinary", "offline", "account", "login",
   "missing", "unsupported", "unsafe", "profile", "error",
   "cli_login", "cli_detected", "cli_timeout", "cli_failed", "cli_unsaved",
-  "cli_missing", "cli_error", "cli_unsupported", "cli_cancelled",
+  "cli_missing", "cli_error", "cli_browser_failed", "cli_models_missing", "cli_cancelled",
 ] as const;
 
 export type WorkBuddyStatus = {

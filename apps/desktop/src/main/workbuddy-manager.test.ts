@@ -53,7 +53,9 @@ describe("WorkBuddy manager", () => {
     expect(parse(31)).toEqual({ ...detected, modelCount: 31 });
     expect(parse("31")).toEqual(detected);
     expect(parse(-1)).toEqual(detected);
-    expect(parse(4, "cli_login")).toEqual({ state: "cli_login", enabled: false });
+    for (const state of ["cli_login", "cli_browser_failed", "cli_models_missing"]) {
+      expect(parse(4, state)).toEqual({ state, enabled: false });
+    }
   });
 
   it("only shows absolute local CLI paths without control characters", () => {

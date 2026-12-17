@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -38,6 +40,30 @@ func TestReadWorkBuddyModels(t *testing.T) {
 	} {
 		if models, err := readWorkBuddyModels(strings.NewReader(frame)); err == nil || models != nil || strings.Contains(err.Error(), "private") {
 			t.Fatalf("expected sanitized failure, got %v, %v", models, err)
+		}
+	}
+}
+
+func TestWorkBuddyCatalogCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		models string
+		want   string
+	}{
+		{`[null, 5, {"id":true}, "hy4", {"id":"hy4"}, {"value":"new","name":"New","extra":{}}]`, "hy4,new"},
+		{`{"unexpected":true}`, ""},
+	} {
+		frame := `{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"token":"private"},"models":` + tc.models + `}}}`
+		data, err := workBuddyExchange(io.Discard, strings.NewReader(frame), false, nil)
+		if err != nil || !data.Account.Token {
+			t.Fatalf("catalog interfered with login status: %v", err)
+		}
+		models, err := workBuddyModels(data)
+		var ids []string
+		for _, model := range models {
+			ids = append(ids, model.ID)
+		}
+		if strings.Join(ids, ",") != tc.want || (err != nil) != (tc.want == "") {
+			t.Fatalf("unexpected catalog %v: %v", ids, err)
 		}
 	}
 }
@@ -125,82 +151,138 @@ echo '{"type":"control_response","response":{"request_id":"1","subtype":"success
 	}
 }
 
+func TestWorkBuddyDefaultAuthorization(t *testing.T) {
+	for _, methods := range []string{"null", "[]", `[{"id":"renamed"}]`, `[{"id":"first"},{"id":"second"}]`, `{"changed":true}`} {
+		var requests strings.Builder
+		frames := `{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"authMethods":` + methods + `}}}
+{"type":"control_request","request":{"subtype":"auth_url_callback","authState":{"authUrl":"https://www.workbuddy.ai/login"}}}
+{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"success":true}}}`
+		opened := 0
+		auth, err := workBuddyExchange(&requests, strings.NewReader(frames), true, func(link string) error {
+			opened++
+			return nil
+		})
+		const want = `{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}
+{"type":"control_request","request_id":"2","request":{"subtype":"authenticate"}}
+`
+		if err != nil || !auth.Success || opened != 1 || requests.String() != want {
+			t.Fatalf("default login with metadata %s: %v, browser opens %d, requests %s", methods, err, opened, requests.String())
+		}
+	}
+}
+
+// Re-execute the test binary so Windows and macOS exercise the same login and restart sequence.
+func TestWorkBuddyCLIProcess(t *testing.T) {
+	mode := os.Getenv("TEST_WORKBUDDY_MODE")
+	if mode == "" {
+		return
+	}
+	home := os.Getenv("HOME")
+	if os.Getenv("CODEBUDDY_CONFIG_DIR") != filepath.Join(home, workbuddyCLIHome) || os.Getenv("BROWSER") != disabledWorkBuddyBrowser {
+		t.Fatal("unexpected CLI environment")
+	}
+	input := bufio.NewScanner(os.Stdin)
+	if !input.Scan() || input.Text() != `{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}` {
+		t.Fatal("expected initialization")
+	}
+	saved := filepath.Join(home, "saved")
+	expired := filepath.Join(home, "expired")
+	if _, err := os.Stat(saved); err == nil {
+		if mode == "transient" {
+			if err := os.Rename(saved, expired); err != nil {
+				t.Fatal(err)
+			}
+		}
+		models := `[{"id":"new-model"}]`
+		if mode == "empty" {
+			models = "[]"
+		}
+		fmt.Printf(`{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"token":"saved-private"},"models":%s}}}`+"\n", models)
+		return
+	}
+	account := "null"
+	if _, err := os.Stat(expired); err == nil || mode == "renew" {
+		account = `{"uid":"known"}`
+	} else if mode == "stale" {
+		account = `{"uid":"known","token":"expired"}`
+	}
+	fmt.Printf(`{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":%s}}}`+"\n", account)
+	if !input.Scan() {
+		return
+	}
+	if input.Text() != `{"type":"control_request","request_id":"2","request":{"subtype":"authenticate"}}` {
+		t.Fatal("expected default authorization")
+	}
+	switch mode {
+	case "timeout":
+		time.Sleep(30 * time.Second)
+		return
+	case "failed":
+		fmt.Println(`{"type":"control_response","response":{"request_id":"2","subtype":"error","error":"private"}}`)
+		return
+	case "browser":
+		fmt.Println(`{"type":"control_request","request":{"subtype":"auth_url_callback","authState":{"authUrl":"https://invalid.example/login"}}}`)
+		return
+	}
+	fmt.Println(`{"type":"control_request","request":{"subtype":"auth_result_callback","success":true,"userinfo":{"token":"private"}}}`)
+	fmt.Println(`{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"success":true,"userinfo":{"token":"private"}}}}`)
+	if mode != "unsaved" && !input.Scan() && input.Err() == nil {
+		if err := os.WriteFile(saved, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestWorkBuddyCLILogin(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX fixtures")
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, tc := range []struct{ mode, want string }{
 		{"transient", "cli_unsaved"}, {"renew", "cli_detected"}, {"stale", "cli_detected"},
-		{"persist", "cli_detected"}, {"unsaved", "cli_unsaved"}, {"failed", "cli_failed"}, {"unsupported", "cli_unsupported"}, {"foreign", "cli_unsupported"}, {"timeout", "cli_timeout"},
+		{"persist", "cli_detected"}, {"unsaved", "cli_unsaved"}, {"failed", "cli_failed"},
+		{"empty", "cli_models_missing"}, {"browser", "cli_browser_failed"}, {"timeout", "cli_timeout"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
-			t.Setenv("HOME", t.TempDir())
-			t.Setenv("FAKE_MODE", tc.mode)
-			path := filepath.Join(t.TempDir(), "workbuddy")
-			writeTestExecutable(t, path, []byte(`#!/bin/sh
-set -eu
-test "$CODEBUDDY_CONFIG_DIR" = "$HOME/.workbuddy-cli"
-IFS= read -r line
-test "$line" = '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}'
-if test -f "$HOME/saved"; then
- if test "$FAKE_MODE" = transient; then mv "$HOME/saved" "$HOME/expired"; fi
- echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"token":"saved-private"}}}}'
- exit
-fi
-if test -f "$HOME/expired"; then
- echo '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":{"uid":"private"},"models":[{"id":"hy4"}]}}}'
- exit
-fi
-case "$FAKE_MODE" in
- renew) account='{"uid":"known"}';;
- stale) account='{"uid":"known","token":"expired"}';;
- *) account=null;;
-esac
-printf '{"type":"control_response","response":{"request_id":"1","subtype":"success","response":{"account":%s}}}\n' "$account"
-IFS= read -r line
-test "$line" = '{"type":"control_request","request_id":"2","request":{"subtype":"get_auth_methods"}}'
-if test "$FAKE_MODE" = foreign; then
- echo '{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"authMethods":[{"id":"other"}]}}}'
- exit
-fi
-if test "$FAKE_MODE" = unsupported; then
- echo '{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"authMethods":[]}}}'
- exit
-fi
-echo '{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"authMethods":[{"id":"workbuddy-desktop-ai"}]}}}'
-IFS= read -r line
-case "$line" in
- *methodId*) echo '{"type":"control_response","response":{"request_id":"3","subtype":"error","error":"invalid_method"}}'; exit;;
-esac
-test "$line" = '{"type":"control_request","request_id":"3","request":{"subtype":"authenticate"}}'
-test "$BROWSER" = /usr/bin/false
-case "$FAKE_MODE" in
- timeout) sleep 30;;
- failed) echo '{"type":"control_response","response":{"request_id":"3","subtype":"error","error":"private"}}'; exit;;
-esac
-echo '{"type":"control_request","request":{"subtype":"auth_result_callback","success":true,"userinfo":{"token":"private"}}}'
-echo '{"type":"control_response","response":{"request_id":"3","subtype":"success","response":{"success":true,"userinfo":{"token":"private"}}}}'
-if test "$FAKE_MODE" != unsaved; then
- # Save only after stdin reaches EOF, just before the CLI exits.
- if IFS= read -r line; then exit 1; fi
- touch "$HOME/saved"
-fi
-`))
+			t.Setenv("TEST_WORKBUDDY_MODE", tc.mode)
 			ctx := t.Context()
 			if tc.mode == "timeout" {
 				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
+				ctx, cancel = context.WithTimeout(ctx, 500*time.Millisecond)
 				defer cancel()
 			}
-			cmd := Command{WorkBuddyDesktopDir: workBuddyTestProfile(t), WorkBuddyCandidates: []string{filepath.Join(t.TempDir(), "missing"), path}}
+			cmd := Command{Prefix: []string{"-test.run=^TestWorkBuddyCLIProcess$", "--"}, WorkBuddyDesktopDir: workBuddyTestProfile(t), WorkBuddyCandidates: []string{filepath.Join(t.TempDir(), "missing"), path}}
 			if got := WorkBuddyCLIStatus(ctx, cmd, true); got.State != tc.want || (tc.mode != "timeout" && got.CLIPath != path) {
 				t.Fatalf("status %+v", got)
+			}
+			if tc.mode == "persist" {
+				if got := WorkBuddyCLIStatus(ctx, cmd, false); got.State != "cli_detected" || got.ModelCount != 1 {
+					t.Fatalf("restart: %+v", got)
+				}
+				models, err := discoverWorkBuddyModels(ctx, cmd)
+				if err != nil || len(models) != 1 || models[0].ID != "new-model" {
+					t.Fatalf("catalog: %+v, %v", models, err)
+				}
 			}
 		})
 	}
 }
 
 func TestWorkBuddyBrowserCallback(t *testing.T) {
+	const callback = `{"type":"control_request","request":{"subtype":"auth_url_callback","authState":{"authUrl":"https://www.workbuddy.ai/login"}}}`
+	_, err := workBuddyExchange(io.Discard, strings.NewReader(callback), false, func(string) error {
+		t.Fatal("status check must never open a browser")
+		return nil
+	})
+	if !errors.Is(err, errWorkBuddyBrowser) {
+		t.Fatal("unexpected callback was not rejected")
+	}
+	_, err = readWorkBuddyResponse(workBuddyScanner(strings.NewReader(callback)), "2", func(string) error {
+		return errors.New("private browser error")
+	})
+	if err != errWorkBuddyBrowser {
+		t.Fatal("browser failure was not sanitized")
+	}
 	for _, tc := range []struct {
 		link    string
 		allowed bool
@@ -212,7 +294,7 @@ func TestWorkBuddyBrowserCallback(t *testing.T) {
 		{"https://copilot.tencent.com/login", false},
 	} {
 		line := `{"type":"control_request","request":{"subtype":"auth_url_callback","authState":{"authUrl":"` + tc.link + `"}}}` + "\n"
-		success := `{"type":"control_response","response":{"request_id":"3","subtype":"success","response":{"success":true}}}`
+		success := `{"type":"control_response","response":{"request_id":"2","subtype":"success","response":{"success":true}}}`
 		calls := 0
 		open := func(url string) error {
 			calls++
@@ -221,13 +303,13 @@ func TestWorkBuddyBrowserCallback(t *testing.T) {
 			}
 			return nil
 		}
-		_, err := readWorkBuddyResponse(workBuddyScanner(strings.NewReader(line+success)), "3", open)
+		_, err := readWorkBuddyResponse(workBuddyScanner(strings.NewReader(line+success)), "2", open)
 		if tc.allowed != (err == nil) || tc.allowed != (calls == 1) {
 			t.Fatalf("callback %s: %v", tc.link, err)
 		}
 		if tc.allowed {
 			calls = 0
-			if _, err := readWorkBuddyResponse(workBuddyScanner(strings.NewReader(line+line+success)), "3", open); err == nil || calls != 1 {
+			if _, err := readWorkBuddyResponse(workBuddyScanner(strings.NewReader(line+line+success)), "2", open); err == nil || calls != 1 {
 				t.Fatal("duplicate page")
 			}
 		}

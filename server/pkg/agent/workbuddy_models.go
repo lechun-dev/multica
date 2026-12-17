@@ -16,7 +16,7 @@ import (
 )
 
 var errWorkBuddyProtocol = errors.New("WorkBuddy CLI did not return the expected control response")
-var errWorkBuddyNoMethod = errors.New("WorkBuddy CLI has no browser sign-in method")
+var errWorkBuddyBrowser = errors.New("could not open the WorkBuddy authorization page")
 
 // The CLI includes private data even in catalog responses. Keep only
 // presence bits for identity and credential fields. Never forward frames or stderr.
@@ -28,12 +28,31 @@ func (present *workBuddyPresent) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+type workBuddyModel struct{ ID, Value, Name string }
+type workBuddyCatalog []workBuddyModel
+
+// A malformed catalog must not hide a successful login or discard other models.
+func (catalog *workBuddyCatalog) UnmarshalJSON(raw []byte) error {
+	var entries []json.RawMessage
+	*catalog = nil
+	if json.Unmarshal(raw, &entries) != nil {
+		return nil
+	}
+	for _, entry := range entries {
+		var model workBuddyModel
+		if json.Unmarshal(entry, &model) != nil && json.Unmarshal(entry, &model.ID) != nil {
+			continue
+		}
+		*catalog = append(*catalog, model)
+	}
+	return nil
+}
+
 type workBuddyControlData struct {
-	Models      []struct{ ID, Value, Name string }
-	Current     string `json:"currentModelId"`
-	Account     struct{ Token, UID, UserID workBuddyPresent }
-	AuthMethods []struct{ ID string }
-	Success     bool
+	Models  workBuddyCatalog
+	Current string `json:"currentModelId"`
+	Account struct{ Token, UID, UserID workBuddyPresent }
+	Success bool
 }
 
 func (data workBuddyControlData) hasAccount() bool {
@@ -63,10 +82,10 @@ func readWorkBuddyResponse(scanner *bufio.Scanner, id string, open func(string) 
 		if json.Unmarshal(scanner.Bytes(), &frame) != nil {
 			continue
 		}
-		if id == "3" && frame.Type == "control_request" && frame.Request.Subtype == "auth_url_callback" {
+		if frame.Type == "control_request" && frame.Request.Subtype == "auth_url_callback" {
 			u, err := url.Parse(frame.Request.AuthState.AuthURL)
 			if err != nil || open == nil || u.Scheme != "https" || u.Host != "www.workbuddy.ai" || u.User != nil || open(u.String()) != nil {
-				return workBuddyControlData{}, errWorkBuddyProtocol
+				return workBuddyControlData{}, errWorkBuddyBrowser
 			}
 			open = nil
 			continue
@@ -84,7 +103,7 @@ func readWorkBuddyResponse(scanner *bufio.Scanner, id string, open func(string) 
 
 func workBuddyExchange(stdin io.Writer, stdout io.Reader, login bool, open func(string) error) (workBuddyControlData, error) {
 	scanner := workBuddyScanner(stdout)
-	request := func(id, subtype string) (workBuddyControlData, error) {
+	request := func(id, subtype string, browser func(string) error) (workBuddyControlData, error) {
 		fields := map[string]string{"subtype": subtype}
 		if err := json.NewEncoder(stdin).Encode(struct {
 			Type    string            `json:"type"`
@@ -93,21 +112,17 @@ func workBuddyExchange(stdin io.Writer, stdout io.Reader, login bool, open func(
 		}{"control_request", id, fields}); err != nil {
 			return workBuddyControlData{}, errWorkBuddyProtocol
 		}
-		return readWorkBuddyResponse(scanner, id, open)
+		return readWorkBuddyResponse(scanner, id, browser)
 	}
-	data, err := request("1", "initialize")
+	data, err := request("1", "initialize", nil)
 	// Only an explicit sign-in may launch a browser. A remembered account
 	// can have missing or expired credentials and must support renewal.
 	if err != nil || !login {
 		return data, err
 	}
-	methods, err := request("2", "get_auth_methods")
-	if err != nil || len(methods.AuthMethods) != 1 || methods.AuthMethods[0].ID != "workbuddy-desktop-ai" {
-		return workBuddyControlData{}, errWorkBuddyNoMethod
-	}
-	// The bundled CLI rejects its own advertised ID (invalid_method).
-	// Let the product select its default provider and account region.
-	auth, err := request("3", "authenticate")
+	// The CLI owns the default provider. Its optional list of sign-in methods
+	// is neither a capability check nor an argument to default authorization.
+	auth, err := request("2", "authenticate", open)
 	return workBuddyControlData{Success: auth.Success}, err
 }
 
@@ -123,7 +138,7 @@ func runWorkBuddyControl(ctx context.Context, runtimeCmd Command, login bool) (w
 	if err != nil {
 		return empty, err
 	}
-	// Handle the callback once, after validating the product and HTTPS origin.
+	// Handle the callback once, after validating the HTTPS origin.
 	runtimeCmd, env = workBuddyLaunch(runtimeCmd, env)
 	env = append(env, "BROWSER="+disabledWorkBuddyBrowser)
 	dir, err := os.MkdirTemp("", "missionos-workbuddy-probe-")
@@ -223,8 +238,8 @@ func WorkBuddyCLIStatus(ctx context.Context, cmd Command, login bool) wb.Status 
 		case errors.Is(err, context.DeadlineExceeded):
 			status.State = "cli_timeout"
 			return status
-		case errors.Is(err, errWorkBuddyNoMethod):
-			status.State = "cli_unsupported"
+		case errors.Is(err, errWorkBuddyBrowser):
+			status.State = "cli_browser_failed"
 			return status
 		case err != nil || !auth.Success:
 			status.State = "cli_failed"
@@ -245,8 +260,12 @@ func WorkBuddyCLIStatus(ctx context.Context, cmd Command, login bool) wb.Status 
 		}
 	}
 	if data.Account.Token {
-		models, _ := workBuddyModels(data)
-		status.State, status.ModelCount = "cli_detected", len(models)
+		models, err := workBuddyModels(data)
+		if err != nil {
+			status.State = "cli_models_missing"
+		} else {
+			status.State, status.ModelCount = "cli_detected", len(models)
+		}
 	} else if data.hasAccount() {
 		status.State = "cli_unsaved"
 	} else {
