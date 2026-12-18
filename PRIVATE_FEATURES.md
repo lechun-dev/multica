@@ -49,7 +49,7 @@ private integration branch.
 
 ### 2026-12-18
 
-Keep the GitLab build mirror one-way. `.github/workflows/sync-gitlab-main.yml` fast-forwards only the existing `main` branch from public GitHub pushes. It never checks out project code or copies tags. Keep destination credentials in Actions secrets and out of the repository and logs. Verify repeated pushes are idempotent and divergent history is rejected.
+Keep the GitLab build mirror one-way. `.github/workflows/sync-gitlab-main.yml` runs when a push updates `main` in `lechun-dev/multica`. Match the repository by name because it is itself a fork. Ignore branch deletions and only fast-forward the existing GitLab `main` branch. Sync runs independently of CI and deployment. It never checks out project code or copies tags. Keep destination credentials in Actions secrets and out of the repository and logs. Verify repeated pushes are idempotent and divergent history is rejected.
 
 MissionOS displays the standalone `codebuddy` provider as WorkBuddy and the `workbuddy` provider as WorkBuddy (bundled CLI). Preserve custom names, profile names, host suffixes, stored provider IDs and CLI credentials. The standalone sign-in notice identifies the official CodeBuddy page. Keep model assignments separate for each provider. Keep `use-runtime-labels.ts` marked as a client module so the Next.js runtimes route can import the shared entry point without loading React context on the server. See `display.test.ts`, `runtime-models-tab.test.tsx`, `codebuddy-ai-create.test.tsx` and `workbuddy-ai-create.test.tsx`.
 
