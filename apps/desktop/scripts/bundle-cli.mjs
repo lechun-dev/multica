@@ -129,11 +129,23 @@ async function exists(p) {
   }
 }
 
+// Only the AMS wrapper opts in. The source archive has no Git metadata.
+const archive = process.env.MISSIONOS_AMS_ARCHIVE === "1";
+if (
+  archive &&
+  (!/^v\d+\.\d+\.\d+$/.test(process.env.RELEASE_TAG ?? "") ||
+    !/^[a-f0-9]{40}$/.test(process.env.APP_BUILD_COMMIT ?? ""))
+) {
+  throw new Error("[bundle-cli] invalid archive version or commit");
+}
 if (hasGo()) {
-  const version =
-    git("describe", "--tags", "--match", "v[0-9]*", "--always", "--dirty") ||
-    "dev";
-  const commit = git("rev-parse", "--short", "HEAD") || "unknown";
+  const version = archive
+    ? process.env.RELEASE_TAG
+    : git("describe", "--tags", "--match", "v[0-9]*", "--always", "--dirty") ||
+      "dev";
+  const commit = archive
+    ? process.env.APP_BUILD_COMMIT
+    : git("rev-parse", "--short", "HEAD") || "unknown";
   const date = new Date().toISOString().replace(/\.\d+Z$/, "Z");
   const ldflags = `-X main.version=${version} -X main.commit=${commit} -X main.date=${date}`;
 
@@ -163,6 +175,7 @@ if (hasGo()) {
     },
   );
 } else {
+  if (archive) throw new Error("[bundle-cli] AMS requires Go");
   console.warn(
     "[bundle-cli] `go` not found in PATH — skipping CLI build. " +
       "Desktop will use whatever is already in resources/bin/, or fall back " +
@@ -171,6 +184,7 @@ if (hasGo()) {
 }
 
 if (!(await exists(srcBinary))) {
+  if (archive) throw new Error("[bundle-cli] missing AMS binary");
   console.warn(
     `[bundle-cli] ${srcBinary} not present — Desktop will fall back to ` +
       `auto-installing the latest release at runtime.`,

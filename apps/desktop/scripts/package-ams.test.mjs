@@ -1,0 +1,324 @@
+// @vitest-environment node
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  buildPlan,
+  collect,
+  verifyApp,
+  verifyRuntime,
+} from "./package-ams.mjs";
+import {
+  builderArgsForTarget,
+  parsePackageArgs,
+  deriveVersion,
+} from "./package.mjs";
+import { resolveReleaseRuntimeConfig } from "./release-runtime-config.mjs";
+
+vi.mock("node:child_process", () => ({
+  execFileSync: vi.fn(),
+  spawnSync: vi.fn(),
+}));
+
+const require = createRequire(import.meta.url);
+const builder = createRequire(require.resolve("electron-builder"));
+const root = resolve(import.meta.dirname, "..");
+const temp = [];
+function directory() {
+  const dir = mkdtempSync(join(tmpdir(), "ams-test-"));
+  temp.push(dir);
+  return dir;
+}
+afterEach(() => {
+  vi.resetAllMocks();
+  for (const dir of temp.splice(0))
+    rmSync(dir, { recursive: true, force: true });
+});
+
+const env = {
+  APP_BUILD_CHANNEL: "stable",
+  APP_BUILD_VERSION: "1.2.3",
+  APP_BUILD_TAG: "v1.2.3",
+  APP_BUILD_COMMIT: "a".repeat(40),
+  APP_BUILD_KEYCHAIN: resolve(tmpdir(), "fixture.keychain-db"),
+  APP_BUILD_SIGNING_IDENTITY: "Developer ID Application: Fixture (0123456789)",
+};
+const args = ["stable", "--version", "1.2.3"];
+const plan = buildPlan(args, env, "darwin", "arm64");
+const main =
+  "const __vite_import_meta_env__ = " +
+  JSON.stringify(plan.vite) +
+  ";\nconst DEFAULT_UPDATER_PREFERENCES = { automaticUpdates: true };";
+const feed = {
+  provider: "github",
+  owner: "lechun-dev",
+  repo: "multica",
+  channel: plan.feed,
+};
+
+it.each([
+  ["stable", "", "lechun"],
+  ["prerelease", "-rc.1", "lechun-preview"],
+  ["prerelease", "-beta.2", "lechun-preview"],
+])(
+  "uses the real builder config for %s %s without publishing",
+  async (channel, suffix, variant) => {
+    const tag = env.APP_BUILD_TAG + suffix;
+    const p = buildPlan(
+      [channel, "--", ...args.slice(1)],
+      {
+        ...env,
+        APP_BUILD_CHANNEL: channel,
+        APP_BUILD_TAG: tag,
+        APPLE_TEAM_ID: "fixture",
+        CSC_LINK: "fixture",
+        GH_TOKEN: "fixture",
+        GITHUB_TOKEN: "fixture",
+      },
+      "darwin",
+      "arm64",
+    );
+    expect(p.child).toMatchObject({
+      APP_BUILD_TAG: tag,
+      RELEASE_TAG: "v1.2.3",
+      CSC_NAME: "Fixture (0123456789)",
+      CSC_KEYCHAIN: env.APP_BUILD_KEYCHAIN,
+      VITE_API_URL: "https://mission.lechun.cc",
+      VITE_WS_URL: "wss://mission.lechun.cc/ws",
+      VITE_MULTICA_DESKTOP_VARIANT: variant,
+    });
+    for (const key of ["APPLE_TEAM_ID", "GH_TOKEN", "GITHUB_TOKEN", "CSC_LINK"])
+      expect(p.child).not.toHaveProperty(key);
+    expect(resolveReleaseRuntimeConfig(p.child.RELEASE_TAG)).toBeNull();
+    expect(p.args[0]).toBe(
+      join(root, "scripts", "package-" + variant + ".mjs"),
+    );
+    const parsed = parsePackageArgs([
+      "--config",
+      "electron-builder." + variant + ".yml",
+      ...p.args.slice(1),
+    ]);
+    const argv = builderArgsForTarget(
+      { platform: "mac", arch: "arm64" },
+      parsed,
+      deriveVersion(root, p.child.RELEASE_TAG),
+      { disableMacNotarize: !p.child.APPLE_TEAM_ID, variant },
+    );
+    const {
+      createYargs,
+      configureBuildCommand,
+      normalizeOptions,
+    } = require("electron-builder/out/builder");
+    const options = normalizeOptions(
+      configureBuildCommand(createYargs()).parse(argv),
+    );
+    expect(options.publish).toBe("never");
+    expect(parsed.platformTargets.mac).toEqual(["dmg"]);
+    const { getConfig, validateConfiguration } = builder(
+      "app-builder-lib/out/util/config/config",
+    );
+    const { extends: configPath, ...overrides } = options.config;
+    const config = await getConfig(root, configPath, overrides);
+    await validateConfiguration(config, { isEnabled: false });
+    expect(config).toMatchObject({
+      appId: p.app.appId,
+      productName: p.app.productName,
+      forceCodeSigning: true,
+      mac: { notarize: false, hardenedRuntime: true },
+      extraMetadata: { version: "1.2.3" },
+      publish: { ...feed, channel: p.feed },
+    });
+    expect(
+      config.dmg.artifactName
+        .replace("${version}", p.version)
+        .replace("${arch}", "arm64")
+        .replace("${ext}", "dmg"),
+    ).toBe(p.source);
+    expect(p.name).toBe(
+      (suffix ? "MissionOS-Preview" : "MissionOS") +
+        "-1.2.3" +
+        suffix +
+        "-macos-arm64.dmg",
+    );
+  },
+);
+
+it.each([
+  { APP_BUILD_TAG: "v1.2.3-beta.0" },
+  { APP_BUILD_TAG: "v1.2.3-rc.1" },
+  { APP_BUILD_CHANNEL: "prerelease" },
+  { APP_BUILD_VERSION: "1.2.4" },
+  { APP_BUILD_COMMIT: "HEAD" },
+  { APP_BUILD_SIGNING_IDENTITY: "-" },
+  { APP_BUILD_KEYCHAIN: "relative" },
+  { VITE_API_URL: "https://staging.invalid" },
+])("refuses conflicting metadata %j", (patch) => {
+  expect(() =>
+    buildPlan(args, { ...env, ...patch }, "darwin", "arm64"),
+  ).toThrow();
+});
+it("rejects extra options and unsupported hosts", () => {
+  expect(() =>
+    buildPlan([...args, "--publish", "always"], env, "darwin", "arm64"),
+  ).toThrow();
+  expect(() => buildPlan(args, env, "darwin", "x64")).toThrow();
+  expect(() => buildPlan(args, env, "linux", "arm64")).toThrow();
+});
+it("rejects changed runtime and updater settings", () => {
+  expect(() =>
+    verifyRuntime(
+      plan,
+      main.replace(plan.vite.VITE_API_URL, "https://staging.invalid"),
+      feed,
+    ),
+  ).toThrow();
+  expect(() =>
+    verifyRuntime(plan, main.replace("true", "false"), feed),
+  ).toThrow();
+  expect(() =>
+    verifyRuntime(plan, main, { ...feed, channel: "latest" }),
+  ).toThrow();
+  expect(() =>
+    verifyRuntime(plan, main, { ...feed, owner: "elsewhere" }),
+  ).toThrow();
+});
+
+it("checks the embedded archive, signing details and both CLI names", async () => {
+  const dir = directory();
+  const resources = join(
+    dir,
+    "mac-arm64",
+    plan.app.productName + ".app",
+    "Contents",
+    "Resources",
+  );
+  const bin = join(resources, "app.asar.unpacked", "resources", "bin");
+  const source = join(dir, "source");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(source, "out/main"), { recursive: true });
+  writeFileSync(join(source, "out/main/index.js"), main);
+  const readers = createRequire(builder.resolve("app-builder-lib"));
+  await readers("@electron/asar").createPackage(
+    source,
+    join(resources, "app.asar"),
+  );
+  writeFileSync(join(resources, "app-update.yml"), JSON.stringify(feed));
+  const signature = {
+    status: 0,
+    stderr: [
+      "Authority=" + plan.identity,
+      "TeamIdentifier=" + plan.team,
+      "Timestamp=today",
+      "CodeDirectory v=20500 flags=0x10000(runtime)",
+    ].join("\n"),
+  };
+  spawnSync.mockReturnValue(signature);
+  execFileSync.mockImplementation((path) => {
+    if (path === "/usr/bin/plutil")
+      return JSON.stringify({
+        CFBundleIdentifier: plan.app.appId,
+        CFBundleShortVersionString: plan.version,
+        CFBundleExecutable: plan.app.productName,
+        CFBundleURLTypes: [{ CFBundleURLSchemes: [plan.app.protocol] }],
+      });
+    if (path.startsWith(bin))
+      return (
+        "missionos v1.2.3 (commit: " +
+        plan.commit +
+        ", built: today)\ngo: fixture, os/arch: darwin/arm64"
+      );
+  });
+  writeFileSync(join(bin, "missionos"), "fixture");
+  expect(() => verifyApp(dir, plan)).toThrow(/multica/);
+  writeFileSync(join(bin, "multica"), "fixture");
+  verifyApp(dir, plan);
+  for (const field of ["Authority", "TeamIdentifier", "Timestamp", "runtime"]) {
+    spawnSync.mockReturnValueOnce({
+      ...signature,
+      stderr: signature.stderr.replace(field, "omitted"),
+    });
+    expect(() => verifyApp(dir, plan)).toThrow(/Developer ID/);
+  }
+  expect(() => verifyApp(dir, { ...plan, commit: "b".repeat(40) })).toThrow(
+    /CLI/,
+  );
+});
+
+it("hands off only the original image and its manifest", async () => {
+  const dist = directory();
+  writeFileSync(join(dist, plan.source), "fixture");
+  await collect(dist, plan);
+  const output = join(dist, "ams");
+  expect(readdirSync(output).sort()).toEqual([
+    plan.name,
+    "build-manifest.json",
+  ]);
+  const bytes = readFileSync(join(output, plan.name));
+  expect(bytes.toString()).toBe("fixture");
+  expect(
+    JSON.parse(readFileSync(join(output, "build-manifest.json"), "utf8")),
+  ).toMatchObject({
+    tag: plan.tag,
+    version: plan.version,
+    environment: "prod",
+    channel: "stable",
+    bundleId: plan.app.appId,
+    dmgSha256: createHash("sha256").update(bytes).digest("hex"),
+    commit: plan.commit,
+  });
+});
+it("rejects missing, empty and duplicate images", async () => {
+  const dist = directory();
+  await expect(collect(dist, plan)).rejects.toThrow(/DMG/);
+  writeFileSync(join(dist, plan.source), "");
+  await expect(collect(dist, plan)).rejects.toThrow(/DMG/);
+  writeFileSync(join(dist, plan.source), "fixture");
+  mkdirSync(join(dist, "old"));
+  writeFileSync(join(dist, "old", "other.dmg"), "stale");
+  await expect(collect(dist, plan)).rejects.toThrow(/DMG/);
+});
+
+it.skipIf(process.platform === "win32")(
+  "requires Go only for AMS and supplies archive provenance without git",
+  () => {
+    const dir = directory();
+    const app = join(dir, "apps/desktop");
+    const script = join(app, "scripts/bundle-cli.mjs");
+    mkdirSync(join(app, "scripts"), { recursive: true });
+    copyFileSync(join(root, "scripts/bundle-cli.mjs"), script);
+    // The isolated PATH excludes real Go, git and codesign.
+    const run = (child) =>
+      require("node:child_process").spawnSync(
+        process.execPath,
+        [script, "--target-platform", "darwin", "--target-arch", "arm64"],
+        { cwd: dir, env: { ...child, PATH: dir }, encoding: "utf8" },
+      );
+    expect(run({}).status).toBe(0);
+    expect(run(plan.child).stderr).toMatch(/requires Go/);
+    const go = join(dir, "go");
+    writeFileSync(go, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    expect(run(plan.child).stderr).toMatch(/missing AMS binary/);
+    writeFileSync(
+      go,
+      '#!/bin/sh\nif [ "$1" = build ]; then echo "$3" > "$5"; fi\n',
+    );
+    expect(run(plan.child).status).toBe(0);
+    for (const name of ["missionos", "multica"]) {
+      expect(readFileSync(join(app, "resources/bin", name), "utf8")).toContain(
+        "-X main.version=v1.2.3 -X main.commit=" + plan.commit,
+      );
+    }
+  },
+);
