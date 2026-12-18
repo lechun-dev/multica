@@ -1487,6 +1487,8 @@
         "verifying": "正在校验安装包...",
         "registering": "正在等待本机运行时注册",
         "npm_fallback": "改用 npm 安装",
+        "copy_diagnostics": "复制诊断信息",
+        "version_failed": "已找到 CLI，但无法读取版本。请检查 CLI 的执行权限。",
         "timeout": "安装超时，请重试。",
         "npm_missing": "未找到 npm，无法使用备用安装方式。",
         "cancelled": "已取消安装。",

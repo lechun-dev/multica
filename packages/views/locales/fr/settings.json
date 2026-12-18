@@ -1379,6 +1379,8 @@
         "verifying": "Vérification du fichier...",
         "registering": "En attente du moteur local",
         "npm_fallback": "Installer avec npm",
+        "copy_diagnostics": "Copier le diagnostic",
+        "version_failed": "CLI détecté, mais la vérification de version a échoué. Vérifiez les autorisations d’exécution.",
         "timeout": "Délai dépassé. Réessayez.",
         "npm_missing": "npm est indisponible.",
         "cancelled": "Installation annulée.",

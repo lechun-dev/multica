@@ -1487,6 +1487,8 @@
         "verifying": "検証中...",
         "registering": "ローカルランタイムの登録待ち",
         "npm_fallback": "npm でインストール",
+        "copy_diagnostics": "診断情報をコピー",
+        "version_failed": "CLI が見つかりましたが、バージョンを確認できません。実行権限を確認してください。",
         "timeout": "タイムアウトしました。再試行してください。",
         "npm_missing": "npm が見つかりません。",
         "cancelled": "中止しました。",

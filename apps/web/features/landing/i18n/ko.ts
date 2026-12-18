@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.33",
+          date: "2026-12-18",
+          title: "Windows에서 WorkBuddy 설치 및 인식",
+          changes: [],
+          features: [],
+          improvements: [
+            "설치에 실패하면 로컬 경로와 계정 정보를 제외한 진단 정보를 복사할 수 있습니다.",
+          ],
+          fixes: [
+            "Windows에서 독립형 CodeBuddy CLI를 설치해도 미설치로 표시되는 문제를 수정했습니다. 이제 MissionOS를 다시 시작하지 않고 인증을 진행할 수 있습니다.",
+          ],
+        },
+        {
           version: "0.5.32",
           date: "2026-12-18",
           title: "npm 없이 WorkBuddy 설치",

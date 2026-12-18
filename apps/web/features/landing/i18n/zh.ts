@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.33",
+        date: "2026-12-18",
+        title: "Windows 上的 WorkBuddy 安装与识别",
+        changes: [],
+        features: [],
+        improvements: [
+          "安装失败时，可复制已隐去本机路径和账号信息的诊断信息。",
+        ],
+        fixes: [
+          "修复了 Windows 上安装独立的 CodeBuddy CLI 后仍提示未安装的问题。现在无需重启 MissionOS 即可继续授权。",
+        ],
+      },
+      {
         version: "0.5.32",
         date: "2026-12-18",
         title: "WorkBuddy 支持免 npm 安装",

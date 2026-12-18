@@ -19,10 +19,10 @@ export type CodeBuddyProgress = {
   total?: number;
 };
 export type CodeBuddyInstallResult =
-  | { ok: true }
-  | { ok: false; npmAvailable?: boolean; reason:
+  | { ok: true; status?: CodeBuddyStatus; diagnostics?: string }
+  | { ok: false; npmAvailable?: boolean; diagnostics?: string; reason:
       "npm_missing" | "timeout" | "install_failed" | "cancelled" | "platform" |
-      "network" | "checksum" | "permission" | "disk" | "not_found" };
+      "network" | "checksum" | "permission" | "disk" | "not_found" | "version_failed" };
 
 export function parseCodeBuddyStatus(raw: string): CodeBuddyStatus {
   try {

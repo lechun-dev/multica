@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { providerDisplayName, runtimeModelsKeys } from "@multica/core/runtimes";
 import { Badge } from "@multica/ui/components/ui/badge";
 import { Button } from "@multica/ui/components/ui/button";
+import { copyText } from "@multica/ui/lib/clipboard";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader,
   DialogTitle,
@@ -137,16 +139,17 @@ function LocalCodeBuddyProvider({ children }: { children: ReactNode }) {
     }
     setProgress(undefined);
     setRegistration(n => n + 1);
-    const next = await window.daemonAPI.codeBuddyCli("status").catch(() => failed);
+    const next = result.status ?? await window.daemonAPI.codeBuddyCli("status").catch(() => failed);
     if (active.current !== operation) return;
     active.current = null;
     setBusy(null);
     client.setQueryData(key, next);
     refreshModels();
-    if (next.state === "cli_missing") setFailure({ ok: false, reason: "not_found" });
+    if (next.state === "cli_missing") setFailure({ ok: false, reason: "not_found", diagnostics: result.diagnostics });
     if (needsLogin(next)) await change("cli-login");
   }
 
+  const diagnostics = failure?.diagnostics;
   const feedback = busy === "install" && progress ? (
     <span role="status" className="block space-y-2">
       {t(($) => $.desktop.daemon.codebuddy[progress.stage])}
@@ -158,7 +161,19 @@ function LocalCodeBuddyProvider({ children }: { children: ReactNode }) {
         </>
       )}
     </span>
-  ) : failure ? <span role="alert">{t(($) => $.desktop.daemon.codebuddy[failure.reason])}</span> : null;
+  ) : failure ? (
+    <span role="alert">
+      {t(($) => $.desktop.daemon.codebuddy[failure.reason])}
+      {diagnostics && (
+        <Button type="button" variant="link" size="sm" onClick={async () => {
+          if (await copyText(diagnostics)) toast.success(t(($) => $.vcs.copied));
+          else toast.error(t(($) => $.desktop.daemon.copy_failed));
+        }}>
+          {t(($) => $.desktop.daemon.codebuddy.copy_diagnostics)}
+        </Button>
+      )}
+    </span>
+  ) : null;
   const fallback = failure?.npmAvailable && !busy ? (
     <Button type="button" variant="outline" onClick={() => void install("npm")}>
       {t(($) => $.desktop.daemon.codebuddy.npm_fallback)}

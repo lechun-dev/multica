@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.33",
+          date: "2026-12-18",
+          title: "Windows での WorkBuddy のセットアップ",
+          changes: [],
+          features: [],
+          improvements: [
+            "インストールに失敗した場合、ローカルパスやアカウント情報を含まない診断情報をコピーできます。",
+          ],
+          fixes: [
+            "Windows で単体版の CodeBuddy CLI をインストールしても未インストールと表示される問題を修正しました。MissionOS を再起動せずに認証に進めます。",
+          ],
+        },
+        {
           version: "0.5.32",
           date: "2026-12-18",
           title: "npm なしで WorkBuddy をインストール",

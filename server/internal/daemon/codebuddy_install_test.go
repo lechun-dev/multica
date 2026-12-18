@@ -83,7 +83,7 @@ func TestCodeBuddyDiscoveryRequiresDesktopProfile(t *testing.T) {
 
 func TestCodeBuddyNativePathOutsidePATH(t *testing.T) {
 	home := t.TempDir()
-	for _, k := range []string{"HOME", "USERPROFILE", "PATH", "APPDATA"} {
+	for _, k := range []string{"HOME", "USERPROFILE", "PATH", "APPDATA", "LOCALAPPDATA"} {
 		t.Setenv(k, home)
 	}
 	t.Setenv("MULTICA_CODEBUDDY_PATH", "")
@@ -97,12 +97,46 @@ func TestCodeBuddyNativePathOutsidePATH(t *testing.T) {
 	if err := os.WriteFile(file, []byte("fake"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := CodeBuddyCLI(); !ok || got != file {
+	if got, ok := CodeBuddyCLI(); !ok || got != file || !IsNativeCodeBuddy(got) {
 		t.Fatalf("resolved %q", got)
+	}
+	if runtime.GOOS == "windows" {
+		local := filepath.Join(home, "华为 Local")
+		t.Setenv("LOCALAPPDATA", local)
+		exe := filepath.Join(local, "codebuddy", "bin", "codebuddy.exe")
+		if err := os.MkdirAll(filepath.Dir(exe), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(exe, []byte("fake"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := CodeBuddyCLI(); !ok || got != exe || !IsNativeCodeBuddy(got) {
+			t.Fatalf("expected native install without a PATH refresh, got %q", got)
+		}
+		t.Setenv("MULTICA_CODEBUDDY_PATH", file)
+		if got, ok := CodeBuddyCLI(); !ok || got != file || IsNativeCodeBuddy(got) {
+			t.Fatalf("lost explicit override: %q", got)
+		}
 	}
 	t.Setenv("MULTICA_CODEBUDDY_PATH", filepath.Join(home, "custom"))
 	if _, found := installedCodeBuddy("codebuddy"); found {
 		t.Fatal("overrode custom path")
+	}
+}
+
+func TestCodeBuddyWindowsNativeLocations(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "华为 User")
+	for _, local := range []string{"", "relative", filepath.Join(home, "Redirected")} {
+		t.Setenv("LOCALAPPDATA", local)
+		base := filepath.Join(home, "AppData", "Local")
+		if filepath.IsAbs(local) {
+			base = local
+		}
+		got := nativeCodeBuddyPaths(home, true)
+		if len(got) != 2 || got[0] != filepath.Join(base, "codebuddy", "bin", "codebuddy.exe") ||
+			got[1] != filepath.Join(home, ".local", "bin", "codebuddy.exe") {
+			t.Fatalf("unexpected candidates %v", got)
+		}
 	}
 }
 

@@ -12,11 +12,8 @@ func installedCodeBuddy(cmd string) (string, bool) {
 	if cmd != "codebuddy" || strings.TrimSpace(os.Getenv("MULTICA_CODEBUDDY_PATH")) != "" {
 		return "", false
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) {
-		return "", false
-	}
-	names := []string{nativeCodeBuddyPath(home)}
+	home, _ := os.UserHomeDir()
+	names := nativeCodeBuddyPaths(home, runtime.GOOS == "windows")
 	if runtime.GOOS == "windows" {
 		if roaming := os.Getenv("APPDATA"); filepath.IsAbs(roaming) {
 			names = append(names, filepath.Join(roaming, "npm", "codebuddy.cmd"))
@@ -40,22 +37,35 @@ func IsNativeCodeBuddy(path string) bool {
 	if strings.TrimSpace(os.Getenv("MULTICA_CODEBUDDY_PATH")) != "" {
 		return false
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) {
-		return false
-	}
-	native, err := os.Stat(nativeCodeBuddyPath(home))
+	actual, err := os.Stat(path)
 	if err != nil {
 		return false
 	}
-	actual, err := os.Stat(path)
-	return err == nil && os.SameFile(native, actual)
+	home, _ := os.UserHomeDir()
+	for _, candidate := range nativeCodeBuddyPaths(home, runtime.GOOS == "windows") {
+		if native, err := os.Stat(candidate); err == nil && os.SameFile(native, actual) {
+			return true
+		}
+	}
+	return false
 }
 
-func nativeCodeBuddyPath(home string) string {
+// Keep these in sync with the desktop installer's post-install verification.
+func nativeCodeBuddyPaths(home string, windows bool) []string {
+	var paths []string
 	name := "codebuddy"
-	if runtime.GOOS == "windows" {
+	if windows {
 		name += ".exe"
+		local := os.Getenv("LOCALAPPDATA")
+		if !filepath.IsAbs(local) && filepath.IsAbs(home) {
+			local = filepath.Join(home, "AppData", "Local")
+		}
+		if filepath.IsAbs(local) {
+			paths = append(paths, filepath.Join(local, "codebuddy", "bin", name))
+		}
 	}
-	return filepath.Join(home, ".local", "bin", name)
+	if filepath.IsAbs(home) {
+		paths = append(paths, filepath.Join(home, ".local", "bin", name))
+	}
+	return paths
 }

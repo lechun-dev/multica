@@ -85,7 +85,7 @@ import { WorkBuddyManager } from "./workbuddy-manager";
 import { workBuddyActions, type WorkBuddyAction, type WorkBuddyStatus } from "../shared/workbuddy";
 import { CodeBuddyManager } from "./codebuddy-manager";
 import { hasNpmOnPath, installCodeBuddyWithNpm } from "./codebuddy-install";
-import { installNativeCodeBuddy } from "./codebuddy-native-install";
+import { installNativeCodeBuddy, type InstallTrace } from "./codebuddy-native-install";
 import { codeBuddyActions, type CodeBuddyAction, type CodeBuddyInstallResult, type CodeBuddyStatus } from "../shared/codebuddy";
 import { DshCliManager } from "./dsh-cli";
 
@@ -1839,6 +1839,7 @@ export function setupDaemonManager(
     if (env.MULTICA_CODEBUDDY_PATH?.trim()) return { ok: false, reason: "install_failed" };
     const controller = new AbortController();
     codeBuddyInstall = controller;
+    const trace: InstallTrace = {};
     try {
       const result = mode === "npm"
         ? await installCodeBuddyWithNpm(env, process.platform, controller.signal)
@@ -1846,10 +1847,28 @@ export function setupDaemonManager(
             if (!controller.signal.aborted && !event.sender.isDestroyed()) {
               event.sender.send("daemon:codebuddy-progress", progress);
             }
-          }, app.runningUnderARM64Translation);
+          }, app.runningUnderARM64Translation, trace);
       if (controller.signal.aborted || active !== activeProfile) return { ok: false, reason: "cancelled" };
       if (result.ok) void refreshCodeBuddyRuntime(active);
-      else if (mode === "native") return { ...result, npmAvailable: hasNpmOnPath(env) };
+      if (mode === "native" && process.platform === "win32") {
+        // Run the existing post-install probe here so its result is part of the same report.
+        let status: CodeBuddyStatus | undefined;
+        if (result.ok) {
+          const bin = await resolveCliBinary();
+          if (controller.signal.aborted || active !== activeProfile) return { ok: false, reason: "cancelled" };
+          status = bin ? await codeBuddy.run(codeBuddyTarget(bin, active), "status") : { state: "error" };
+        }
+        if (controller.signal.aborted || active !== activeProfile) return { ok: false, reason: "cancelled" };
+        const diagnostics = JSON.stringify({
+          time: new Date().toISOString(), app: app.getVersion(), platform: process.platform, arch: process.arch,
+          ...trace, result: result.ok ? "installed" : result.reason, probe: status?.state, native: status?.nativeInstall,
+        }, null, 2);
+        await writeFile(join(profileDir(active.name), "codebuddy-install.log"), diagnostics, { mode: 0o600 })
+          .catch(() => { /* Diagnostics must never block installation. */ });
+        if (controller.signal.aborted || active !== activeProfile) return { ok: false, reason: "cancelled" };
+        return result.ok ? { ...result, status, diagnostics } : { ...result, diagnostics, npmAvailable: hasNpmOnPath(env) };
+      }
+      if (!result.ok && mode === "native") return { ...result, npmAvailable: hasNpmOnPath(env) };
       return result;
     } finally {
       codeBuddyInstall = undefined;

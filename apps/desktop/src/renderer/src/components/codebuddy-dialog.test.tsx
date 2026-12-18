@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@multica/core/i18n/react";
+import { copyText } from "@multica/ui/lib/clipboard";
 import { RESOURCES } from "@multica/views/locales";
 import {
   useCreationRuntimeIssue,
@@ -16,6 +17,7 @@ import type { CodeBuddyInstallResult, CodeBuddyStatus } from "../../../shared/co
 import type { WorkBuddyStatus } from "../../../shared/workbuddy";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@multica/ui/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 
 const codeBuddy = vi.fn(async (_action: string): Promise<CodeBuddyStatus> => ({ state: "cli_detected" }));
 const install = vi.fn(async (): Promise<CodeBuddyInstallResult> => ({ ok: true }));
@@ -159,6 +161,26 @@ describe("CodeBuddy CLI during agent creation", () => {
     expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
     fireEvent.click(npm);
     await waitFor(() => expect(install).toHaveBeenLastCalledWith("npm"));
+  });
+
+  it("copies the current installation diagnostics without launching npm or sign-in", async () => {
+    codeBuddy.mockResolvedValue({ state: "cli_missing" });
+    install.mockResolvedValueOnce({ ok: false, reason: "version_failed", diagnostics: "version: EPERM" });
+    show(<CodeBuddyProvider><Creation /></CodeBuddyProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "安装并授权" }));
+    fireEvent.click(await screen.findByRole("button", { name: "复制诊断信息" }));
+    expect(copyText).toHaveBeenCalledWith("version: EPERM");
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
+  });
+
+  it("uses the Windows post-install probe to open sign-in immediately", async () => {
+    codeBuddy.mockImplementation(async action => ({ state: action === "cli-login" ? "cli_detected" : "cli_missing" }));
+    install.mockResolvedValueOnce({ ok: true, status: { state: "cli_login", nativeInstall: true } });
+    show(<CodeBuddyProvider><Creation /></CodeBuddyProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "安装并授权" }));
+    await waitFor(() => expect(screen.getByText("创建并打开")).toBeEnabled());
+    expect(codeBuddy.mock.calls.map(([action]) => action)).toEqual(["status", "cli-login"]);
   });
 
   it("allows creation once the CLI credentials are detected", async () => {

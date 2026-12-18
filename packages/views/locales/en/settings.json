@@ -1496,6 +1496,8 @@
         "verifying": "Verifying download...",
         "registering": "Waiting for local runtime registration",
         "npm_fallback": "Install with npm instead",
+        "copy_diagnostics": "Copy diagnostics",
+        "version_failed": "CLI found, but the version check failed. Check that the CLI can run.",
         "timeout": "Installation timed out. Try again.",
         "npm_missing": "npm is unavailable for fallback installation.",
         "cancelled": "Installation cancelled.",

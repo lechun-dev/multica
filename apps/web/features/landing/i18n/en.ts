@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.33",
+        date: "2026-12-18",
+        title: "WorkBuddy setup on Windows",
+        changes: [],
+        features: [],
+        improvements: [
+          "If installation fails, you can copy diagnostics that exclude local paths and account details.",
+        ],
+        fixes: [
+          "Fixed an issue where MissionOS still prompted you to install the standalone CodeBuddy CLI on Windows after installation. You can now proceed to sign in without restarting MissionOS.",
+        ],
+      },
+      {
         version: "0.5.32",
         date: "2026-12-18",
         title: "Install WorkBuddy without npm",
