@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { AgentRuntime } from "@multica/core/types";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useWorkspacePaths } from "@multica/core/paths";
-import { runtimeListOptions } from "@multica/core/runtimes/queries";
+import { visibleRuntimeListOptions } from "@multica/core/runtimes/queries";
 import { Skeleton } from "@multica/ui/components/ui/skeleton";
 import { RuntimeDetail } from "./runtime-detail";
 import { buildRuntimeMachines } from "./runtime-machines";
@@ -21,7 +21,7 @@ export function RuntimeSettingsPage({
   const { t } = useT("runtimes");
   const wsId = useWorkspaceId();
   const paths = useWorkspacePaths();
-  const { data: runtimes = [], isLoading } = useQuery(runtimeListOptions(wsId));
+  const { data: runtimes = [], isLoading } = useQuery(visibleRuntimeListOptions(wsId));
   const decodedMachineId = decodeRouteParam(machineId);
   const decodedRuntimeId = decodeRouteParam(runtimeId);
 

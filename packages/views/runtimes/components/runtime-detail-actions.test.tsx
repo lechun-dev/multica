@@ -24,7 +24,7 @@ vi.mock("@multica/core/realtime", () => ({ useWSEvent: () => {} }));
 vi.mock("@multica/core/agents", () => ({ agentTaskSnapshotOptions: () => ({ queryKey: ["tasks"] }) }));
 vi.mock("@multica/core/runtimes", () => ({ runtimeProfileListOptions: () => ({ queryKey: ["profiles"] }) }));
 vi.mock("@multica/core/runtimes/queries", () => ({
-  runtimeListOptions: () => ({ queryKey: ["runtimes"] }), runtimeKeys: { all: () => ["runtimes"] },
+  visibleRuntimeListOptions: () => ({ queryKey: ["runtimes"] }), runtimeKeys: { all: () => ["runtimes"] },
 }));
 vi.mock("@multica/core/workspace/queries", () => ({
   agentListOptions: () => ({ queryKey: ["agents"] }), memberListOptions: () => ({ queryKey: ["members"] }),

@@ -279,6 +279,7 @@ export function createJaDict(allowSignup: boolean): LandingDict {
           ],
           improvements: [
             "インストール済みの CLI と有効なログイン情報を優先して使用します。認証が必要な場合は、案内に従ってブラウザでログインすると、モデル一覧が自動で更新されます。",
+            "ランタイム一覧とエージェント作成画面では、スタンドアロン版の WorkBuddy のみ選択できます。内蔵 CLI を使用中のエージェントの設定は維持されます。",
           ],
           fixes: [],
         },

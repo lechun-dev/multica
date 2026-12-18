@@ -1,5 +1,15 @@
 import type { RuntimeDevice } from "../types";
 
+// Keep the original rows in cache for agents already bound to the bundled
+// CLI. Custom profiles and the standalone CodeBuddy provider remain visible.
+export function isVisibleRuntime(runtime: RuntimeDevice): boolean {
+  return runtime.provider !== "workbuddy" || !!runtime.profile_id;
+}
+
+export function visibleRuntimes(runtimes: RuntimeDevice[]): RuntimeDevice[] {
+  return runtimes.filter(isVisibleRuntime);
+}
+
 /**
  * Whether this member may run an agent on `runtime`.
  *

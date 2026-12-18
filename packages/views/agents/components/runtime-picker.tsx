@@ -8,6 +8,7 @@ import { ProviderLogo } from "../../runtimes/components/provider-logo";
 import { ActorAvatar } from "../../common/actor-avatar";
 import {
   isRuntimeUsableForUser,
+  visibleRuntimes,
   runtimeDisplayName,
 } from "@multica/core/runtimes";
 import type { MemberWithUser, RuntimeDevice } from "@multica/core/types";
@@ -42,7 +43,7 @@ function RuntimeAvailability({ runtime }: { runtime: RuntimeDevice }) {
 }
 
 export function RuntimePicker({
-  runtimes,
+  runtimes: allRuntimes,
   runtimesLoading,
   members,
   currentUserId,
@@ -63,6 +64,7 @@ export function RuntimePicker({
   allowSetup?: boolean;
 }) {
   const runtimeLabels = useRuntimeLabels();
+  const runtimes = useMemo(() => visibleRuntimes(allRuntimes), [allRuntimes]);
   const { t } = useT("agents");
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<RuntimeFilter>("mine");

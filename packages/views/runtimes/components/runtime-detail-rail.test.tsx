@@ -52,7 +52,7 @@ vi.mock("@multica/core/runtimes", () => ({
   useDeleteRuntimeProfile: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@multica/core/runtimes/queries", () => ({
-  runtimeListOptions: () => ({ queryKey: ["runtimes"] }),
+  visibleRuntimeListOptions: () => ({ queryKey: ["runtimes"] }),
   runtimeKeys: { list: () => ["runtimes"] },
 }));
 vi.mock("@multica/core/workspace/queries", () => ({

@@ -278,6 +278,7 @@ export function createKoDict(allowSignup: boolean): LandingDict {
           ],
           improvements: [
             "이미 설치된 CLI와 유효한 로그인 정보를 우선 사용합니다. 인증이 필요한 경우 안내에 따라 브라우저에서 로그인하면 모델 목록이 자동으로 갱신됩니다.",
+            "런타임 목록과 에이전트 생성 화면에서는 독립형 WorkBuddy만 선택할 수 있습니다. 기존 내장 CLI를 사용하는 에이전트의 설정은 유지됩니다.",
           ],
           fixes: [],
         },

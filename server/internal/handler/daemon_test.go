@@ -772,6 +772,39 @@ func TestClaimTaskByRuntime_MissingRuntimeOwnerCancelsAndRejects(t *testing.T) {
 	}
 }
 
+func TestDaemonRegister_BundledWorkBuddyOnlyRejoinsBoundAgents(t *testing.T) {
+	daemonID := uuid.NewString()
+	register := func() []AgentRuntimeResponse {
+		t.Helper()
+		req := newRequest("POST", "/api/daemon/register", map[string]any{
+			"workspace_id": testWorkspaceID, "daemon_id": daemonID,
+			"runtimes": []map[string]string{{"type": "workbuddy"}, {"type": "codebuddy"}},
+		})
+		var result struct {
+			Runtimes []AgentRuntimeResponse `json:"runtimes"`
+		}
+		testutil.Call(t, testHandler.DaemonRegister, req).Want(http.StatusOK).JSON(&result)
+		return result.Runtimes
+	}
+	t.Cleanup(func() {
+		testPool.Exec(context.Background(), "DELETE FROM agent_runtime WHERE workspace_id=$1 AND daemon_id=$2", testWorkspaceID, daemonID)
+	})
+	first := register()
+	if len(first) != 1 || first[0].Provider != "codebuddy" {
+		t.Fatalf("unexpected new registrations: %v", first)
+	}
+	old := dbfx.Runtime(t, "Old WorkBuddy", testutil.Cols{
+		"daemon_id": daemonID, "runtime_mode": "local", "provider": "workbuddy", "status": "offline",
+	})
+	if got := register(); len(got) != 1 || got[0].ID != first[0].ID {
+		t.Fatalf("unbound registration: %v", got)
+	}
+	dbfx.Agent(t, "Old WorkBuddy agent", old, testutil.Cols{"runtime_mode": "local"})
+	if got := register(); len(got) != 2 || got[0].ID != old || got[1].ID != first[0].ID {
+		t.Fatalf("lost an existing binding: %v", got)
+	}
+}
+
 func TestDaemonRegister_WithDaemonToken(t *testing.T) {
 	if testHandler == nil {
 		t.Skip("database not available")

@@ -10,7 +10,7 @@ import {
   Lock,
   Monitor,
 } from "lucide-react";
-import { isRuntimeUsableForUser } from "@multica/core/runtimes";
+import { isRuntimeUsableForUser, visibleRuntimes } from "@multica/core/runtimes";
 import type { AgentRuntime, MemberWithUser } from "@multica/core/types";
 import { localRuntimeIssue, useLocalRuntimeAccesses } from "../../../platform/local-runtime-access";
 import { ActorAvatar } from "../../../common/actor-avatar";
@@ -44,7 +44,7 @@ const MACHINE_PROVIDER_PREVIEW = 4;
  */
 export function RuntimePicker({
   value,
-  runtimes,
+  runtimes: allRuntimes,
   members,
   currentUserId,
   canEdit = true,
@@ -63,6 +63,7 @@ export function RuntimePicker({
   onChange: (runtimeId: string) => Promise<void> | void;
 }) {
   const runtimeLabels = useRuntimeLabels();
+  const runtimes = useMemo(() => visibleRuntimes(allRuntimes), [allRuntimes]);
   const { t } = useT("agents");
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("mine");
@@ -71,7 +72,7 @@ export function RuntimePicker({
   // the id no longer resolves (e.g. the daemon was GC'd over WS).
   const [machineId, setMachineId] = useState<string | null>(null);
 
-  const selected = runtimes.find((r) => r.id === value) ?? null;
+  const selected = allRuntimes.find((r) => r.id === value) ?? null;
 
   // Same predicate the create / duplicate / builder surfaces use, so a
   // runtime this picker locks is exactly the one the API and CLI refuse

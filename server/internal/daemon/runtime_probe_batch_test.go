@@ -38,7 +38,8 @@ type batchFixture struct {
 	profiles map[string][]RuntimeProfile
 	// registered records, in call order, the workspace ID and the "type" of
 	// every runtime in that Register call's payload.
-	registered []registeredCall
+	registered           []registeredCall
+	omitUnboundWorkBuddy bool
 	// probes counts detectAgentVersion calls per executable path.
 	probes map[string]int
 	// probeVersion is what the version probe stub reports; defaults to "9.9.9".
@@ -386,6 +387,9 @@ func newBatchFixture(t *testing.T) *batchFixture {
 				call.types = append(call.types, rt["type"])
 				call.versions[rt["type"]] = rt["version"]
 				call.names[rt["type"]] = rt["name"]
+				if fx.omitUnboundWorkBuddy && rt["type"] == "workbuddy" && rt["profile_id"] == "" {
+					continue
+				}
 				// Mirror UpsertAgentRuntime: a re-register of a row that already
 				// exists returns that row's ID rather than minting a new one.
 				id := "rt-" + strconv.Itoa(int(runtimeSeq.Add(1)))

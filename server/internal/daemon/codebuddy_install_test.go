@@ -37,6 +37,30 @@ func TestCodeBuddyFirstDesktopRuntime(t *testing.T) {
 	}
 }
 
+func TestCodeBuddyInstallWithOnlyRetiredWorkBuddyPresent(t *testing.T) {
+	fx := newBatchFixture(t)
+	fx.omitUnboundWorkBuddy = true
+	d := fx.daemon
+	d.cfg.LaunchedBy, d.cfg.Profile = "desktop", "desktop-test"
+	d.cfg.Agents = map[string]AgentEntry{"workbuddy": {Path: fakeExecutable(t, "workbuddy")}}
+	fx.setWorkspaces(WorkspaceInfo{ID: "ws-1", Name: "one"})
+	probe := stubAgentProbe(t, d.cfg.Agents)
+	ctx := context.Background()
+	if err := d.syncWorkspacesFromAPI(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.allRuntimeIDs()) != 0 || len(d.providersMissingRuntimes()) != 0 {
+		t.Fatal("retired CLI should not create a runtime or trigger discovery retries")
+	}
+	probe(map[string]AgentEntry{"codebuddy": {Path: fakeExecutable(t, "codebuddy")}})
+	var backoff time.Duration
+	var retry time.Time
+	d.convergeAgentRuntimes(ctx, &backoff, &retry, time.Now(), true)
+	if got := registeredProviders(t, d, "ws-1"); len(got) != 1 || got[0] != "codebuddy" {
+		t.Fatalf("providers = %v", got)
+	}
+}
+
 func TestCodeBuddyDiscoveryRequiresDesktopProfile(t *testing.T) {
 	d := &Daemon{agentDiscoveryKick: make(chan struct{}, 1)}
 	d.cfg.LaunchedBy, d.cfg.Profile = "desktop", "desktop-test"

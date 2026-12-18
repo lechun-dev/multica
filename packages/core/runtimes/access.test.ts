@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentRuntime } from "../types";
-import { isRuntimeUsableForUser } from "./access";
+import { isRuntimeUsableForUser, visibleRuntimes } from "./access";
 
 const OWNER = "user-owner";
 const OTHER = "user-other";
@@ -25,6 +25,16 @@ function makeRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntime {
     ...overrides,
   };
 }
+
+it("hides only the bundled WorkBuddy runtime without changing existing bindings", () => {
+  const legacy = makeRuntime({ provider: "workbuddy" });
+  const standalone = makeRuntime({ provider: "codebuddy", name: "WorkBuddy" });
+  const profile = makeRuntime({ provider: "workbuddy", profile_id: "custom" });
+  const rows = [legacy, standalone, profile];
+  expect(visibleRuntimes(rows)).toEqual([standalone, profile]);
+  expect(rows[0]).toBe(legacy);
+  expect(isRuntimeUsableForUser(legacy, OWNER)).toBe(true);
+});
 
 // This truth table is the client half of a contract the server enforces with
 // the identical predicate (canUseRuntimeForAgent in

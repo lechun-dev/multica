@@ -138,9 +138,10 @@ export const RUNTIME_PROFILE_PROTOCOL_FAMILIES = [
 export type RuntimeProtocolFamily =
   (typeof RUNTIME_PROFILE_PROTOCOL_FAMILIES)[number];
 
+export const SELECTABLE_RUNTIME_TYPES = [...RUNTIME_PROFILE_PROTOCOL_FAMILIES, "omp"] as const;
+// Decode legacy profiles without offering the bundled CLI for new ones.
 export const RUNTIME_PROFILE_RUNTIME_TYPES = [
-  ...RUNTIME_PROFILE_PROTOCOL_FAMILIES,
-  "omp",
+  ...SELECTABLE_RUNTIME_TYPES,
   "workbuddy",
 ] as const;
 export type RuntimeProfileType = (typeof RUNTIME_PROFILE_RUNTIME_TYPES)[number];

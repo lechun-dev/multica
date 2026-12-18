@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@multica/core/i18n/react";
 import { RESOURCES } from "@multica/views/locales";
 import { AiCreateAgentPage } from "@multica/views/agents/ai-create-agent-page";
-import { WorkBuddyProvider } from "./workbuddy-dialog";
+import { CodeBuddyProvider } from "./codebuddy-dialog";
 
 const local = {
   id: "wb", name: "WorkBuddy", daemon_id: "here", provider: "workbuddy",
@@ -15,7 +15,7 @@ const start = vi.fn();
 const models = vi.fn(async (id: string) => ({
   id: "req", runtime_id: id, status: "completed", supported: true, models: [],
 }));
-let runtimes = [local];
+const runtimes = [local, codex];
 
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "ws" }));
 vi.mock("@multica/core/auth", () => ({ useAuthStore: () => ({ id: "me" }) }));
@@ -47,44 +47,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["windows", "macos"])("gates the AI creation page on %s until the selected CLI is ready", async (os) => {
-  const preselected = os === "windows";
-  runtimes = preselected ? [local] : [codex, local];
-  const manage = vi.fn(async (action: string) => ({
-    state: action === "cli-login" ? "cli_detected" : "cli_login", enabled: false,
-  }));
+it.each(["windows", "macos"])("skips a previously registered bundled CLI on %s", async (os) => {
+  const bundled = vi.fn();
   vi.stubGlobal("desktopAPI", { appInfo: { os } });
   vi.stubGlobal("daemonAPI", {
-    workBuddyDesktop: manage,
+    workBuddyDesktop: bundled,
+    codeBuddyCli: async () => ({ state: "cli_missing" }),
     getStatus: async () => ({ state: "running", daemonId: "here" }),
   });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <I18nProvider locale="zh-Hans" resources={RESOURCES}>
-        <WorkBuddyProvider><AiCreateAgentPage /></WorkBuddyProvider>
+        <CodeBuddyProvider><AiCreateAgentPage /></CodeBuddyProvider>
       </I18nProvider>
     </QueryClientProvider>,
   );
-  if (!preselected) {
-    const picker = await screen.findByRole("button", { name: /Codex/i });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(picker);
-    fireEvent.click(await screen.findByRole("button", { name: /WorkBuddy/i }));
-  }
-  const dialog = await screen.findByRole("dialog", { name: "WorkBuddy（应用内置 CLI）授权" });
-  expect(dialog).not.toHaveTextContent("桌面模式");
-  fireEvent.click(within(dialog).getByText("暂不授权"));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  const begin = screen.getByText("开始对话");
-  expect(begin).toBeDisabled();
-  fireEvent.click(begin);
-  expect(start).not.toHaveBeenCalled();
+  const picker = await screen.findByRole("button", { name: /Codex/i });
+  await waitFor(() => expect(picker).toBeEnabled());
+  fireEvent.click(picker);
+  const standalone = await screen.findByRole("button", { name: /WorkBuddy/i });
+  expect(screen.queryByText(/应用内置 CLI/)).toBeNull();
+  fireEvent.click(standalone);
+  expect(await screen.findByRole("dialog", { name: "安装 WorkBuddy CLI" })).toBeTruthy();
+  expect(bundled).not.toHaveBeenCalled();
   expect(models).not.toHaveBeenCalledWith("wb");
-  fireEvent.click(screen.getByText("去授权"));
-  await waitFor(() => expect(begin).toBeEnabled());
-  expect(screen.queryByText("去授权")).toBeNull();
-  expect(manage).toHaveBeenCalledWith("cli-login");
-  await waitFor(() => expect(models).toHaveBeenCalledWith("wb"));
-  fireEvent.click(begin);
-  expect(start).toHaveBeenCalledWith("wb", "");
+  expect(start).not.toHaveBeenCalled();
 });

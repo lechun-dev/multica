@@ -14,7 +14,7 @@ const model: WorkspaceRuntimeModel = {
   created_at: "2026-10-09T00:00:00Z", updated_at: "2026-10-09T00:00:00Z",
 };
 vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "workspace-1" }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: [model], isLoading: false, isError: false }) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: [model, { ...model, id: "old", runtime_provider: "workbuddy", display_name: "Old CLI model" }], isLoading: false, isError: false }) }));
 vi.mock("@multica/core/workspace-runtime-models", () => ({
   workspaceRuntimeModelListOptions: () => ({}),
   useUpdateWorkspaceRuntimeModel: () => ({ mutateAsync: mocks.update, isPending: false }),
@@ -37,6 +37,8 @@ describe("runtime model ID editing", () => {
     renderWithI18n(<RuntimeModelsTab />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("combobox", { name: "Filter by runtime" }));
+    expect(screen.queryByText("Old CLI model")).toBeNull();
+    expect(screen.queryByRole("option", { name: "WorkBuddy (bundled CLI)" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "WorkBuddy" }));
     expect(screen.queryByText("Flash")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add model" }));
@@ -45,7 +47,6 @@ describe("runtime model ID editing", () => {
 
   it.each([
     ["WorkBuddy", "codebuddy"],
-    ["WorkBuddy (bundled CLI)", "workbuddy"],
   ])("submits %s separately from the model provider", async (label, provider) => {
     renderWithI18n(<RuntimeModelsTab />);
     const user = userEvent.setup();

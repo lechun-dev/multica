@@ -767,8 +767,8 @@ function ProfileDetailsForm({
     displayName: profile?.display_name ?? "",
     commandLine: profile
       ? formatCommandLine(profile.command_name, profile.fixed_args)
-      : family === "workbuddy"
-        ? "workbuddy"
+      : family === "codebuddy"
+        ? "codebuddy"
         : "",
     description: profile?.description ?? "",
   });

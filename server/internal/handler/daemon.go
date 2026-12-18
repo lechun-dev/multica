@@ -407,6 +407,34 @@ func sharedDaemonCustomName(names []pgtype.Text) (string, bool) {
 	return first, true
 }
 
+// The bundled WorkBuddy CLI is retired. Keep reconnects for existing
+// user agents (including archived ones), never mint a new default runtime
+// just because the application was found on disk.
+func (h *Handler) hasBundledWorkBuddyBinding(ctx context.Context, ws, owner pgtype.UUID, req DaemonRegisterRequest) (bool, error) {
+	for _, id := range append([]string{req.DaemonID}, req.LegacyDaemonIDs...) {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		rows, err := h.Queries.FindLegacyRuntimesByDaemonID(ctx, db.FindLegacyRuntimesByDaemonIDParams{
+			WorkspaceID: ws, Provider: "workbuddy", DaemonID: id,
+		})
+		if err != nil {
+			return false, err
+		}
+		for _, row := range rows {
+			if row.ProfileID.Valid || row.RuntimeMode != "local" || (owner.Valid && row.OwnerID.Valid && row.OwnerID != owner) {
+				continue
+			}
+			ids, err := h.Queries.ListUserAgentIDsByRuntime(ctx, row.ID)
+			if err != nil || len(ids) > 0 {
+				return len(ids) > 0, err
+			}
+		}
+	}
+	return false, nil
+}
+
 func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 	var req DaemonRegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -498,6 +526,16 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 		var registered db.AgentRuntime
 		var inserted bool
 		isCustom := strings.TrimSpace(runtime.ProfileID) != ""
+		if !isCustom && provider == "workbuddy" {
+			bound, err := h.hasBundledWorkBuddyBinding(r.Context(), wsUUID, ownerID, req)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "failed to check bundled runtime bindings")
+				return
+			}
+			if !bound {
+				continue
+			}
+		}
 
 		if isCustom {
 			profileUUID, pok := parseUUIDOrBadRequest(w, strings.TrimSpace(runtime.ProfileID), "profile_id")

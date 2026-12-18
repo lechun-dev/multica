@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { runtimeListOptions } from "@multica/core/runtimes";
+import { visibleRuntimeListOptions } from "@multica/core/runtimes";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import { Button } from "@multica/ui/components/ui/button";
 import {
@@ -43,7 +43,7 @@ export function DaemonRuntimeActions() {
   const [agentCliMissing, setAgentCliMissing] = useState(false);
 
   const wsId = useWorkspaceId();
-  const { data: runtimes = [] } = useQuery(runtimeListOptions(wsId));
+  const { data: runtimes = [] } = useQuery(visibleRuntimeListOptions(wsId));
   const { data: snapshot = [] } = useQuery(agentTaskSnapshotOptions(wsId));
 
   const localRuntimeIds = useMemo(() => {

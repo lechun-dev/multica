@@ -1,6 +1,6 @@
 import { providerDisplayName, type RuntimeProviderLabels } from "@multica/core/runtimes";
 import {
-  RUNTIME_PROFILE_RUNTIME_TYPES,
+  SELECTABLE_RUNTIME_TYPES,
   type RuntimeProfile,
   type RuntimeProfileType,
 } from "@multica/core/types";
@@ -29,7 +29,7 @@ export interface RuntimeCatalogSections {
 
 // Re-export the whitelist as a typed array so callers (the family picker,
 // the catalog builder) share the single source of truth.
-export const RUNTIME_TYPES = RUNTIME_PROFILE_RUNTIME_TYPES;
+export const RUNTIME_TYPES = SELECTABLE_RUNTIME_TYPES;
 
 // Keep the existing CSS capitalization for protocol names without a brand override.
 export function runtimeTypeLabel(runtimeType: string, labels?: RuntimeProviderLabels): string {

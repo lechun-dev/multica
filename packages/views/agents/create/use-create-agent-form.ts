@@ -18,7 +18,7 @@ import {
 } from "@multica/core/agents";
 import { useAuthStore } from "@multica/core/auth";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { isRuntimeUsableForUser, runtimeListOptions } from "@multica/core/runtimes";
+import { isRuntimeUsableForUser, visibleRuntimeListOptions } from "@multica/core/runtimes";
 import type {
   MemberWithUser,
   RuntimeDevice,
@@ -86,7 +86,7 @@ export function useCreateAgentForm(options?: {
     isLoading: runtimesLoading,
     isSuccess: runtimesLoaded,
     isError: runtimesFailed,
-  } = useQuery(runtimeListOptions(wsId));
+  } = useQuery(visibleRuntimeListOptions(wsId));
   const { data: members = [] } = useQuery(memberListOptions(wsId));
   const { data: workspaceSkills = [] } = useQuery(skillListOptions(wsId));
 

@@ -2750,6 +2750,12 @@ func preserveProvidersFromProbe(unavailable map[string]string, demotable map[str
 	return preserve
 }
 
+// A machine may have only the retired CLI installed. The server omits it
+// when no user agent is bound. Keep discovery running for the first install.
+func bundledWorkBuddyOnly(runtimes []map[string]string) bool {
+	return len(runtimes) == 1 && runtimes[0]["type"] == "workbuddy" && runtimes[0]["profile_id"] == ""
+}
+
 // registerRuntimesForWorkspaceBatch registers one workspace against an already
 // detected built-in runtime payload.
 //
@@ -2812,7 +2818,7 @@ func (d *Daemon) registerRuntimesForWorkspaceBatchLocked(ctx context.Context, wo
 	if err != nil {
 		return nil, "", fmt.Errorf("register runtimes: %w", err)
 	}
-	if len(resp.Runtimes) == 0 && len(failedProfiles) == 0 {
+	if len(resp.Runtimes) == 0 && len(failedProfiles) == 0 && !bundledWorkBuddyOnly(runtimes) {
 		return nil, "", fmt.Errorf("register runtimes: empty response")
 	}
 	d.logger.Debug("register response", "workspace_id", workspaceID, "runtimes", len(resp.Runtimes), "repos", len(resp.Repos), "repos_version", resp.ReposVersion)
@@ -2858,7 +2864,7 @@ func (d *Daemon) registerBuiltinRuntimesForWorkspaceLocked(ctx context.Context, 
 	if err != nil {
 		return nil, fmt.Errorf("register builtin runtimes: %w", err)
 	}
-	if len(resp.Runtimes) == 0 {
+	if len(resp.Runtimes) == 0 && !bundledWorkBuddyOnly(runtimes) {
 		return nil, fmt.Errorf("register builtin runtimes: empty response")
 	}
 	d.logger.Debug("builtin register response", "workspace_id", workspaceID, "runtimes", len(resp.Runtimes))
@@ -4055,7 +4061,10 @@ func (d *Daemon) syncWorkspacesFromAPI(ctx context.Context, reconcileProfiles bo
 
 	// Keep a new desktop workspace available for discovery before the first CLI
 	// is installed. Never suppress server, profile or authentication failures.
-	awaitingFirstCLI := d.cfg.LaunchedBy == "desktop" && strings.HasPrefix(d.cfg.Profile, "desktop-") && len(d.agents()) == 0
+	available := d.agents()
+	_, bundled := available["workbuddy"]
+	awaitingFirstCLI := d.cfg.LaunchedBy == "desktop" && strings.HasPrefix(d.cfg.Profile, "desktop-") &&
+		(len(available) == 0 || (len(available) == 1 && bundled))
 	var registered int
 	var removed int
 	for id, name := range apiIDs {

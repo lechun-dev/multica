@@ -303,6 +303,7 @@ export function createEnDict(allowSignup: boolean): LandingDict {
         ],
         improvements: [
           "MissionOS reuses an existing CLI and valid sign-in. If prompted, sign in through your browser. The model list refreshes automatically.",
+          "Runtimes and agent creation now offer only the standalone WorkBuddy CLI. Agents already using the bundled CLI keep their settings.",
         ],
         fixes: [],
       },

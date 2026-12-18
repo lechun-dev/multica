@@ -7,9 +7,8 @@ import {
 } from "@multica/views/runtimes";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { runtimeDisplayLabel } from "@multica/core/runtimes";
-import { runtimeListOptions } from "@multica/core/runtimes/queries";
+import { visibleRuntimeListOptions } from "@multica/core/runtimes/queries";
 import { useDocumentTitle } from "@/hooks/use-document-title";
-import { WorkBuddyAction } from "../components/workbuddy-dialog";
 import { DshCliAction } from "../components/dsh-cli-dialog";
 import { DaemonRuntimeActions } from "../components/daemon-runtime-card";
 import { useDesktopRuntimeContext } from "../components/use-desktop-runtime-context";
@@ -18,7 +17,7 @@ export function RuntimeDetailPage() {
   const runtimeLabels = useRuntimeLabels();
   const { id } = useParams<{ id: string }>();
   const wsId = useWorkspaceId();
-  const { data: runtimes } = useQuery(runtimeListOptions(wsId));
+  const { data: runtimes } = useQuery(visibleRuntimeListOptions(wsId));
   const runtime = runtimes?.find((candidate) => candidate.id === id);
   const context = useDesktopRuntimeContext();
 
@@ -30,7 +29,7 @@ export function RuntimeDetailPage() {
       runtimeId={id}
       localDaemonId={context.localDaemonId}
       localMachineName={context.localMachineName}
-      localMachineLeadingActions={<><DshCliAction /><WorkBuddyAction /></>}
+      localMachineLeadingActions={<DshCliAction />}
       localMachineActions={<DaemonRuntimeActions />}
       hasLocalMachine
       bootstrapping={context.bootstrapping}
@@ -45,7 +44,7 @@ export function RuntimeSettingsPage() {
     runtimeId: string;
   }>();
   const wsId = useWorkspaceId();
-  const { data: runtimes } = useQuery(runtimeListOptions(wsId));
+  const { data: runtimes } = useQuery(visibleRuntimeListOptions(wsId));
   const runtime = runtimes?.find((candidate) => candidate.id === runtimeId);
 
   useDocumentTitle(runtime ? runtimeDisplayLabel(runtime, runtimeLabels) : "Runtime");

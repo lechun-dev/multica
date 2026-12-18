@@ -607,6 +607,11 @@ func (d *Daemon) providersMissingRuntimes() []string {
 			registered[rt.Provider] = struct{}{}
 		}
 		for name := range available {
+			// A successful registration may intentionally omit an unbound
+			// bundled CLI. Don't retry it on every discovery tick.
+			if _, sent := ws.builtinVersions[name]; name == "workbuddy" && sent {
+				continue
+			}
 			if _, ok := registered[name]; !ok {
 				missing[name] = struct{}{}
 			}
@@ -669,6 +674,11 @@ func (d *Daemon) convergeRuntimeRegistrations(ctx context.Context) {
 		}
 		var missing []string
 		for name := range detected {
+			// A successful registration may intentionally omit an unbound
+			// bundled CLI. Don't retry it on every discovery tick.
+			if _, sent := ws.builtinVersions[name]; name == "workbuddy" && sent {
+				continue
+			}
 			if _, ok := registered[name]; !ok {
 				missing = append(missing, name)
 			}

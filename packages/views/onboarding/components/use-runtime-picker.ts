@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isVisibleRuntime } from "@multica/core/runtimes";
 import { useWSEvent } from "@multica/core/realtime";
 import {
   runtimeKeys,
-  runtimeListOptions,
+  visibleRuntimeListOptions,
 } from "@multica/core/runtimes/queries";
 import type { AgentRuntime } from "@multica/core/types";
 
@@ -31,8 +32,8 @@ export function useRuntimePicker(wsId: string, wsSlug?: string): {
   const qc = useQueryClient();
 
   const { data: runtimes = [] } = useQuery({
-    ...runtimeListOptions(wsId, "me", wsSlug),
-    refetchInterval: (q) => (q.state.data?.length ? false : 2000),
+    ...visibleRuntimeListOptions(wsId, "me", wsSlug),
+    refetchInterval: (q) => (q.state.data?.some(isVisibleRuntime) ? false : 2000),
   });
 
   const handleDaemonEvent = useCallback(() => {

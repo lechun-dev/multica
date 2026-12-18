@@ -16,7 +16,7 @@ import type {
   RuntimeModelThinkingLevel,
   WorkspaceRuntimeModel,
 } from "@multica/core/types";
-import { RUNTIME_PROFILE_RUNTIME_TYPES } from "@multica/core/types";
+import { SELECTABLE_RUNTIME_TYPES } from "@multica/core/types";
 import { providerDisplayName } from "@multica/core/runtimes";
 import { Badge } from "@multica/ui/components/ui/badge";
 import { Button } from "@multica/ui/components/ui/button";
@@ -110,7 +110,7 @@ export function RuntimeModelsTab() {
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<RuntimeModelDraft>(EMPTY_DRAFT);
 
-  const runtimeItems = useMemo(() => RUNTIME_PROFILE_RUNTIME_TYPES
+  const runtimeItems = useMemo(() => SELECTABLE_RUNTIME_TYPES
       .filter((type) => !["qwenpaw", "mcode", "zeroclaw"].includes(type))
       .map((value) => ({ value, label: providerDisplayName(value, runtimeLabels) }))
       .sort((a, b) => a.label.localeCompare(b.label)),
@@ -121,9 +121,10 @@ export function RuntimeModelsTab() {
     { value: ALL_RUNTIMES, label: t(($) => $.runtime_models.all_runtimes) },
     ...runtimeItems,
   ];
-  const visibleModels = filter === ALL_RUNTIMES
-    ? models
-    : models.filter((model) => model.runtime_provider === filter);
+  const visibleModels = models.filter((model) =>
+    model.runtime_provider !== "workbuddy" &&
+    (filter === ALL_RUNTIMES || model.runtime_provider === filter),
+  );
 
   const dialogOpen = creating || editing !== null;
   const isSaving = createModel.isPending || updateModel.isPending;

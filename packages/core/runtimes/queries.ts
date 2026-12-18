@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../api";
+import { visibleRuntimes } from "./access";
 
 export const runtimeKeys = {
   all: (wsId: string) => ["runtimes", wsId] as const,
@@ -58,4 +59,10 @@ export function runtimeListOptions(wsId: string, owner?: "me", wsSlug?: string) 
     queryKey: owner === "me" ? runtimeKeys.listMine(wsId) : runtimeKeys.list(wsId),
     queryFn: () => api.listRuntimes({ workspace_id: wsId, owner }, wsSlug),
   });
+}
+
+// Select only for management and creation. The query key and the cached
+// response are shared with agent details and running tasks.
+export function visibleRuntimeListOptions(...args: Parameters<typeof runtimeListOptions>) {
+  return { ...runtimeListOptions(...args), select: visibleRuntimes };
 }

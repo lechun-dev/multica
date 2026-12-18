@@ -303,6 +303,7 @@ export function createZhDict(allowSignup: boolean): LandingDict {
         ],
         improvements: [
           "优先使用已安装的 CLI 和有效登录。需要授权时，按提示在浏览器中登录，完成后自动刷新模型列表。",
+          "运行时列表和新建智能体只提供独立版 WorkBuddy。已绑定旧版内置 CLI 的智能体保留原有配置。",
         ],
         fixes: [],
       },
