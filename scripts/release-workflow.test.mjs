@@ -113,6 +113,18 @@ test("Windows upgrade checks accept an absent uninstall key but keep registry er
   assert.match(checks, /if \(\$entries\.Count -ne 1/);
 });
 
+test("Windows diagnostic builds compare both installers without publishing or relaxing exit checks", () => {
+  const diagnostic = readFileSync(".github/workflows/windows-upgrade-diagnostics.yml", "utf8");
+  assert.match(diagnostic, /contents: read/);
+  assert.match(diagnostic, /--win --x64 --publish never/);
+  assert.doesNotMatch(diagnostic, /contents: write|upload-artifact|--arm64|continue-on-error/);
+  assert.equal(diagnostic.match(/test-windows-upgrade\.ps1 -Arch x64/g)?.length, 2);
+  const checks = readFileSync("scripts/test-windows-upgrade.ps1", "utf8");
+  assert.match(checks, /Invoke-Setup 'duplicate registration' .*\$update 2/);
+  assert.match(checks, /Invoke-Setup 'duplicate profile' .*\$update 2/);
+  assert.match(checks, /if \(\$process.ExitCode -ne \$Expected\).*?Show-SetupCrash.*?throw /s);
+});
+
 function desktopScript(name) {
   const step = desktop.split(`      - name: ${name}\n`)[1].split("\n      - name:")[0];
   return step.split("        run: |\n")[1];

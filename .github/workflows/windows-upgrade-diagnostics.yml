@@ -1,0 +1,96 @@
+name: Windows x64 upgrade diagnostics
+run-name: Windows x64 diagnostics ${{ inputs.control }} and ${{ inputs.candidate }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      control:
+        description: Published stable tag for comparison
+        required: true
+        type: string
+      candidate:
+        description: Stable tag to build locally on the runner
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CONTROL: ${{ inputs.control }}
+      RELEASE_TAG: ${{ inputs.candidate }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Keep the current diagnostic script and select the tagged source
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tag in "$CONTROL" "$RELEASE_TAG"; do
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            git merge-base --is-ancestor "refs/tags/$tag" HEAD
+          done
+          cp scripts/test-windows-upgrade.ps1 "$RUNNER_TEMP/diagnostic.ps1"
+          git checkout --detach "refs/tags/$RELEASE_TAG"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.26.x
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      - run: pnpm install --frozen-lockfile
+      - name: Build Windows x64 only
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm --filter @multica/desktop package:lechun -- --win --x64 --publish never
+
+      - name: Verify the published control and the two pre-rename fixtures
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/diagnostic.ps1" scripts/test-windows-upgrade.ps1
+          file="MissionOS-${CONTROL#v}-windows-x64.exe"
+          cd apps/desktop/dist
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$CONTROL" \
+            --jq ".assets[] | select(.name == \"$file\") | .digest")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh release download "$CONTROL" --repo "$GITHUB_REPOSITORY" --pattern "$file"
+          echo "${digest#sha256:}  $file" | sha256sum --check -
+          cd "$RUNNER_TEMP"
+          fetch_fixture() {
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$2" > "$1.exe"
+            echo "$3  $1.exe" | sha256sum --check -
+          }
+          fetch_fixture legacy 860114459 9143e2d4b80a72912dca9164c4fb553a2e7806ec39e17a5a3a49cb24609e0d50
+          fetch_fixture current 863318030 80f295280b892339ca53b30b7d85d5808312559fdacc4691ff243303b631bf08
+
+      - name: Test the published installer
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+          RELEASE_TAG: ${{ inputs.control }}
+        shell: pwsh
+        run: ./scripts/test-windows-upgrade.ps1 -Arch x64
+      - name: Test the candidate on the same runner after a clean uninstall
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        shell: pwsh
+        run: ./scripts/test-windows-upgrade.ps1 -Arch x64

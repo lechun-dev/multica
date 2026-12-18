@@ -27,9 +27,37 @@ $currentData = "$env:APPDATA\Multica Lechun"
 $marker = "$currentData\.use-multica-profile"
 $shell = New-Object -ComObject WScript.Shell
 
-function Invoke-Setup([string]$File, [string[]]$Options, [int]$Expected = 0) {
+function Show-SetupCrash([datetime]$Since) {
+  # Windows logs event 1000 asynchronously. Do not print raw event messages,
+  # command lines, profile paths or memory dumps on a public build.
+  try {
+    Start-Sleep -Seconds 5
+    $filter = @{ LogName = 'Application'; Id = 1000; StartTime = $Since }
+    foreach ($event in Get-WinEvent -FilterHashtable $filter -MaxEvents 8 -ErrorAction Stop) {
+      $fields = @{}
+      foreach ($field in ([xml]$event.ToXml()).Event.EventData.Data) {
+        $fields[$field.Name] = $field.InnerText
+      }
+      Write-Host ("Crash app={0} module={1} version={2} code={3} offset={4} pid={5}" -f
+        $fields.AppName, $fields.ModuleName, $fields.ModuleVersion,
+        $fields.ExceptionCode, $fields.FaultingOffset, $fields.ProcessId)
+    }
+  } catch {
+    Write-Host 'No Windows application crash details available.'
+  }
+}
+
+function Invoke-Setup([string]$Stage, [string]$File, [string[]]$Options, [int]$Expected = 0) {
+  $hash = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash
+  Write-Host "[$version / $Stage] file=$(Split-Path -Leaf $File) sha256=$hash expected=$Expected"
+  $started = Get-Date
   $process = Start-Process -FilePath $File -ArgumentList $Options -Wait -PassThru
-  if ($process.ExitCode -ne $Expected) { throw "$File returned $($process.ExitCode), expected $Expected" }
+  Write-Host ("[{0} / {1}] pid=0x{2:X} exit=0x{3:X8} elapsed={4:N1}s" -f
+    $version, $Stage, $process.Id, $process.ExitCode, ((Get-Date) - $started).TotalSeconds)
+  if ($process.ExitCode -ne $Expected) {
+    Show-SetupCrash $started
+    throw "[$version / $Stage] $File returned $($process.ExitCode), expected $Expected"
+  }
 }
 
 function Get-InstallEntries {
@@ -70,25 +98,25 @@ function Assert-Installation([bool]$Migrated) {
   return $directory
 }
 
-function Remove-TestInstall([string]$Directory) {
-  Invoke-Setup "$Directory\Uninstall $brand.exe" @('/currentuser', '/S')
+function Remove-TestInstall([string]$Directory, [string]$Stage) {
+  Invoke-Setup "$Stage uninstall" "$Directory\Uninstall $brand.exe" @('/currentuser', '/S')
   if (@(Get-InstallEntries).Count) { throw 'Uninstall left registered applications' }
 }
 
 if (@(Get-InstallEntries).Count -or (Test-Path $legacyData) -or (Test-Path $currentData)) {
   throw 'Refusing to test with existing installations or profiles'
 }
-Invoke-Setup $installer.FullName @('/S')
+Invoke-Setup 'fresh install' $installer.FullName @('/S')
 $installed = Assert-Installation $false
 if ($preview) { return }
-Remove-TestInstall $installed
+Remove-TestInstall $installed 'fresh'
 
 $update = @('--updated', '/S')
 foreach ($baseline in 'legacy.exe', 'current.exe') {
   $legacy = $baseline -eq 'legacy.exe'
   $id = if ($legacy) { $legacyId } else { $currentId }
   $data = if ($legacy) { $legacyData } else { $currentData }
-  Invoke-Setup "$env:RUNNER_TEMP\$baseline" @('/S')
+  Invoke-Setup "$baseline install baseline" "$env:RUNNER_TEMP\$baseline" @('/S')
   $original = Get-ItemPropertyValue "HKCU:\Software\$id" InstallLocation
   New-Item -ItemType Directory -Path $data | Out-Null
   Set-Content "$data\upgrade-test.txt" $baseline
@@ -98,7 +126,7 @@ foreach ($baseline in 'legacy.exe', 'current.exe') {
     $registration = "HKCU:\Software\$currentId"
     New-Item -Path $registration | Out-Null
     New-ItemProperty -Path $registration -Name InstallLocation -Value "$env:RUNNER_TEMP\other" | Out-Null
-    Invoke-Setup $installer.FullName $update 2
+    Invoke-Setup 'duplicate registration' $installer.FullName $update 2
     if (!(Test-Path "$uninstall\$legacyId") -or (Test-Path $marker) -or
         (Get-ItemPropertyValue $registration InstallLocation) -ne "$env:RUNNER_TEMP\other") {
       throw 'Conflicting installations were modified'
@@ -108,7 +136,7 @@ foreach ($baseline in 'legacy.exe', 'current.exe') {
     # Conflicting profiles must fail before the old uninstaller runs.
     New-Item -ItemType Directory -Path $currentData | Out-Null
     Set-Content "$currentData\conflict-test.txt" 'preserve'
-    Invoke-Setup $installer.FullName $update 2
+    Invoke-Setup 'duplicate profile' $installer.FullName $update 2
     if (!(Test-Path "$original\Multica.exe") -or !(Test-Path "$uninstall\$legacyId") -or
         (Test-Path $marker) -or (Get-Content "$currentData\conflict-test.txt") -ne 'preserve') {
       throw 'Profile conflict modified the original installation'
@@ -119,13 +147,13 @@ foreach ($baseline in 'legacy.exe', 'current.exe') {
 
   # Reapply the same artifact to exercise both migration and later updates.
   foreach ($attempt in 1, 2) {
-    Invoke-Setup $installer.FullName $update
+    Invoke-Setup "$baseline upgrade $attempt" $installer.FullName $update
     $installed = Assert-Installation $legacy
     if ($installed -ine $original -or (Get-Content "$data\upgrade-test.txt") -ne $baseline) {
       throw "Failed to preserve $baseline installation and profile on attempt $attempt"
     }
   }
-  Remove-TestInstall $installed
+  Remove-TestInstall $installed $baseline
   Remove-Item -LiteralPath "$data\upgrade-test.txt"
   [IO.Directory]::Delete($data)
   if ($legacy) {
