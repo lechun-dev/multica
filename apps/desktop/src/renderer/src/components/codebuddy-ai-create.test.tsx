@@ -87,3 +87,41 @@ it.each(["windows", "macos"])("gates the AI creation page on %s until the select
   fireEvent.click(begin);
   expect(start).toHaveBeenCalledWith("cb", "");
 });
+
+it("installs the first local CLI, signs in and starts AI creation with a registered runtime only", async () => {
+  runtimes = [];
+  const install = vi.fn(async () => {
+    runtimes = [local];
+    return { ok: true };
+  });
+  const manage = vi.fn(async (action: string) => ({
+    state: !runtimes.length ? "cli_missing" : action === "cli-login" ? "cli_detected" : "cli_login",
+  }));
+  vi.stubGlobal("desktopAPI", { appInfo: { os: "windows" } });
+  vi.stubGlobal("daemonAPI", {
+    codeBuddyCli: manage, installCodeBuddy: install,
+    getStatus: async () => ({ state: "running", daemonId: "here" }),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <I18nProvider locale="zh-Hans" resources={RESOURCES}>
+        <CodeBuddyProvider><AiCreateAgentPage /></CodeBuddyProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+  const picker = await screen.findByRole("button", { name: /暂无可用运行时/ });
+  await waitFor(() => expect(picker).toBeEnabled());
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole("button", { name: /WorkBuddy/i }));
+  const dialog = await screen.findByRole("dialog", { name: "安装 WorkBuddy CLI" });
+  expect(screen.getByText("开始对话")).toBeDisabled();
+  expect(models).not.toHaveBeenCalled();
+  expect(install).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByText("安装并授权"));
+  await waitFor(() => expect(manage).toHaveBeenCalledWith("cli-login"));
+  expect(install).toHaveBeenCalledWith("native");
+  await waitFor(() => expect(models).toHaveBeenCalledWith("cb"));
+  expect(models.mock.calls.every(([id]) => id === "cb")).toBe(true);
+  fireEvent.click(screen.getByText("开始对话"));
+  expect(start).toHaveBeenCalledWith("cb", "");
+});

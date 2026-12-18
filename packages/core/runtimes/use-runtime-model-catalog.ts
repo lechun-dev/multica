@@ -11,15 +11,16 @@ export function useRuntimeModelCatalog(
   runtimeId: string | null,
   runtimeOnline: boolean,
   runtimeProvider: string | undefined,
+  liveCodeBuddy = false,
 ) {
   // 2026-10-09 coder(lq): Default picker opens must stay usable from configured/cache catalogs; live daemon discovery is best-effort background refresh.
   // Bypass server snapshots and configured-only responses for WorkBuddy so
   // that the picker requests the currently connected WorkBuddy catalog.
   const discovery = useQuery({
     ...runtimeModelsOptions(runtimeOnline ? runtimeId : null, {
-      force: runtimeProvider === "workbuddy",
+      force: runtimeProvider === "workbuddy" || (runtimeProvider === "codebuddy" && liveCodeBuddy),
     }),
-    meta: { runtimeProvider },
+    meta: { runtimeProvider, liveCodeBuddy },
   });
   // 2026-10-09 coder(lq): Fetch configuration independently so slow/failed
   // discovery and offline runtimes never hide the workspace's configured list.

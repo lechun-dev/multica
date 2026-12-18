@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hasNpmOnPath, installCodeBuddyCli } from "./codebuddy-install";
+import { hasNpmOnPath, installCodeBuddyWithNpm } from "./codebuddy-install";
 
 const exec = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({ execFile: exec }));
@@ -34,7 +34,7 @@ describe("CodeBuddy CLI install", () => {
   it("runs the official global npm install and reports success", async () => {
     const env = { PATH: npmDir() };
     exec.mockImplementation((_cmd, _args, _options, done) => done(null, "", ""));
-    await expect(installCodeBuddyCli(env, "win32")).resolves.toEqual({ ok: true });
+    await expect(installCodeBuddyWithNpm(env, "win32")).resolves.toEqual({ ok: true });
     expect(exec).toHaveBeenCalledWith(
       "npm",
       expect.arrayContaining(["install", "-g", "@tencent-ai/codebuddy-code"]),
@@ -44,11 +44,11 @@ describe("CodeBuddy CLI install", () => {
   });
 
   it("distinguishes a missing npm, timeout and install failure", async () => {
-    await expect(installCodeBuddyCli({ PATH: "" }, "win32")).resolves.toEqual({ ok: false, reason: "npm_missing" });
+    await expect(installCodeBuddyWithNpm({ PATH: "" }, "win32")).resolves.toEqual({ ok: false, reason: "npm_missing" });
     const env = { PATH: npmDir() };
     exec.mockImplementationOnce((_cmd, _args, _options, done) => done(Object.assign(new Error("timeout"), { killed: true }), "", ""));
-    await expect(installCodeBuddyCli(env, "win32")).resolves.toEqual({ ok: false, reason: "timeout" });
+    await expect(installCodeBuddyWithNpm(env, "win32")).resolves.toEqual({ ok: false, reason: "timeout" });
     exec.mockImplementationOnce((_cmd, _args, _options, done) => done(new Error("failed"), "", ""));
-    await expect(installCodeBuddyCli(env, "win32")).resolves.toEqual({ ok: false, reason: "install_failed" });
+    await expect(installCodeBuddyWithNpm(env, "win32")).resolves.toEqual({ ok: false, reason: "install_failed" });
   });
 });

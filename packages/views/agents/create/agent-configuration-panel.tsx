@@ -74,7 +74,7 @@ export function AgentConfigurationPanel({
   );
   const selectedRuntime =
     runtimes.find((runtime) => runtime.id === draft.runtimeId) ?? null;
-  const issue = useCreationRuntimeIssue(selectedRuntime);
+  const issue = useCreationRuntimeIssue(selectedRuntime, draft.runtimeId);
   const set = <K extends keyof AgentDraft>(key: K, value: AgentDraft[K]) =>
     onChange({ ...draft, [key]: value });
   const otherMembers = members.filter(
@@ -206,6 +206,7 @@ export function AgentConfigurationPanel({
                 runtimesLoading={runtimesLoading}
                 members={members}
                 currentUserId={currentUserId}
+                allowSetup={!onRuntimeSelect}
                 selectedRuntimeId={draft.runtimeId}
                 onSelect={handleRuntimeSelect}
                 disabled={runtimeLocked}
@@ -221,6 +222,7 @@ export function AgentConfigurationPanel({
             </div>
             <ModelDropdown
               accessIssue={issue}
+              creationRuntime={selectedRuntime}
               runtimeProvider={selectedRuntime?.provider}
               runtimeId={selectedRuntime?.id ?? null}
               runtimeOnline={selectedRuntime?.status === "online"}

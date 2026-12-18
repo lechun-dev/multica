@@ -1,0 +1,94 @@
+name: Sync main to GitLab
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: gitlab-main-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ !github.event.repository.fork && !github.event.deleted && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: gitlab-main-sync
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_CONFIG_NOSYSTEM: "1"
+      GIT_CONFIG_GLOBAL: /dev/null
+    steps:
+      - name: Read public main without checking out files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet --bare "$RUNNER_TEMP/source.git"
+          cd "$RUNNER_TEMP/source.git"
+          # Queued events may be coalesced or run out of order. Fetch the current tip.
+          git fetch --quiet --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || {
+            echo "::error::The triggering commit is no longer on main."
+            exit 1
+          }
+
+      - name: Check private HTTPS endpoint without credentials
+        shell: bash
+        env:
+          TARGET_URL: ${{ secrets.SYNC_REPOSITORY_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/([A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.git$ ]] || {
+            echo "::error::Expected a clean HTTPS repository URL ending in .git."
+            exit 1
+          }
+          status=$(curl -q --silent --output /dev/null --write-out '%{http_code}' \
+            --connect-timeout 10 --max-time 30 "$TARGET_URL/info/refs?service=git-upload-pack") || {
+            echo "::error::Cannot reach the destination over HTTPS."
+            exit 1
+          }
+          [[ "$status" == 401 ]] || {
+            echo "::error::Expected a private repository authentication challenge."
+            exit 1
+          }
+
+      - name: Fast-forward existing main and verify its SHA
+        shell: bash
+        env:
+          TARGET_URL: ${{ secrets.SYNC_REPOSITORY_URL }}
+          SYNC_TOKEN: ${{ secrets.SYNC_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source.git"
+          : "${SYNC_TOKEN:?Missing environment write token}"
+          # Keep the token out of URLs, arguments, files and public logs.
+          target_git() {
+            git -c http.followRedirects=false -c credential.helper= \
+              -c 'credential.helper=!f() { if test "$1" = get; then printf "username=oauth2\npassword=%s\n" "$SYNC_TOKEN"; fi; }; f' \
+              "$@" 2>/dev/null
+          }
+          read_main() {
+            target_git ls-remote --exit-code --refs "$TARGET_URL" refs/heads/main | cut -f1
+          }
+          source_sha=$(git rev-parse 'FETCH_HEAD^{commit}')
+          before=$(read_main) || {
+            echo "::error::Cannot read the existing destination main."
+            exit 1
+          }
+          if [[ "$before" != "$source_sha" ]]; then
+            git merge-base --is-ancestor "$before" "$source_sha" 2>/dev/null || {
+              echo "::error::Destination main has independent commits. Manual review required."
+              exit 1
+            }
+            target_git push --quiet --no-follow-tags "$TARGET_URL" "$source_sha:refs/heads/main" >/dev/null || {
+              echo "::error::Fast-forward push rejected."
+              exit 1
+            }
+          fi
+          after=$(read_main) && [[ "$after" == "$source_sha" ]] || {
+            echo "::error::Destination main verification failed."
+            exit 1
+          }
+          echo "Verified main at $source_sha"

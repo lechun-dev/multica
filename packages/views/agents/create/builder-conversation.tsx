@@ -63,7 +63,7 @@ export function BuilderSetup({
   banner?: ReactNode;
 }) {
   const { t } = useT("agents");
-  const issue = useCreationRuntimeIssue(selectedRuntime);
+  const issue = useCreationRuntimeIssue(selectedRuntime, draft.runtimeId);
   const hasOnline = runtimes.some(
     (runtime) =>
       runtime.status === "online" &&
@@ -89,6 +89,7 @@ export function BuilderSetup({
             runtimesLoading={runtimesLoading}
             members={members}
             currentUserId={currentUserId}
+            allowSetup
             selectedRuntimeId={draft.runtimeId}
             onSelect={(runtimeId) => {
               if (runtimeId !== draft.runtimeId) {
@@ -98,6 +99,7 @@ export function BuilderSetup({
           />
           <ModelDropdown
             accessIssue={issue}
+            creationRuntime={selectedRuntime}
             runtimeProvider={selectedRuntime?.provider}
             runtimeId={selectedRuntime?.id ?? null}
             runtimeOnline={selectedRuntime?.status === "online"}
@@ -112,7 +114,7 @@ export function BuilderSetup({
           </div>
         )}
         <div className="mt-6 flex justify-end">
-          {hasOnline ? (
+          {hasOnline || (!!issue && !selectedRuntime) ? (
             <Button
               onClick={onStart}
               disabled={starting || !!issue || selectedRuntime?.status !== "online"}

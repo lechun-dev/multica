@@ -422,11 +422,29 @@ func (d *Daemon) dwsRetryHandler() http.HandlerFunc {
 	}
 }
 
+// Only the local Desktop profile may request a rescan. No command or
+// installation path is accepted over the loopback connection.
+func (d *Daemon) runtimeDiscoveryHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if d.cfg.LaunchedBy != "desktop" || d.cfg.Profile == "" || r.Header.Get("X-Mission-Profile") != d.cfg.Profile || r.Header.Get("Origin") != "" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		d.kickAgentDiscovery()
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
 // serveHealth runs the health HTTP server on the given listener.
 // Blocks until ctx is cancelled.
 func (d *Daemon) serveHealth(ctx context.Context, ln net.Listener, startedAt time.Time) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", d.healthHandler(startedAt))
+	mux.HandleFunc("/runtimes/discover", d.runtimeDiscoveryHandler())
 	mux.HandleFunc("/shutdown", d.shutdownHandler())
 	mux.HandleFunc("/dws/retry", d.dwsRetryHandler())
 	mux.HandleFunc("/repo/checkout", d.repoCheckoutHandler())

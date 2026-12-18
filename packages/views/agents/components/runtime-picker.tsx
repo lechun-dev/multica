@@ -3,7 +3,7 @@
 import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Cloud, Loader2, Lock, Search } from "lucide-react";
-import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
+import { useLocalRuntimeIssue, useLocalRuntimeAccesses } from "../../platform/local-runtime-access";
 import { ProviderLogo } from "../../runtimes/components/provider-logo";
 import { ActorAvatar } from "../../common/actor-avatar";
 import {
@@ -49,6 +49,7 @@ export function RuntimePicker({
   selectedRuntimeId,
   onSelect,
   disabled = false,
+  allowSetup = false,
 }: {
   runtimes: RuntimeDevice[];
   runtimesLoading?: boolean;
@@ -59,6 +60,7 @@ export function RuntimePicker({
   /** Blocks opening the picker while the selection cannot be honoured yet
    *  (e.g. a builder reply or a runtime rebind is in flight). */
   disabled?: boolean;
+  allowSetup?: boolean;
 }) {
   const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
@@ -70,6 +72,23 @@ export function RuntimePicker({
     if (!ownerId) return null;
     return members.find((m) => m.user_id === ownerId) ?? null;
   };
+
+  const accesses = useLocalRuntimeAccesses();
+  const setups = allowSetup ? accesses.flatMap(({ setup, daemonId, provider, issue }) => {
+    if (!setup) return [];
+    const registered = runtimes.find(runtime => runtime.daemon_id === daemonId &&
+      runtime.provider === provider && runtime.runtime_mode === "local" &&
+      !runtime.profile_id && runtime.status === "online" &&
+      isRuntimeUsableForUser(runtime, currentUserId));
+    return [{ ...setup, provider, registered, label: issue?.label ?? setup.registering.label }];
+  }) : [];
+  const pending = setups.find(setup => setup.key === selectedRuntimeId);
+  const available = setups.filter(setup => !setup.registered &&
+    setup.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const registeredId = pending?.registered?.id;
+  useEffect(() => {
+    if (registeredId && !disabled) onSelect(registeredId);
+  }, [registeredId, disabled, onSelect]);
 
   const hasOtherRuntimes = runtimes.some((r) => r.owner_id !== currentUserId);
 
@@ -169,7 +188,7 @@ export function RuntimePicker({
         }}
       >
         <PopoverTrigger
-          disabled={disabled || (runtimes.length === 0 && !runtimesLoading)}
+          disabled={disabled || (runtimes.length === 0 && !setups.length && !runtimesLoading)}
           className="flex w-full min-w-0 items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 mt-1.5 text-left text-body transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
         >
           {runtimesLoading ? (
@@ -189,7 +208,7 @@ export function RuntimePicker({
                   ? t(($) => $.create_dialog.runtime_loading)
                   : selectedRuntime
                     ? runtimeDisplayName(selectedRuntime, runtimeLabels)
-                    : t(($) => $.create_dialog.runtime_none)}
+                    : pending?.name ?? t(($) => $.create_dialog.runtime_none)}
               </span>
               {selectedRuntime?.runtime_mode === "cloud" && (
                 <span className="shrink-0 rounded-xs bg-info/10 px-1.5 py-0.5 text-caption font-medium text-info">
@@ -228,7 +247,20 @@ export function RuntimePicker({
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {machines.length === 0 ? (
+            {available.map(setup => (
+              <button type="button" key={setup.key}
+                className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-body hover:bg-accent/50"
+                onClick={() => {
+                  onSelect(setup.key);
+                  setup.onSelect?.();
+                  setOpen(false);
+                }}>
+                <ProviderLogo provider={setup.provider} className="size-4 shrink-0" />
+                <span className="font-medium">{setup.name}</span>
+                <span className="text-caption text-muted-foreground">{setup.label}</span>
+              </button>
+            ))}
+            {machines.length === 0 && !available.length ? (
               <div className="px-3 py-6 text-center text-caption text-muted-foreground">
                 {t(($) => $.create_dialog.runtime_no_results)}
               </div>

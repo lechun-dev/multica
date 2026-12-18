@@ -132,6 +132,11 @@ var probeAgentCLIs = func() map[string]AgentEntry {
 				Model:   strings.TrimSpace(os.Getenv(modelEnv)),
 			}, true
 		}
+		if defaultCmd == "codebuddy" {
+			if path, ok := installedCodeBuddy(cmd); ok {
+				return AgentEntry{Path: path, Command: cmd, Model: strings.TrimSpace(os.Getenv(modelEnv))}, true
+			}
+		}
 		// The shell fallback only rescues bare command names. An operator
 		// who pinned MULTICA_*_PATH to an absolute or relative path that
 		// doesn't exist should hard-miss, not silently get a different

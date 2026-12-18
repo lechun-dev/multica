@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { RuntimeAccessIssue } from "../../platform/local-runtime-access";
+import { useLocalCodeBuddy, type RuntimeAccessIssue } from "../../platform/local-runtime-access";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { ChevronDown, Cpu, Loader2, Plus, Check, Info } from "lucide-react";
 import { useRuntimeModelCatalog } from "@multica/core/runtimes";
-import type { RuntimeModel } from "@multica/core/types";
+import type { RuntimeDevice, RuntimeModel } from "@multica/core/types";
 import {
   Popover,
   PopoverTrigger,
@@ -31,6 +31,7 @@ import { useT } from "../../i18n";
 // needs when their runtime could not enumerate anything (MUL-6606).
 export function ModelDropdown({
   accessIssue,
+  creationRuntime,
   runtimeId,
   runtimeProvider,
   runtimeOnline,
@@ -38,6 +39,7 @@ export function ModelDropdown({
   onChange,
   disabled,
 }: {
+  creationRuntime?: RuntimeDevice | null;
   accessIssue?: RuntimeAccessIssue | null;
   runtimeId: string | null;
   runtimeProvider: string | undefined;
@@ -51,7 +53,10 @@ export function ModelDropdown({
   const [search, setSearch] = useState("");
 
   const workspaceId = useWorkspaceId();
-  const modelsQuery = useRuntimeModelCatalog(workspaceId, accessIssue ? null : runtimeId, runtimeOnline && !accessIssue, runtimeProvider);
+  const liveCodeBuddy = useLocalCodeBuddy(creationRuntime);
+  const modelsQuery = useRuntimeModelCatalog(
+    workspaceId, accessIssue ? null : runtimeId, runtimeOnline && !accessIssue, runtimeProvider, liveCodeBuddy,
+  );
 
   const supported = modelsQuery.supported;
   const models = modelsQuery.models;

@@ -125,7 +125,7 @@ function makeDuplicateSource(runtimeId: string): Agent {
   };
 }
 
-function renderDialog(runtimes: RuntimeDevice[], template?: Agent) {
+function renderDialog(runtimes: RuntimeDevice[], template?: Agent, setup = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -137,7 +137,12 @@ function renderDialog(runtimes: RuntimeDevice[], template?: Agent) {
         <WorkspaceSlugProvider slug="test-ws">
         <NavigationProvider value={navigationStub}>
           <LocalRuntimeAccess.Provider value={{
-            daemonId: "here", provider: "workbuddy", issue: { label: "Pending", control: "Sign in" },
+            daemonId: "here", provider: setup ? "codebuddy" : "workbuddy",
+            setup: setup ? {
+              key: "setup:codebuddy:here", name: "WorkBuddy",
+              registering: { label: "Waiting", control: "Refresh" },
+            } : undefined,
+            issue: { label: "Pending", control: "Sign in" },
             creationIssue: { label: "Pending", control: "Authorize CLI" },
           }}>
             <CreateAgentDialog
@@ -167,6 +172,15 @@ describe("CreateAgentDialog runtime visibility gate", () => {
   afterEach(() => {
     cleanup();
     document.body.innerHTML = "";
+  });
+
+  it("offers standalone CodeBuddy setup before a first runtime exists without submitting a temporary ID", async () => {
+    const { onCreate } = renderDialog([], undefined, true);
+    fireEvent.click(screen.getByText("No runtime available"));
+    fireEvent.click(await screen.findByRole("button", { name: /WorkBuddy/ }));
+    expect(await screen.findByText("Authorize CLI")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(onCreate).not.toHaveBeenCalled();
   });
 
   it("blocks creation while the local CLI needs authorization", () => {

@@ -70,6 +70,7 @@ func newAgentCommandLogArgs(invocationArgs []string, trustedPositionals ...trust
 // The zero Command is a bare executable with no prefix, which is what every
 // built-in runtime uses.
 type Command struct {
+	LiveCodeBuddyModels bool     // Desktop sign-in can change accounts without changing the CLI path.
 	WorkBuddyCandidates []string // Local executable paths in preference order for built-in WorkBuddy only.
 	WorkBuddyDesktopDir string   // Only set for built-in WorkBuddy discovery.
 	// Path is the executable to spawn — a PATH lookup name or an absolute path.

@@ -28,6 +28,7 @@ function runNpm(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; timedOut: boolean }> {
   return new Promise((resolve) => {
     execFile(
@@ -37,6 +38,7 @@ function runNpm(
         env,
         windowsHide: true,
         timeout: timeoutMs,
+        signal,
         maxBuffer: 4 * 1024 * 1024,
         shell: platform === "win32",
       },
@@ -52,14 +54,16 @@ function runNpm(
   });
 }
 
-export async function installCodeBuddyCli(
+export async function installCodeBuddyWithNpm(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
+  signal?: AbortSignal,
 ): Promise<CodeBuddyInstallResult> {
   if (!hasNpmOnPath(env, platform)) {
     return { ok: false, reason: "npm_missing" };
   }
-  const result = await runNpm(env, platform, INSTALL_TIMEOUT_MS);
+  const result = await runNpm(env, platform, INSTALL_TIMEOUT_MS, signal);
+  if (signal?.aborted) return { ok: false, reason: "cancelled" };
   if (result.ok) return { ok: true };
   return { ok: false, reason: result.timedOut ? "timeout" : "install_failed" };
 }

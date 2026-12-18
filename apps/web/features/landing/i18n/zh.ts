@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.32",
+        date: "2026-12-18",
+        title: "WorkBuddy 支持免 npm 安装",
+        changes: [],
+        features: [
+          "在「运行时」或创建智能体时选择 WorkBuddy，即可按需下载并安装独立的 CodeBuddy CLI。macOS、Linux 和 Windows x64 无需预装 Node.js 或 npm。",
+        ],
+        improvements: [
+          "优先使用已安装的 CLI 和有效登录。需要授权时，按提示在浏览器中登录，完成后自动刷新模型列表。",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.31",
         date: "2026-12-18",
         title: "WorkBuddy 入口和 Windows 自动更新",

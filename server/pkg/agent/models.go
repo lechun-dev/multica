@@ -240,6 +240,9 @@ func ListModels(ctx context.Context, providerType string, runtimeCmd Command) (C
 			return discovered(discoverOpenclawAgents(ctx, runtimeCmd))
 		})
 	case "codebuddy":
+		if runtimeCmd.LiveCodeBuddyModels {
+			return discoverCodebuddyModels(ctx, runtimeCmd)
+		}
 		// discoverCodebuddyModels owns the thinking annotation too, so the one
 		// `--help` capture feeds both catalogs. Annotating out here would run
 		// the command a second time (MUL-5549).

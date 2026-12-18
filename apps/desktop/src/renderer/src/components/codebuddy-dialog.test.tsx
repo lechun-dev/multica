@@ -107,17 +107,58 @@ describe("CodeBuddy CLI during agent creation", () => {
     expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
   });
 
-  it("does not prompt to sign in when the CodeBuddy CLI is missing", async () => {
+  it("offers native setup and keeps a retry button after dismissal", async () => {
     codeBuddy.mockResolvedValue({ state: "cli_missing" });
     show(
       <CodeBuddyProvider>
         <Creation />
       </CodeBuddyProvider>,
     );
-    expect(await screen.findByText(/未找到 WorkBuddy CLI/)).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByRole("dialog", { name: "安装 WorkBuddy CLI" })).toHaveTextContent("腾讯官方 CodeBuddy CLI");
+    fireEvent.click(screen.getByRole("button", { name: "暂不授权" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("model")).toHaveTextContent("安装并授权");
+    expect(install).not.toHaveBeenCalled();
+    expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
     expect(screen.getByText("创建并打开")).toBeDisabled();
     expect(screen.queryByText("去授权")).toBeNull();
+  });
+
+  it("reuses existing credentials after native setup without opening sign-in", async () => {
+    codeBuddy.mockResolvedValueOnce({ state: "cli_missing" })
+      .mockResolvedValue({ state: "cli_detected", modelCount: 3 });
+    show(<CodeBuddyProvider><Creation /></CodeBuddyProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "安装并授权" }));
+    await waitFor(() => expect(screen.getByText("创建并打开")).toBeEnabled());
+    expect(install).toHaveBeenCalledWith("native");
+    expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
+    expect(workBuddy).not.toHaveBeenCalled();
+  });
+
+  it("does not start sign-in if cancelled while checking the installed command", async () => {
+    let finish!: (result: CodeBuddyStatus) => void;
+    codeBuddy.mockResolvedValueOnce({ state: "cli_missing" })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    show(<CodeBuddyProvider><Creation /></CodeBuddyProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "安装并授权" }));
+    await waitFor(() => expect(finish).toBeDefined());
+    fireEvent.click(await screen.findByRole("button", { name: "取消安装" }));
+    finish({ state: "cli_login" });
+    await waitFor(() => expect(codeBuddy).toHaveBeenCalledWith("cancel"));
+    expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
+    expect(screen.getByText("创建并打开")).toBeDisabled();
+  });
+
+  it("offers npm only after failure and explicit selection", async () => {
+    codeBuddy.mockResolvedValue({ state: "cli_missing" });
+    install.mockResolvedValueOnce({ ok: false, reason: "network", npmAvailable: true });
+    show(<CodeBuddyProvider><Creation /></CodeBuddyProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "安装并授权" }));
+    const npm = await screen.findByRole("button", { name: "改用 npm 安装" });
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
+    fireEvent.click(npm);
+    await waitFor(() => expect(install).toHaveBeenLastCalledWith("npm"));
   });
 
   it("allows creation once the CLI credentials are detected", async () => {
@@ -146,7 +187,10 @@ describe("CodeBuddy CLI during agent creation", () => {
       </CodeBuddyProvider>,
     );
     fireEvent.click(await screen.findByRole("button", { name: /未安装/ }));
-    await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+    expect(install).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "安装并授权" }));
+    await waitFor(() => expect(install).toHaveBeenCalledWith("native"));
+    await waitFor(() => expect(codeBuddy).toHaveBeenCalledWith("cli-login"));
     expect(await screen.findByText("待授权")).toBeInTheDocument();
     expect(codeBuddy.mock.calls.length).toBeGreaterThanOrEqual(2);
   });

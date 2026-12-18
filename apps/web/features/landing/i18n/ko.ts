@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.32",
+          date: "2026-12-18",
+          title: "npm 없이 WorkBuddy 설치",
+          changes: [],
+          features: [
+            "런타임 화면이나 에이전트 생성 과정에서 WorkBuddy를 선택하면 독립형 CodeBuddy CLI를 다운로드해 설치할 수 있습니다. macOS, Linux, Windows x64에서는 Node.js나 npm이 필요하지 않습니다.",
+          ],
+          improvements: [
+            "이미 설치된 CLI와 유효한 로그인 정보를 우선 사용합니다. 인증이 필요한 경우 안내에 따라 브라우저에서 로그인하면 모델 목록이 자동으로 갱신됩니다.",
+          ],
+          fixes: [],
+        },
+        {
           version: "0.5.31",
           date: "2026-12-18",
           title: "WorkBuddy 표시 이름 및 Windows 자동 업데이트",

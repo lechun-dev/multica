@@ -187,8 +187,8 @@ type Overrides struct {
 	RuntimeName                    string
 	Profile                        string // profile name (empty = default)
 	HealthPort                     int    // health check port (0 = use default)
-	// AllowNoAgents is reserved for read-only local configuration probes. Daemon
-	// startup keeps the default false and still refuses to run with no agent CLI.
+	// AllowNoAgents supports read-only probes and desktop first-time setup.
+	// Standalone daemon startup still requires a CLI.
 	AllowNoAgents bool
 	// DisableAutoUpdate, when true, forces the auto-update poller off. There
 	// is no symmetric "force on" override because the env/default already
@@ -883,6 +883,11 @@ func reresolveAgentCommand(provider, cmd string) (string, bool) {
 	}
 	if path, err := resolveAgentExecutablePath(cmd); err == nil {
 		return path, true
+	}
+	if provider == "codebuddy" {
+		if path, ok := installedCodeBuddy(cmd); ok {
+			return path, true
+		}
 	}
 	// A bare command name the daemon's own PATH can't see: retry via the
 	// user's login shell, exactly as the startup probe does for

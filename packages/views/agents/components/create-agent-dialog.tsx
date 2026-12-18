@@ -135,7 +135,7 @@ export function CreateAgentDialog({
   // (e.g. duplicate of an agent whose template runtime is now locked, and
   // the workspace has no usable fallback), gate Create on it so we don't
   // submit a request the backend will reject with 403.
-  const issue = useCreationRuntimeIssue(selectedRuntime);
+  const issue = useCreationRuntimeIssue(selectedRuntime, selectedRuntimeId);
   const selectedRuntimeLocked =
     selectedRuntime != null &&
     !isRuntimeUsableForUser(selectedRuntime, currentUserId);
@@ -398,6 +398,7 @@ export function CreateAgentDialog({
               runtimesLoading={runtimesLoading}
               members={members}
               currentUserId={currentUserId}
+              allowSetup
               selectedRuntimeId={selectedRuntimeId}
               onSelect={(id) => {
                 // Models are per-runtime; a value picked for the old runtime
@@ -409,6 +410,7 @@ export function CreateAgentDialog({
 
             <ModelDropdown
               accessIssue={issue}
+              creationRuntime={selectedRuntime}
               runtimeProvider={selectedRuntime?.provider}
               runtimeId={selectedRuntime?.id ?? null}
               runtimeOnline={selectedRuntime?.status === "online"}

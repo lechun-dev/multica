@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import type { WorkBuddyAction, WorkBuddyStatus } from "../shared/workbuddy";
-import type { CodeBuddyAction, CodeBuddyInstallResult, CodeBuddyStatus } from "../shared/codebuddy";
+import type { CodeBuddyInstallMode, CodeBuddyProgress, CodeBuddyAction, CodeBuddyInstallResult, CodeBuddyStatus } from "../shared/codebuddy";
 import type { DshCliStatus } from "../shared/dsh-cli";
 import type { RuntimeConfigResult } from "../shared/runtime-config";
 import type { FreezeBreadcrumb } from "../shared/freeze-breadcrumb";
@@ -268,10 +268,15 @@ type DaemonReauthResult =
 const daemonAPI = {
   workBuddyDesktop: (action: WorkBuddyAction): Promise<WorkBuddyStatus> =>
     ipcRenderer.invoke("daemon:workbuddy-desktop", action),
-  codeBuddyCli: (action: CodeBuddyAction): Promise<CodeBuddyStatus> =>
-    ipcRenderer.invoke("daemon:codebuddy-cli", action),
-  installCodeBuddy: (): Promise<CodeBuddyInstallResult> =>
-    ipcRenderer.invoke("daemon:codebuddy-install"),
+  codeBuddyCli: (action: CodeBuddyAction, discover?: boolean): Promise<CodeBuddyStatus> =>
+    ipcRenderer.invoke("daemon:codebuddy-cli", action, discover),
+  installCodeBuddy: (mode: CodeBuddyInstallMode = "native"): Promise<CodeBuddyInstallResult> =>
+    ipcRenderer.invoke("daemon:codebuddy-install", mode),
+  onCodeBuddyProgress: (callback: (progress: CodeBuddyProgress) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: CodeBuddyProgress) => callback(progress);
+    ipcRenderer.on("daemon:codebuddy-progress", listener);
+    return () => ipcRenderer.removeListener("daemon:codebuddy-progress", listener);
+  },
   getDshCliStatus: (): Promise<DshCliStatus> => ipcRenderer.invoke("daemon:dsh-cli-status"),
   repairDshCli: (): Promise<DshCliStatus> => ipcRenderer.invoke("daemon:dsh-cli-repair"),
   start: (): Promise<DaemonActionResult> => ipcRenderer.invoke("daemon:start"),

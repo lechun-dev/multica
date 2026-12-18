@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.32",
+          date: "2026-12-18",
+          title: "npm なしで WorkBuddy をインストール",
+          changes: [],
+          features: [
+            "「ランタイム」またはエージェント作成時に WorkBuddy を選択すると、単体版の CodeBuddy CLI をダウンロードしてインストールできます。macOS、Linux、Windows x64 では Node.js や npm は不要です。",
+          ],
+          improvements: [
+            "インストール済みの CLI と有効なログイン情報を優先して使用します。認証が必要な場合は、案内に従ってブラウザでログインすると、モデル一覧が自動で更新されます。",
+          ],
+          fixes: [],
+        },
+        {
           version: "0.5.31",
           date: "2026-12-18",
           title: "WorkBuddy の表示名と Windows の自動更新",

@@ -21,6 +21,9 @@ export interface LocalAccess {
   checkOnSelect?: () => void;
   /** Show this provider in the local machine's list even when no runtime is registered. */
   placeholder?: boolean;
+  /** Local selection only. It never represents a server runtime. */
+  setup?: { key: string; name: string; registering: RuntimeAccessIssue; onSelect?: () => void };
+  manage?: ReactNode;
 }
 
 // The desktop shell owns account checks. Never attach a local sign-in action
@@ -56,17 +59,27 @@ export function LocalRuntimeAccessStackProvider({
   return <LocalRuntimeAccessStack.Provider value={accesses}>{children}</LocalRuntimeAccessStack.Provider>;
 }
 
+export function useLocalCodeBuddy(runtime?: RuntimeDevice | null) {
+  return matchingAccess(useLocalRuntimeAccesses(), runtime)?.provider === "codebuddy";
+}
+
+export function useLocalRuntimeManagement(runtime: RuntimeDevice) {
+  return matchingAccess(useLocalRuntimeAccesses(), runtime)?.manage;
+}
+
 export function useLocalRuntimeIssue(runtime?: RuntimeDevice | null) {
   return localRuntimeIssue(useLocalRuntimeAccesses(), runtime);
 }
 
 // Only the selected runtime in a creation form may prompt. Rendering rows
 // in the picker or inspecting another agent must never open a dialog.
-export function useCreationRuntimeIssue(runtime?: RuntimeDevice | null) {
-  const access = matchingAccess(useLocalRuntimeAccesses(), runtime);
+export function useCreationRuntimeIssue(runtime?: RuntimeDevice | null, selection?: string) {
+  const accesses = useLocalRuntimeAccesses();
+  const pending = !runtime && selection ? accesses.find(a => a.setup?.key === selection) : null;
+  const access = pending ?? matchingAccess(accesses, runtime);
   const check = access?.checkOnSelect;
   useEffect(() => { check?.(); }, [check, runtime?.id]);
-  return access?.creationIssue ?? access?.issue ?? null;
+  return access?.creationIssue ?? access?.issue ?? pending?.setup?.registering ?? null;
 }
 
 export function localRuntimeIssue(accesses: LocalAccess[], runtime?: RuntimeDevice | null) {

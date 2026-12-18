@@ -4053,6 +4053,9 @@ func (d *Daemon) syncWorkspacesFromAPI(ctx context.Context, reconcileProfiles bo
 		return builtins
 	}
 
+	// Keep a new desktop workspace available for discovery before the first CLI
+	// is installed. Never suppress server, profile or authentication failures.
+	awaitingFirstCLI := d.cfg.LaunchedBy == "desktop" && strings.HasPrefix(d.cfg.Profile, "desktop-") && len(d.agents()) == 0
 	var registered int
 	var removed int
 	for id, name := range apiIDs {
@@ -4072,6 +4075,10 @@ func (d *Daemon) syncWorkspacesFromAPI(ctx context.Context, reconcileProfiles bo
 			}
 			d.logger.Info("workspace has no runtimes; retrying registration", "workspace_id", id, "name", name)
 			if err := d.reregisterWorkspaceAfterRuntimeGone(ctx, id); err != nil {
+				if awaitingFirstCLI && errors.Is(err, ErrNoRuntimesToRegister) {
+					registered++
+					continue
+				}
 				d.logger.Warn("retry register failed", "workspace_id", id, "error", err)
 				continue
 			}
@@ -4089,6 +4096,9 @@ func (d *Daemon) syncWorkspacesFromAPI(ctx context.Context, reconcileProfiles bo
 			var profileSig string
 			var err error
 			resp, profileSig, err = d.registerRuntimesForWorkspaceBatchLocked(ctx, id, payload)
+			if awaitingFirstCLI && errors.Is(err, ErrNoRuntimesToRegister) {
+				resp, err = &RegisterResponse{}, nil
+			}
 			if err != nil {
 				return err
 			}
@@ -4524,7 +4534,11 @@ func (d *Daemon) handleModelList(ctx context.Context, rt Runtime, requestID stri
 	modelCommand := agent.NewCommand(execPath, fixedArgs)
 	modelCommand.WorkBuddyDesktopDir = d.workBuddyDesktopDir(rt.Provider, rt.ProfileID != "")
 	modelCommand.WorkBuddyCandidates = workBuddyCandidatesForProfile(modelCommand.WorkBuddyDesktopDir)
+	modelCommand.LiveCodeBuddyModels = rt.Provider == "codebuddy" && rt.ProfileID == "" && d.cfg.LaunchedBy == "desktop"
 	catalog, err := listModels(ctx, rt.Provider, modelCommand)
+	if err == nil && modelCommand.LiveCodeBuddyModels && (catalog.Fallback || len(catalog.Models) == 0) {
+		err = errors.New("CodeBuddy CLI returned no live models")
+	}
 	if err != nil {
 		d.reportModelListResult(ctx, rt, requestID, map[string]any{
 			"status": "failed",

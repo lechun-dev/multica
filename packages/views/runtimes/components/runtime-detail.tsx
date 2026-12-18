@@ -39,7 +39,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@multica/ui/components/ui/tooltip";
-import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
+import { useLocalRuntimeIssue, useLocalRuntimeManagement } from "../../platform/local-runtime-access";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { BreadcrumbHeader } from "../../layout/breadcrumb-header";
 import { AppLink, useNavigation } from "../../navigation";
@@ -274,6 +274,7 @@ function HeroCard({
   const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const issue = useLocalRuntimeIssue(runtime);
+  const manage = useLocalRuntimeManagement(runtime);
   const [showDetails, setShowDetails] = useState(false);
   const device = runtime.device_info ? parseDeviceInfo(runtime.device_info) : null;
   const hasTechDetails = !!cliVersion || !!daemonShort;
@@ -291,6 +292,7 @@ function HeroCard({
               {runtimeName}
             </h2>
             {issue?.control ?? <HealthBadge health={health} />}
+            {!issue && manage}
             <span className="text-caption text-muted-foreground">
               {t(($) => $.detail.last_seen, { when: lastSeen })}
             </span>

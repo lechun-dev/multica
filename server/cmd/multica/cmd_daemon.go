@@ -196,18 +196,30 @@ func workBuddyCLIState(ctx context.Context, dir string, login bool) workbuddydes
 }
 
 type codeBuddyCLIStatus struct {
-	State      string `json:"state"`
-	ModelCount int    `json:"modelCount,omitempty"`
+	NativeInstall bool   `json:"nativeInstall,omitempty"`
+	State         string `json:"state"`
+	ModelCount    int    `json:"modelCount,omitempty"`
 }
 
 func codeBuddyCLIState(ctx context.Context, login bool) codeBuddyCLIStatus {
 	path, found := daemon.CodeBuddyCLI()
 	if !found {
+		if strings.TrimSpace(os.Getenv("MULTICA_CODEBUDDY_PATH")) != "" {
+			return codeBuddyCLIStatus{State: "cli_path_invalid"}
+		}
 		return codeBuddyCLIStatus{State: "cli_missing"}
 	}
+	native := daemon.IsNativeCodeBuddy(path)
 	cmd := agent.NewCommand(path, nil)
 	state, count := agent.CodeBuddyCLIStatus(ctx, cmd, login)
-	return codeBuddyCLIStatus{State: state, ModelCount: count}
+	if state == "cli_detected" && count == 0 {
+		catalog, err := agent.ListModels(ctx, "codebuddy", cmd)
+		if err != nil || catalog.Fallback || len(catalog.Models) == 0 {
+			return codeBuddyCLIStatus{State: "cli_models_failed", NativeInstall: native}
+		}
+		count = len(catalog.Models)
+	}
+	return codeBuddyCLIStatus{State: state, ModelCount: count, NativeInstall: native}
 }
 
 type daemonRuntimeProbe struct {
@@ -1127,6 +1139,10 @@ func runDaemonForeground(cmd *cobra.Command) error {
 		overrides.AutoUpdateCheckInterval = autoUpdateOverride
 	}
 
+	// A new desktop user may install their first CLI from the creation form.
+	if os.Getenv("MULTICA_LAUNCHED_BY") == "desktop" && strings.HasPrefix(profile, "desktop-") {
+		overrides.AllowNoAgents = true
+	}
 	cfg, err := daemon.LoadConfig(overrides)
 	if err != nil {
 		return err

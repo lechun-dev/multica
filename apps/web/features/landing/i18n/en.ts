@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.32",
+        date: "2026-12-18",
+        title: "Install WorkBuddy without npm",
+        changes: [],
+        features: [
+          "Select WorkBuddy in Runtimes or while creating an agent to download and install the standalone CodeBuddy CLI. On macOS, Linux, and Windows x64, you can install it without Node.js or npm.",
+        ],
+        improvements: [
+          "MissionOS reuses an existing CLI and valid sign-in. If prompted, sign in through your browser. The model list refreshes automatically.",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.31",
         date: "2026-12-18",
         title: "WorkBuddy labels and Windows automatic updates",

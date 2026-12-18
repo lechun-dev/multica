@@ -1,6 +1,6 @@
 import { ElectronAPI } from "@electron-toolkit/preload";
 import type { WorkBuddyAction, WorkBuddyStatus } from "../shared/workbuddy";
-import type { CodeBuddyAction, CodeBuddyInstallResult, CodeBuddyStatus } from "../shared/codebuddy";
+import type { CodeBuddyInstallMode, CodeBuddyProgress, CodeBuddyAction, CodeBuddyInstallResult, CodeBuddyStatus } from "../shared/codebuddy";
 import type { DshCliStatus } from "../shared/dsh-cli";
 import type { RuntimeConfigResult } from "../shared/runtime-config";
 import type { NavigationGesture } from "../shared/navigation-gestures";
@@ -141,8 +141,9 @@ type DaemonReauthResult =
 
 interface DaemonAPI {
   workBuddyDesktop: (action: WorkBuddyAction) => Promise<WorkBuddyStatus>;
-  codeBuddyCli: (action: CodeBuddyAction) => Promise<CodeBuddyStatus>;
-  installCodeBuddy: () => Promise<CodeBuddyInstallResult>;
+  codeBuddyCli: (action: CodeBuddyAction, discover?: boolean) => Promise<CodeBuddyStatus>;
+  installCodeBuddy: (mode?: CodeBuddyInstallMode) => Promise<CodeBuddyInstallResult>;
+  onCodeBuddyProgress: (callback: (progress: CodeBuddyProgress) => void) => () => void;
   getDshCliStatus: () => Promise<DshCliStatus>;
   repairDshCli: () => Promise<DshCliStatus>;
   start: () => Promise<DaemonActionResult>;
