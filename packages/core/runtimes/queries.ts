@@ -63,6 +63,8 @@ export function runtimeListOptions(wsId: string, owner?: "me", wsSlug?: string) 
 
 // Select only for management and creation. The query key and the cached
 // response are shared with agent details and running tasks.
-export function visibleRuntimeListOptions(...args: Parameters<typeof runtimeListOptions>) {
+export function visibleRuntimeListOptions(
+  ...args: Parameters<typeof runtimeListOptions>
+): ReturnType<typeof runtimeListOptions> {
   return { ...runtimeListOptions(...args), select: visibleRuntimes };
 }
