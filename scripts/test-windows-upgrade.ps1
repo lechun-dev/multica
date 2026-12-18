@@ -33,6 +33,12 @@ function Invoke-Setup([string]$File, [string[]]$Options, [int]$Expected = 0) {
 }
 
 function Get-InstallEntries {
+  # A fresh runner may have no per-user uninstall key until its first install.
+  try {
+    $null = Get-Item -LiteralPath $uninstall -ErrorAction Stop
+  } catch [System.Management.Automation.ItemNotFoundException] {
+    return
+  }
   Get-ItemProperty "$uninstall\*" | Where-Object {
     $_.PSChildName -in $legacyId, $currentId -or $_.DisplayName -match '^(Multica|MissionOS)( |$)'
   }

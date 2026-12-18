@@ -105,6 +105,14 @@ test("desktop builds use the source verified by the runtime tests and exercise W
   assert.doesNotMatch(desktop, /agentintegration|MULTICA_RUN_REAL_AGENT_SMOKE/);
 });
 
+test("Windows upgrade checks accept an absent uninstall key but keep registry errors fatal", () => {
+  const checks = readFileSync("scripts/test-windows-upgrade.ps1", "utf8");
+  const lookup = checks.split("function Get-InstallEntries {")[1].split("\n}")[0];
+  assert.match(lookup, /try\s*\{\s*\$null = Get-Item -LiteralPath \$uninstall -ErrorAction Stop\s*\}\s*catch \[System\.Management\.Automation\.ItemNotFoundException\]\s*\{\s*return\s*\}\s*Get-ItemProperty "\$uninstall\\\*"/);
+  assert.doesNotMatch(lookup, /SilentlyContinue|ErrorAction Ignore/);
+  assert.match(checks, /if \(\$entries\.Count -ne 1/);
+});
+
 function desktopScript(name) {
   const step = desktop.split(`      - name: ${name}\n`)[1].split("\n      - name:")[0];
   return step.split("        run: |\n")[1];
