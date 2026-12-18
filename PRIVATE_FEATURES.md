@@ -50,6 +50,8 @@ private integration branch.
 
 ### 2026-12-18
 
+On Windows, verify the standalone CodeBuddy CLI used by WorkBuddy at `%LOCALAPPDATA%\codebuddy\bin\codebuddy.exe` even when the running desktop and daemon have a stale PATH. Use the profile's AppData directory if LOCALAPPDATA is missing or invalid. Keep the previous `.local\bin` location and respect explicit CLI overrides. Reuse the post-install status for sign-in. Keep the latest native installation diagnostics free of user paths, credentials and raw command output. See `TestCodeBuddyWindowsNativeLocations`, `TestCodeBuddyNativePathOutsidePATH`, `codebuddy-native-install.test.ts` and `codebuddy-dialog.test.tsx`.
+
 Use the read-only Windows x64 upgrade diagnostics workflow on main to compare a published installer against a tagged build on one disposable runner. Both use the release upgrade assertions. Record each stage, installer SHA-256, exit code and crash module without uploading binaries or publishing a release. See `scripts/test-windows-upgrade.ps1` and `.github/workflows/windows-upgrade-diagnostics.yml`.
 
 Keep the GitLab build mirror one-way. `.github/workflows/sync-gitlab-main.yml` runs when a push updates `main` in `lechun-dev/multica`. Match the repository by name because it is itself a fork. Ignore branch deletions and only fast-forward the existing GitLab `main` branch. Sync runs independently of CI and deployment. It never checks out project code or copies tags. Keep destination credentials in Actions secrets and out of the repository and logs. Verify repeated pushes are idempotent and divergent history is rejected.
