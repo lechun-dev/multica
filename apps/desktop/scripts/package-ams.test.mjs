@@ -57,10 +57,34 @@ const env = {
 };
 const args = ["stable", "--version", "1.2.3"];
 const plan = buildPlan(args, env, "darwin", "arm64");
-const main =
-  "const __vite_import_meta_env__ = " +
-  JSON.stringify(plan.vite) +
-  ";\nconst DEFAULT_UPDATER_PREFERENCES = { automaticUpdates: true };";
+function packagedMain(p, legacy = false) {
+  const object = JSON.stringify(p.vite, null, legacy ? 0 : 2);
+  const shared = legacy
+    ? `const __vite_import_meta_env__ = ${object};
+       const viteBuildEnv = __vite_import_meta_env__;`
+    : "";
+  // Vite can inline the identity object and emit a separate one at startup.
+  return `
+    const DEFAULT_UPDATER_PREFERENCES = { automaticUpdates: true };
+    var DESKTOP_VARIANT = resolveDesktopIdentity({
+      isDev: false, variant: "${p.vite.VITE_MULTICA_DESKTOP_VARIANT}"
+    }).variant;
+    ${shared}
+    var DESKTOP_IDENTITY = resolveDesktopIdentity({
+      isDev: utils.is.dev,
+      variant: ${legacy ? "viteBuildEnv" : object}.VITE_MULTICA_DESKTOP_VARIANT
+    });
+    electron.app.whenReady().then(async () => {
+      const viteEnv = ${legacy ? "__vite_import_meta_env__" : object};
+      const packagedRuntimeConfig = runtimeConfigFromBuildEnv({
+        apiUrl: viteEnv.VITE_API_URL,
+        wsUrl: viteEnv.VITE_WS_URL,
+        appUrl: viteEnv.VITE_APP_URL
+      });
+    });
+  `;
+}
+const main = packagedMain(plan, true);
 const feed = {
   provider: "github",
   owner: "lechun-dev",
@@ -176,6 +200,141 @@ it("rejects extra options and unsupported hosts", () => {
   expect(() => buildPlan(args, env, "darwin", "x64")).toThrow();
   expect(() => buildPlan(args, env, "linux", "arm64")).toThrow();
 });
+it.each(["", "-rc.1", "-beta.2"])(
+  "checks shared and split Vite objects for v1.2.3%s",
+  (suffix) => {
+    const channel = suffix ? "prerelease" : "stable";
+    const p = buildPlan(
+      [channel, ...args.slice(1)],
+      {
+        ...env,
+        APP_BUILD_TAG: env.APP_BUILD_TAG + suffix,
+        APP_BUILD_CHANNEL: channel,
+      },
+      "darwin",
+      "arm64",
+    );
+    for (const legacy of [false, true])
+      verifyRuntime(p, packagedMain(p, legacy), { ...feed, channel: p.feed });
+  },
+);
+
+const split = packagedMain(plan);
+const literal = JSON.stringify(plan.vite, null, 2);
+it.each([
+  [
+    "incorrect identity",
+    split.replace(
+      '"VITE_MULTICA_DESKTOP_VARIANT": "lechun"',
+      '"VITE_MULTICA_DESKTOP_VARIANT": "lechun-preview"',
+    ),
+  ],
+  [
+    "incorrect updater variant",
+    split.replace('variant: "lechun"', 'variant: "lechun-preview"'),
+  ],
+  ["missing identity field", split.replace('"VITE_API_URL"', '"unused"')],
+  [
+    "wrong startup channel",
+    split.replace(
+      "const viteEnv = " + literal,
+      "const viteEnv = " + literal.replace('"lechun"', '"other"'),
+    ),
+  ],
+  [
+    "staging runtime",
+    split.replace(
+      "const viteEnv = " + literal,
+      "const viteEnv = " +
+        literal.replace(plan.vite.VITE_WS_URL, "wss://staging.invalid/ws"),
+    ),
+  ],
+  [
+    "crossed keys",
+    split.replace(
+      "apiUrl: viteEnv.VITE_API_URL",
+      "apiUrl: viteEnv.VITE_APP_URL",
+    ),
+  ],
+  [
+    "duplicate property",
+    split.replace(
+      "const viteEnv = {",
+      'const viteEnv = { VITE_API_URL: "other",',
+    ),
+  ],
+  [
+    "dynamic override",
+    split.replace("const viteEnv = {", "const viteEnv = { ...other,"),
+  ],
+  [
+    "unresolved alias",
+    main.replace(
+      "const viteEnv = __vite_import_meta_env__",
+      "const viteEnv = unknown",
+    ),
+  ],
+  [
+    "alias cycle",
+    main.replace(
+      "const viteEnv = __vite_import_meta_env__",
+      "const viteEnv = viteEnv",
+    ),
+  ],
+  [
+    "mutated source",
+    split.replace(
+      "const packagedRuntimeConfig",
+      'viteEnv.VITE_WS_URL = "ws://localhost"; const packagedRuntimeConfig',
+    ),
+  ],
+  [
+    "mutated shared alias",
+    main.replace(
+      "var DESKTOP_IDENTITY",
+      "Object.assign(viteBuildEnv, other); var DESKTOP_IDENTITY",
+    ),
+  ],
+  ["duplicate runtime", split + "\nruntimeConfigFromBuildEnv({});"],
+  [
+    "computed channel",
+    split.replace(
+      '"VITE_MULTICA_DESKTOP_VARIANT": "lechun"',
+      '"VITE_MULTICA_DESKTOP_VARIANT": decide()',
+    ),
+  ],
+  [
+    "commented identity",
+    main
+      .replace("var DESKTOP_IDENTITY", "/* var DESKTOP_IDENTITY")
+      .replace("electron.app", "*/ electron.app"),
+  ],
+  [
+    "shadowed binding",
+    main.replace(
+      "const viteEnv =",
+      "const __vite_import_meta_env__ = {}; const viteEnv =",
+    ),
+  ],
+  [
+    "unreferenced configuration",
+    main.replace("runtimeConfigFromBuildEnv(", "other("),
+  ],
+  [
+    "missing identity",
+    main.replace(
+      "var DESKTOP_IDENTITY = resolveDesktopIdentity(",
+      "var DESKTOP_IDENTITY = other(",
+    ),
+  ],
+  ["invalid syntax", main + "const broken = {"],
+])("rejects %s even with a valid unrelated environment", (_, code) => {
+  const decoy = "const unrelated = " + JSON.stringify(plan.vite) + ";";
+  expect(() => verifyRuntime(plan, decoy + code, feed)).toThrow(
+    /packaged runtime/,
+  );
+});
+
 it("rejects changed runtime and updater settings", () => {
   expect(() =>
     verifyRuntime(

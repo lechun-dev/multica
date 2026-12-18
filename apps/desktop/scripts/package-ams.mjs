@@ -14,6 +14,7 @@ import {
 import { createRequire } from "node:module";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import ts from "typescript";
 import {
   resolveDesktopIdentity,
   resolveDesktopUpdateChannel,
@@ -162,18 +163,144 @@ function checkSignature(path, plan) {
   }
 }
 
-// Inspect the actual archive, not just source defaults or the pre-build environment.
-export function verifyRuntime(plan, main, update) {
-  const embedded = main.match(
-    /const __vite_import_meta_env__\s*=\s*(\{[^\n]*?\});/,
-  );
-  const env = embedded && JSON.parse(embedded[1]);
-  if (
-    !env ||
-    Object.entries(plan.vite).some(([key, value]) => env[key] !== value)
-  ) {
-    throw Error("Unexpected packaged runtime URLs or desktop variant");
+function invalidRuntime(reason) {
+  throw Error("Unexpected packaged runtime URLs or desktop variant: " + reason);
+}
+
+function fields(node) {
+  if (!node || !ts.isObjectLiteralExpression(node))
+    invalidRuntime("expected object");
+  const values = new Map();
+  for (const prop of node.properties) {
+    if (
+      !ts.isPropertyAssignment(prop) ||
+      !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) ||
+      values.has(prop.name.text)
+    )
+      invalidRuntime("dynamic or duplicate property");
+    values.set(prop.name.text, prop.initializer);
   }
+  return values;
+}
+
+// Bind just the archived JS in memory. Never run it or load its imports.
+function checkEmbeddedRuntime(main, expected) {
+  const file = ts.createSourceFile(
+    "main.js",
+    main,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const options = { allowJs: true, noLib: true, noResolve: true, types: [] };
+  const program = ts.createProgram([file.fileName], options, {
+    ...ts.createCompilerHost(options),
+    getSourceFile: (name) => (name === file.fileName ? file : undefined),
+    fileExists: (name) => name === file.fileName,
+    readFile: (name) => (name === file.fileName ? main : undefined),
+  });
+  if (program.getSyntacticDiagnostics(file).length)
+    invalidRuntime("invalid JavaScript");
+  const checker = program.getTypeChecker();
+  const bindings = new Set();
+  const names = new Set();
+
+  // Vite emits either inline objects or scoped const aliases to a shared object.
+  function checkRead(access, key) {
+    if (
+      !access ||
+      !ts.isPropertyAccessExpression(access) ||
+      access.name.text !== key
+    )
+      invalidRuntime("expected read of " + key);
+    let object = access.expression;
+    const seen = new Set();
+    while (ts.isIdentifier(object)) {
+      const declarations = checker.getSymbolAtLocation(object)?.declarations;
+      const decl = declarations?.[0];
+      if (
+        declarations?.length !== 1 ||
+        !ts.isVariableDeclaration(decl) ||
+        !ts.isIdentifier(decl.name) ||
+        !(decl.parent.flags & ts.NodeFlags.Const) ||
+        !decl.initializer ||
+        seen.has(decl)
+      )
+        invalidRuntime("ambiguous or non-constant " + key);
+      seen.add(decl);
+      bindings.add(decl);
+      names.add(object.text);
+      object = decl.initializer;
+    }
+    const env = fields(object);
+    for (const [name, value] of Object.entries(expected)) {
+      const entry = env.get(name);
+      if (!entry || !ts.isStringLiteral(entry) || entry.text !== value)
+        invalidRuntime(key + " source has missing or conflicting " + name);
+    }
+  }
+
+  let identities = 0;
+  let runtimes = 0;
+  function visit(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const name = node.expression.text;
+      if (name === "resolveDesktopIdentity") {
+        const variant = fields(node.arguments[0]).get("variant");
+        // The updater has a separate, constant-folded identity lookup.
+        if (
+          ts.isPropertyAccessExpression(node.parent) &&
+          node.parent.name.text === "variant"
+        ) {
+          if (
+            !variant ||
+            !ts.isStringLiteral(variant) ||
+            variant.text !== expected.VITE_MULTICA_DESKTOP_VARIANT
+          )
+            invalidRuntime("conflicting updater variant");
+        } else {
+          checkRead(variant, "VITE_MULTICA_DESKTOP_VARIANT");
+          identities++;
+        }
+      } else if (name === "runtimeConfigFromBuildEnv") {
+        const config = fields(node.arguments[0]);
+        checkRead(config.get("apiUrl"), "VITE_API_URL");
+        checkRead(config.get("wsUrl"), "VITE_WS_URL");
+        checkRead(config.get("appUrl"), "VITE_APP_URL");
+        runtimes++;
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  if (identities !== 1 || runtimes !== 1)
+    invalidRuntime("missing or ambiguous identity or startup configuration");
+
+  // A const binding does not make its properties immutable. Allow only the
+  // aliases we traced above and direct reads into object properties.
+  function checkUses(node) {
+    if (ts.isIdentifier(node) && names.has(node.text)) {
+      const parent = node.parent;
+      const decl = checker.getSymbolAtLocation(node)?.valueDeclaration;
+      if (
+        bindings.has(decl) &&
+        !bindings.has(parent) &&
+        !(
+          ts.isPropertyAccessExpression(parent) &&
+          parent.expression === node &&
+          ts.isPropertyAssignment(parent.parent) &&
+          parent.parent.initializer === parent
+        )
+      )
+        invalidRuntime("unexpected use of " + node.text);
+    }
+    ts.forEachChild(node, checkUses);
+  }
+  if (bindings.size) checkUses(file);
+}
+
+export function verifyRuntime(plan, main, update) {
+  checkEmbeddedRuntime(main, plan.vite);
   if (
     update?.provider !== "github" ||
     update.channel !== plan.feed ||
