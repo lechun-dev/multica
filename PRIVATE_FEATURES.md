@@ -47,9 +47,13 @@ private integration branch.
 
 ## Private change register
 
+### 2026-12-18
+
+Stable releases keep both historical desktop identities and all three CLI archive names for direct upgrades across skipped versions. The CLI job stages a draft. Desktop release verifies packages, manifests and GitHub digests before promoting Latest. Backfill only adds missing compatibility assets to the current Latest. See `.github/RELEASING.md`, `scripts/release-workflow.test.mjs`, `package.test.mjs`, `updater.test.ts`, `parse-release-assets.test.ts` and the Windows x64 upgrade check in `desktop-release.yml`.
+
 ### 2026-12-17
 
-The manual Desktop release workflow publishes MissionOS packages for macOS, Windows and Linux. Stable clients retain the existing app ID and update feeds. Verify all architectures and file digests before uploading update manifests. The download page and CLI installers prefer MissionOS assets and still accept earlier private filenames. Only v0.5.27 publishes both legacy CLI archive formats for older self-updaters. See `scripts/release-workflow.test.mjs`, `package.test.mjs` and the installer tests.
+The manual Desktop release workflow publishes MissionOS packages for macOS, Windows and Linux. Stable clients retain the existing app ID and update feeds. Verify all architectures and file digests before uploading update manifests. The download page and CLI installers prefer MissionOS assets and still accept earlier private filenames. The initial one-release CLI transition was superseded by the permanent compatibility policy above. See `scripts/release-workflow.test.mjs`, `package.test.mjs` and the installer tests.
 
 Local built-in CodeBuddy agent creation checks the selected CLI's sign-in state before model discovery or creation. The probe initializes the CLI with empty tools, no session persistence and disabled hooks, reports only credential presence, starts browser sign-in only on an explicit action after validating official HTTPS callback hosts, and rechecks a fresh process before reporting success. Sign-in selects the China product environment (copilot.tencent.com, redirecting to www.codebuddy.cn) instead of the npm CLI's international default. When the CLI is missing, the local machine's runtime list keeps a CodeBuddy placeholder with an install action that runs the official `@tencent-ai/codebuddy-code` npm package; it never prompts for sign-in before installation. Remote machines and custom profiles keep their own authentication. WorkBuddy's existing CLI and desktop-account checks are unchanged. See `TestCodeBuddyCLIStatus`, `TestCodeBuddyCLILogin`, `TestCodeBuddyAuthCallback`, `codebuddy-ai-create.test.tsx`, `codebuddy-dialog.test.tsx`, `codebuddy-manager.test.ts`, `codebuddy-install.test.ts` and `local-runtime-access.test.ts`.
 

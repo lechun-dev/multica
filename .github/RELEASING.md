@@ -4,7 +4,9 @@
 
 Release from a reviewed commit on `main` by creating and pushing a new semantic
 version tag such as `v0.18.4`. A tag push normally starts the Release workflow
-that publishes CLI archives, container images, and the Helm chart. If the push
+that builds CLI archives and publishes container images and the Helm chart.
+Stable CLI archives and checksums go into a draft GitHub Release. Wait for
+the CLI job to succeed before starting **Desktop release**. If the push
 event was missed, run **Release** from `main` and enter the existing tag in
 `tag`; do not delete, move, or recreate the tag. Recovery uses the current
 release policy, resolves the exact tagged commit, and runs the same tests and
@@ -39,36 +41,47 @@ stable changelog check and vulnerability checks are fail-closed by default.
 
 For a stable tag, GitHub Release notes are generated automatically from every
 non-merge commit between the previous stable tag and the new stable tag. Beta
-and release-candidate tags are deliberately excluded as comparison bases. Both
-the CLI and private desktop publishers apply the same generated body, so a
-retry or a different job completion order cannot leave a partial changelog.
+and release-candidate tags are deliberately excluded as comparison bases. The
+desktop publisher applies the generated body when publishing the verified draft.
 The localized entries above remain the curated product summary shown inside
 MissionOS; they are not used as the complete GitHub Release audit trail.
 
 ## Stable desktop upgrade checks
 
-1. Use **Desktop release** for all six OS and architecture combinations.
-   The publisher checks all twelve installers and archives against the expected
-   names and validates SHA-512 for files listed in the six update manifests.
-   It uploads packages and available blockmaps before any manifests. Wait for
-   this job to finish even when GitHub already shows the new tag as Latest.
-2. Keep the existing application ID, signing identity, data directory and
-   update channels. On a test machine with MissionOS 0.5.25, check for updates
-   on both Mac architectures and Windows x64. Confirm the old feeds
-   `latest-lechun-mac.yml`, `latest-lechun-x64-mac.yml` and `latest-lechun.yml`
-   point to the matching `MissionOS-<version>-<platform>-<arch>` files.
-   A full download is acceptable when differential updates cannot use an
-   earlier blockmap. Restart, verify the new version and saved workspace, and
-   check the application name and shortcuts. The generic Multica feeds have a
-   separate application identity and are outside this migration.
-3. Verify the public download page picks the branded assets. Check the new
-   Windows ARM64 and Linux packages on their target architectures.
-4. For the standalone CLI, `v0.5.27` also ships the two historical
-   `multica-cli-<version>-<os>-<arch>` and `multica_<os>_<arch>` archive
-   families with checksums. Verify an older CLI can self-update to that tag
-   and then recognize `MissionOS-CLI-<version>-<os>-<arch>`. Users who skip
-   this transition and have an older CLI can rerun the installer from
-   [CLI_INSTALL.md](../CLI_INSTALL.md). Leave historical releases untouched.
+Every stable release supports direct upgrades across skipped versions. Match
+the installed identity and CPU architecture, regardless of the old version.
+
+| Update prefix | Installer prefix | App ID | User data | Protocol |
+| --- | --- | --- | --- | --- |
+| `latest-lechun` | `MissionOS-` | `ai.multica.desktop.lechun` | `Multica Lechun` | `multica-lechun` |
+| `latest` | `MissionOS-Compat-` | `ai.multica.desktop` | `Multica` | `multica` |
+
+1. Build both identities. Each prefix has six manifests. Append `.yml`
+   (Windows x64), `-arm64.yml` (Windows ARM64), `-mac.yml` (Apple Silicon),
+   `-x64-mac.yml` (Intel), `-linux.yml` (Linux x64) or `-linux-arm64.yml`.
+   Never copy a manifest between identities. Keep signing identities stable.
+2. Windows x64 runners upgrade a pinned historical install of each identity.
+   Check the same uninstall record, new version, working MissionOS shortcuts
+   and retained user data. Verify ARM64 installs on target hardware. On Mac
+   and Linux check update, restart and workspace retention. The download
+   page should offer the primary distribution only.
+3. The publisher checks 24 packages and 12 manifests, including SHA-512,
+   architecture, legacy path and hash. It uploads packages and available
+   blockmaps before manifests, verifying stored sizes and SHA-256 digests.
+   All six CLI targets must have checksummed archives in all three families
+   (`MissionOS-CLI-<version>-<os>-<arch>`, `multica-cli-<version>-<os>-<arch>`
+   and `multica_<os>_<arch>`). Only a verified newer draft can become Latest.
+4. If upload fails, retry the failed publish job with the same build artifacts.
+   A failed draft leaves the previous Latest in place. For a published Latest
+   with the primary packages and all CLI archives already present, select
+   **Desktop release** on `main`, the existing tag and `backfill` to add missing
+   compatibility files only. This uses tagged sources and the verified build
+   policy from main. Existing bytes must match. Rebuilding signed installers
+   after a partial upload can produce different bytes and block recovery.
+   Never replace existing assets or move a tag.
+5. Clients that disable update checks or use an unrelated update server need
+   one manual installation of the matching identity. A new manifest can only
+   reach clients that request it.
 
 ## Test / prerelease release
 
@@ -96,8 +109,8 @@ download page, use a semver prerelease tag such as `v0.4.70-beta.1`:
 6. Testers can download the CLI archive and run `missionos version` against
    the normal server.
 7. After validation, create the corresponding stable tag (for example
-   `v0.4.70`). That stable release becomes **Latest** and is then picked up by
-   the website and automatic update checks.
+   `v0.4.70`). Complete the stable CLI and desktop steps above.
+   The website and automatic update checks use the verified **Latest** release.
 
 The repository is public, so this is a visibility/channel separation rather
 than access control: anyone who obtains the prerelease URL can still download

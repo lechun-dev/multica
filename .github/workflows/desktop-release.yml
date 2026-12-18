@@ -10,6 +10,10 @@ on:
         description: Keep "Use workflow from" on main, then enter the existing tag to rebuild (for example v0.5.2-beta.7)
         required: true
         type: string
+      backfill:
+        description: Add missing default feeds to the current stable Latest without replacing assets
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -33,6 +37,7 @@ jobs:
       contents: read
     outputs:
       commit: ${{ steps.source.outputs.commit }}
+      policy: ${{ steps.source.outputs.policy }}
     steps:
       # 2026-09-23 coder(lq): Use the latest policy from the default branch so
       # historical tags can be rebuilt without carrying stale validation code.
@@ -55,7 +60,17 @@ jobs:
 
       - name: Select tagged sources for runtime tests
         id: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BACKFILL: ${{ inputs.backfill }}
         run: |
+          echo "policy=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" HEAD
+          fi
+          if [[ "$BACKFILL" == true ]]; then
+            [[ "$RELEASE_TAG" == "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" ]]
+          fi
           git checkout --detach "refs/tags/$RELEASE_TAG"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # Older releases may predate the WorkBuddy integration.
@@ -95,12 +110,15 @@ jobs:
           pnpm --filter @multica/views exec vitest run agents/components/create-agent-dialog.test.tsx agents/components/model-dropdown.test.tsx --passWithNoTests=false
 
   build:
-    name: Build ${{ matrix.platform }} ${{ matrix.arch }}
+    name: Build ${{ matrix.distribution }} ${{ matrix.target.platform }} ${{ matrix.target.arch }}
     needs: verify
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
+        distribution: ${{ fromJSON(inputs.backfill && '["compat"]' || contains(inputs.tag, '-') && '["current"]' || '["current","compat"]') }}
+        target:
           # The package script builds both architectures sequentially on
           # one Apple Silicon host, with separate output and update feeds.
           - platform: mac
@@ -119,13 +137,22 @@ jobs:
             arch: arm64
             runner: ubuntu-latest
 
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.target.runner }}
+    env:
+      DISTRIBUTION: ${{ matrix.distribution }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@v5
         with:
           ref: ${{ needs.verify.outputs.commit }}
           fetch-depth: 0
+
+      - name: Use the verified compatible installer configuration
+        if: matrix.distribution == 'compat'
+        shell: bash
+        run: |
+          git show "${{ needs.verify.outputs.policy }}:apps/desktop/electron-builder.compat.yml" > apps/desktop/electron-builder.compat.yml
+          echo "VITE_MULTICA_DESKTOP_VARIANT=official" >> "$GITHUB_ENV"
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -152,14 +179,14 @@ jobs:
         run: go tool govulncheck ./...
 
       - name: Install rpmbuild
-        if: matrix.platform == 'linux'
+        if: matrix.target.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Require macOS signing and notarization credentials
-        if: matrix.platform == 'mac'
+        if: matrix.target.platform == 'mac'
         shell: bash
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -187,7 +214,7 @@ jobs:
           fi
 
       - name: Build signed macOS installers
-        if: matrix.platform == 'mac'
+        if: matrix.target.platform == 'mac'
         shell: bash
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -230,23 +257,27 @@ jobs:
 
           # 2026-09-10 coder(lq): A prerelease tag must build the Preview app,
           # not merely put a beta version number on the stable application.
-          package_script=package:lechun
+          args=(package:lechun --)
           if [[ "$RELEASE_TAG" == *-* ]]; then
-            package_script=package:lechun-preview
+            args=(package:lechun-preview --)
+          elif [[ "${DISTRIBUTION:-}" == compat ]]; then
+            args=(package -- --config electron-builder.compat.yml)
           fi
-          pnpm --filter @multica/desktop "$package_script" -- \
+          pnpm --filter @multica/desktop "${args[@]}" \
             --mac --arm64 --x64 \
             -c.forceCodeSigning=true \
             --publish never
 
       - name: Verify macOS Developer ID signature and notarization
-        if: matrix.platform == 'mac'
+        if: matrix.target.platform == 'mac'
         shell: bash
         run: |
           set -euo pipefail
           prefix=MissionOS
           if [[ "$RELEASE_TAG" == *-* ]]; then
             prefix=MissionOS-Preview
+          elif [[ "${DISTRIBUTION:-}" == compat ]]; then
+            prefix=MissionOS-Compat
           fi
           for arch in arm64 x64; do
             echo "Verifying macOS $arch"
@@ -307,36 +338,58 @@ jobs:
           done
 
       - name: Test Windows WorkBuddy discovery, launch and login storage
-        if: matrix.platform == 'windows' && matrix.arch == 'x64'
+        if: matrix.target.platform == 'windows' && matrix.target.arch == 'x64'
         working-directory: server
         run: go test ./pkg/agent/workbuddydesktop ./pkg/agent ./internal/daemon -run '^(TestWorkBuddyWindows.*|TestWorkBuddyCLIHome|TestWorkBuddyManagedHome|TestWorkBuddyCLIRejectsSymlink|TestWorkBuddyBrowserCallback|TestWorkBuddyCLILogin|TestWorkBuddyDefaultAuthorization|TestWorkBuddyCatalogCompatibility|TestReadWorkBuddyModels)$' -count=1
 
       - name: Build Windows and Linux installers
-        if: matrix.platform != 'mac'
+        if: matrix.target.platform != 'mac'
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           set -euo pipefail
-          package_script=package:lechun
+          args=(package:lechun --)
           if [[ "$RELEASE_TAG" == *-* ]]; then
-            package_script=package:lechun-preview
+            args=(package:lechun-preview --)
+          elif [[ "${DISTRIBUTION:-}" == compat ]]; then
+            args=(package -- --config electron-builder.compat.yml)
           fi
-          pnpm --filter @multica/desktop "$package_script" -- \
-            --${{ matrix.platform == 'windows' && 'win' || 'linux' }} \
-            --${{ matrix.arch }} \
+          pnpm --filter @multica/desktop "${args[@]}" \
+            --${{ matrix.target.platform == 'windows' && 'win' || 'linux' }} \
+            --${{ matrix.target.arch }} \
             --publish never
 
+      - name: Fetch a pinned pre-rename Windows installer for upgrade testing
+        if: matrix.target.platform == 'windows' && matrix.target.arch == 'x64' && !contains(inputs.tag, '-')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Fixed regression fixtures only. Release routing never uses a source version.
+          if [[ "$DISTRIBUTION" == compat ]]; then
+            asset=860114459
+            sha=9143e2d4b80a72912dca9164c4fb553a2e7806ec39e17a5a3a49cb24609e0d50
+          else
+            asset=863318030
+            sha=80f295280b892339ca53b30b7d85d5808312559fdacc4691ff243303b631bf08
+          fi
+          cd "$RUNNER_TEMP"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > previous.exe
+          echo "$sha  previous.exe" | sha256sum --check -
+
       - name: Verify Windows installer and installed branding
-        if: matrix.platform == 'windows'
+        if: matrix.target.platform == 'windows'
         shell: pwsh
         working-directory: apps/desktop/dist
         run: |
           $version = $env:RELEASE_TAG.Substring(1)
           $brand = if ($version.Contains('-')) { 'MissionOS Preview' } else { 'MissionOS' }
-          $file = "$($brand.Replace(' ', '-'))-$version-windows-${{ matrix.arch }}.exe"
+          $prefix = if ($env:DISTRIBUTION -eq 'compat') { 'MissionOS-Compat' } else { $brand.Replace(' ', '-') }
+          $file = "$prefix-$version-windows-${{ matrix.target.arch }}.exe"
           $installer = Get-Item -LiteralPath $file -ErrorAction Stop
-          if ('${{ matrix.arch }}' -eq 'arm64') {
+          if ('${{ matrix.target.arch }}' -eq 'arm64') {
             # The x64 runner cannot install an ARM64 application.
             $exe = Get-Item -LiteralPath "win-arm64-unpacked/$brand.exe" -ErrorAction Stop
             $pe = [System.IO.File]::ReadAllBytes($exe.FullName)
@@ -344,7 +397,20 @@ jobs:
             if ([BitConverter]::ToUInt16($pe, $header + 4) -ne 0xAA64) { throw "Expected ARM64 executable" }
             exit 0
           }
-          $result = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru -Wait
+          $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $installArgs = @('/S')
+          if (!$version.Contains('-')) {
+            $old = Start-Process -FilePath "$env:RUNNER_TEMP\previous.exe" -ArgumentList '/S' -PassThru -Wait
+            if ($old.ExitCode -ne 0) { throw "Baseline install failed with $($old.ExitCode)" }
+            $baseline = @(Get-ItemProperty $uninstall | Where-Object { $_.DisplayName -match '^(Multica|MissionOS)( |$)' })
+            if ($baseline.Count -ne 1) { throw "Expected one baseline installation" }
+            $data = if ($env:DISTRIBUTION -eq 'compat') { 'Multica' } else { 'Multica Lechun' }
+            $directory = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA $data)
+            $marker = Join-Path $directory.FullName 'upgrade-test.txt'
+            Set-Content -Path $marker -Value 'preserve'
+            $installArgs = @('--updated', '/S')
+          }
+          $result = Start-Process -FilePath $installer.FullName -ArgumentList $installArgs -PassThru -Wait
           if ($result.ExitCode -ne 0) { throw "Install failed with $($result.ExitCode)" }
           $shell = New-Object -ComObject WScript.Shell
           foreach ($folder in 'DesktopDirectory', 'Programs') {
@@ -354,13 +420,20 @@ jobs:
               throw "Incorrect shortcut or executable for $link"
             }
           }
-          $apps = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $apps = Get-ItemProperty $uninstall
+          if (!$version.Contains('-')) {
+            $installed = @($apps | Where-Object { $_.DisplayName -match '^(Multica|MissionOS)( |$)' })
+            if ($installed.Count -ne 1 -or $installed[0].PSChildName -ne $baseline[0].PSChildName -or $installed[0].DisplayVersion -ne $version) {
+              throw "Upgrade must update the same uninstall entry in place"
+            }
+            if ((Get-Content -Path $marker) -ne 'preserve') { throw "Upgrade removed existing user data" }
+          }
           if ($apps.DisplayName -cnotcontains $brand) { throw "Missing uninstall entry for $brand" }
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          name: desktop-${{ matrix.distribution }}-${{ matrix.target.platform }}-${{ matrix.target.arch }}
           path: |
             apps/desktop/dist/MissionOS-*
             apps/desktop/dist/latest*.yml
@@ -373,15 +446,18 @@ jobs:
     name: Publish GitHub Release
     needs: [verify, build]
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ contains(inputs.tag, '-') && format('preview-desktop-{0}', inputs.tag) || 'stable-release-assets' }}
+      cancel-in-progress: false
     steps:
-      - name: Check out release tag
+      - name: Check out verified release policy
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.verify.outputs.commit }}
+          ref: ${{ needs.verify.outputs.policy }}
           fetch-depth: 0
 
       - name: Generate complete production release notes
-        if: ${{ !contains(env.RELEASE_TAG, '-') }}
+        if: ${{ !inputs.backfill && !contains(env.RELEASE_TAG, '-') }}
         run: node scripts/generate-release-notes.mjs "$RELEASE_TAG" "$RUNNER_TEMP/release-notes.md"
 
       - name: Download installer artifacts
@@ -391,73 +467,19 @@ jobs:
           pattern: desktop-*
           merge-multiple: false
 
-      - name: Publish assets to private Release
-        # 2026-08-26 coder(lq): Upload one asset at a time with retries and a
-        # short delay. A single bulk upload can hit GitHub's secondary API
-        # rate limit before all desktop assets are attached to the Release.
+      - name: Verify and publish desktop assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BACKFILL: ${{ inputs.backfill }}
         shell: bash
         run: |
           set -euo pipefail
-          # Validate all targets before publishing. Upload update feeds last.
+          [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "${{ needs.verify.outputs.commit }}" ]]
+          if [[ "$BACKFILL" == true ]]; then
+            # Include the existing current packages in the same SHA-512 validation.
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern "MissionOS-${RELEASE_TAG#v}-*" --pattern 'latest-lechun*.yml' \
+              --dir release-assets/current
+          fi
           ruby scripts/desktop-release-assets.rb "$RELEASE_TAG" release-assets > "$RUNNER_TEMP/assets.txt"
-          mapfile -t files < "$RUNNER_TEMP/assets.txt"
-
-          # 2026-08-26 coder(lq): A previous attempt may have created the
-          # Release before being interrupted by an upload/API limit. Reuse
-          # that Release so reruns can finish attaching the remaining files.
-          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            release_args=(
-              "$RELEASE_TAG"
-              --repo "$GITHUB_REPOSITORY"
-              --verify-tag
-              --title "MissionOS $RELEASE_TAG"
-            )
-            # A prerelease must never become GitHub's Latest release: the
-            # public download page and CLI updater intentionally consume the
-            # stable /releases/latest channel only.
-            if [[ "$RELEASE_TAG" == *-* ]]; then
-              release_args+=(
-                --notes "MissionOS desktop installers for macOS, Windows and Linux."
-                --prerelease
-              )
-            else
-              release_args+=(
-                --notes-file "$RUNNER_TEMP/release-notes.md"
-                --latest
-              )
-            fi
-            gh release create "${release_args[@]}"
-          else
-            echo "Reusing existing Release $RELEASE_TAG"
-          fi
-
-          # 2026-09-14 coder(lq): Both CLI and desktop workflows can create
-          # the same Release. Always refresh stable notes from the complete
-          # stable-to-stable range so whichever workflow finishes last wins
-          # with identical, complete content.
-          if [[ "$RELEASE_TAG" != *-* ]]; then
-            gh release edit "$RELEASE_TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "MissionOS $RELEASE_TAG" \
-              --notes-file "$RUNNER_TEMP/release-notes.md" \
-              --latest
-          fi
-
-          for file in "${files[@]}"; do
-            uploaded=false
-            for attempt in 1 2 3; do
-              if gh release upload "$RELEASE_TAG" "$file" \
-                --repo "$GITHUB_REPOSITORY" --clobber; then
-                uploaded=true
-                break
-              fi
-              sleep $((attempt * 20))
-            done
-            if [[ "$uploaded" != true ]]; then
-              echo "Failed to upload $file after three attempts" >&2
-              exit 1
-            fi
-            sleep 8
-          done
+          ruby scripts/publish-desktop-release.rb "$RELEASE_TAG" "$RUNNER_TEMP/assets.txt" "$RUNNER_TEMP/release-notes.md"

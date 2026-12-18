@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.28",
+          date: "2026-12-18",
+          title: "MissionOS の自動更新の互換性を改善",
+          changes: [],
+          features: [],
+          improvements: [
+            "正式版の公開前に各プラットフォームのインストーラーと更新マニフェストを検証します。旧版の CLI も中間バージョンを飛ばして更新できます。",
+          ],
+          fixes: [
+            "アプリ名の変更後、一部の旧版 Windows クライアントで更新マニフェストが見つからない問題を修正しました。",
+          ],
+        },
+        {
           version: "0.5.27",
           date: "2026-12-17",
           title: "WorkBuddy と CodeBuddy のローカルランタイム、MissionOS デスクトップブランド",

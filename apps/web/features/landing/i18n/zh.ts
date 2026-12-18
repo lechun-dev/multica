@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.28",
+        date: "2026-12-18",
+        title: "MissionOS 自动更新兼容性修复",
+        changes: [],
+        features: [],
+        improvements: [
+          "正式版发布前会校验各平台的安装包和更新清单。旧版 CLI 也可以跳过中间版本直接更新。",
+        ],
+        fixes: [
+          "修复部分旧版 Windows 客户端在应用改名后检查更新时找不到更新清单的问题。",
+        ],
+      },
+      {
         version: "0.5.27",
         date: "2026-12-17",
         title: "WorkBuddy 与 CodeBuddy 本地运行时、MissionOS 桌面品牌",

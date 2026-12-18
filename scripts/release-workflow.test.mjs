@@ -96,6 +96,8 @@ test("desktop builds use the source verified by the runtime tests and exercise W
   assert.match(verify, /vitest run .*create-agent-dialog\.test\.tsx .*model-dropdown\.test\.tsx/);
   assert.match(build, /needs: verify[\s\S]*ref: \$\{\{ needs.verify.outputs.commit \}\}/);
   assert.match(build, /name: Test Windows WorkBuddy[\s\S]*TestWorkBuddyCLILogin\|TestWorkBuddyDefaultAuthorization[\s\S]*name: Build Windows/);
+  assert.match(build, /sha256sum --check -[\s\S]*?previous\.exe[\s\S]*?'--updated', '\/S'/);
+  assert.match(build, /PSChildName -ne \$baseline\[0\]\.PSChildName/);
   assert.doesNotMatch(desktop, /agentintegration|MULTICA_RUN_REAL_AGENT_SMOKE/);
 });
 
@@ -211,15 +213,15 @@ test("only the manual desktop workflow builds installers", () => {
   assert.doesNotMatch(desktop, /builder-debug\.yml|multica-desktop-/);
 });
 
-test("the first published stable CLI release alone includes both legacy archives", () => {
-  for (const tag of ["v0.5.26", "v0.5.26-beta.8", "v0.5.27"]) {
+test("every stable CLI release includes both legacy archives", () => {
+  for (const tag of ["v0.5.26", "v0.5.26-beta.8", "v3.1.0"]) {
     const config = execFileSync("ruby", ["scripts/cli-release-config.rb", tag], { encoding: "utf8" });
     assert.match(config, /binary: missionos/);
     assert.match(config, /project_name: MissionOS/);
     assert.match(config, /\.ProjectName }}-CLI-/);
-    assert.equal(config.includes("binary: multica"), tag === "v0.5.27");
-    assert.equal(config.includes("multica-cli-"), tag === "v0.5.27");
-    assert.equal(config.includes("multica_{{"), tag === "v0.5.27");
+    assert.equal(config.includes("binary: multica"), !tag.includes("-"));
+    assert.equal(config.includes("multica-cli-"), !tag.includes("-"));
+    assert.equal(config.includes("multica_{{"), !tag.includes("-"));
   }
 });
 
@@ -239,22 +241,36 @@ for (const preview of [false, true]) {
       "-linux-arm64": ["linux-arm64.AppImage", "linux-arm64.deb", "linux-aarch64.rpm"],
     };
     try {
-      for (const [suffix, formats] of Object.entries(targets)) {
-        const files = formats.map((format) => {
-          const url = prefix + format;
-          writeFileSync(join(dir, url), url);
-          return { url, sha512: createHash("sha512").update(url).digest("base64") };
-        });
-        writeFileSync(join(dir, channel + suffix + ".yml"), JSON.stringify({
-          version, files, path: files[0].url, sha512: files[0].sha512,
-        }));
+      function writeDistribution(channel, prefix) {
+        for (const [suffix, formats] of Object.entries(targets)) {
+          const files = formats.map((format) => {
+            const url = prefix + format;
+            writeFileSync(join(dir, url), url);
+            return { url, sha512: createHash("sha512").update(url).digest("base64") };
+          });
+          writeFileSync(join(dir, channel + suffix + ".yml"), JSON.stringify({
+            version, files, path: files[0].url, sha512: files[0].sha512,
+          }));
+        }
+      }
+      writeDistribution(channel, prefix);
+      if (!preview) {
+        assert.notEqual(run().status, 0, "must reject a current-only release");
+        writeDistribution("latest", "MissionOS-Compat-" + version + "-");
+        const oldFeed = join(dir, "latest.yml");
+        const valid = readFileSync(oldFeed);
+        for (const other of ["latest-arm64.yml", "latest-lechun.yml"]) {
+          writeFileSync(oldFeed, readFileSync(join(dir, other)));
+          assert.match(run().stderr, /Wrong update target/);
+        }
+        writeFileSync(oldFeed, valid);
       }
       writeFileSync(join(dir, prefix + "windows-x64.exe.blockmap"), "blockmap");
       const result = run();
       assert.equal(result.status, 0, result.stderr);
       const paths = result.stdout.trim().split("\n");
-      assert.equal(paths.length, 19);
-      assert.ok(paths.slice(-6).every((path) => path.endsWith(".yml")));
+      assert.equal(paths.length, preview ? 19 : 37);
+      assert.ok(paths.slice(preview ? -6 : -12).every((path) => path.endsWith(".yml")));
       writeFileSync(join(dir, prefix + "mac-arm64.zip"), "corrupt");
       const failure = run();
       assert.notEqual(failure.status, 0);
@@ -265,3 +281,108 @@ for (const preview of [false, true]) {
     }
   });
 }
+
+test("stable CLI uploads only to a draft and desktop is the sole promotion gate", () => {
+  assert.match(workflow, /is_stable == 'true' && '--skip=publish'/);
+  assert.match(workflow, /gh release create .*--draft/);
+  assert.doesNotMatch(workflow, /--latest\b/);
+  assert.match(desktop, /inputs.backfill && '\["compat"\]'.*'\["current","compat"\]'/);
+  for (const source of [desktop, workflow]) assert.match(source, /stable-release-assets/);
+  assert.match(desktop, /desktop-release-assets.rb.*\n\s+ruby scripts\/publish-desktop-release.rb/);
+});
+
+test("promotion verifies remote content, protects live releases and never overwrites backfills", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "desktop-publish-"));
+  const list = join(cwd, "list");
+  const names = ["MissionOS-2.0.0-windows-x64.exe", "MissionOS-Compat-2.0.0-windows-x64.exe"];
+  for (const channel of ["latest", "latest-lechun"]) {
+    for (const suffix of ["", "-arm64", "-mac", "-x64-mac", "-linux", "-linux-arm64"]) {
+      names.push(channel + suffix + ".yml");
+    }
+  }
+  const files = names.map((name) => join(cwd, name));
+  // Intercept both subprocess entry points. No credentials or network in this test.
+  const fake = String.raw`
+require "digest"
+require "json"
+require "open3"
+SCENARIO = ENV.fetch("SCENARIO")
+LIVE = ENV.fetch("BACKFILL") == "true"
+def asset(name, bytes)
+  { name: name, size: bytes.bytesize, digest: "sha256:" + Digest::SHA256.hexdigest(bytes), state: "uploaded" }
+end
+ASSETS = {}
+SUMS = +""
+%w[darwin linux windows].product(%w[amd64 arm64]).each do |os, arch|
+  ext = os == "windows" ? "zip" : "tar.gz"
+  ["MissionOS-CLI-2.0.0-#{os}-#{arch}", "multica-cli-2.0.0-#{os}-#{arch}", "multica_#{os}_#{arch}"].each do |base|
+    name = "#{base}.#{ext}"
+    ASSETS[name] = asset(name, name)
+    SUMS << "#{Digest::SHA256.hexdigest(name)}  #{name}\n"
+  end
+end
+ASSETS["checksums.txt"] = asset("checksums.txt", SUMS)
+ASSETS.delete("MissionOS-CLI-2.0.0-windows-amd64.zip") if SCENARIO == "missing-cli"
+if LIVE
+  File.readlines(ARGV[1], chomp: true).each do |path|
+    name = File.basename(path)
+    next unless name.start_with?("MissionOS-2.", "latest-lechun")
+    ASSETS[name] = asset(name, SCENARIO == "collision" ? "changed" : name)
+  end
+end
+def Open3.capture2(cmd, *args)
+  raise unless cmd == "gh"
+  output = case args.first(2)
+  when ["api", "repos/example/repo/releases/latest"]
+    { tag_name: SCENARIO == "rollback" ? "v3.0.0" : LIVE ? "v2.0.0" : "v1.0.0" }.to_json
+  when ["release", "view"]
+    { databaseId: 1, tagName: "v2.0.0", isPrerelease: false, isDraft: !LIVE && SCENARIO != "published" }.to_json
+  when ["release", "download"] then SUMS
+  when ["api", "--paginate"] then [ASSETS.values].to_json
+  when ["release", "edit"]
+    raise unless args.include?("--latest") && args.include?("--draft=false")
+    puts "promote"
+    ""
+  else raise args.inspect
+  end
+  [output, Struct.new(:success?).new(true)]
+end
+def sleep(*) end
+def system(cmd, *args)
+  raise unless cmd == "gh" && args.first(2) == ["release", "upload"]
+  raise if LIVE && args.include?("--clobber")
+  name = File.basename(args[3])
+  puts "upload #{name}"
+  return false if SCENARIO == "upload-failed"
+  bad = (SCENARIO == "corrupt-feed" && name == "latest.yml") ||
+        (SCENARIO == "corrupt-exe" && name.end_with?(".exe"))
+  ASSETS[name] = asset(name, bad ? "corrupt" : name)
+  true
+end
+`;
+  try {
+    files.forEach((file, i) => writeFileSync(file, names[i]));
+    writeFileSync(list, files.join("\n"));
+    const stub = join(cwd, "fake.rb");
+    writeFileSync(stub, fake);
+    const run = (scenario, live = false) => spawnSync("ruby", [
+      "-r", stub, "scripts/publish-desktop-release.rb", "v2.0.0", list, "notes",
+    ], { encoding: "utf8", env: { PATH: process.env.PATH, SCENARIO: scenario, BACKFILL: String(live), GITHUB_REPOSITORY: "example/repo" } });
+    const complete = run("success");
+    assert.equal(complete.status, 0, complete.stderr);
+    assert.equal(complete.stdout, names.map((name) => "upload " + name + "\n").join("") + "promote\n");
+    for (const scenario of ["missing-cli", "rollback", "published", "upload-failed", "corrupt-exe", "corrupt-feed", "collision"]) {
+      const result = run(scenario, scenario === "collision");
+      assert.notEqual(result.status, 0, scenario);
+      assert.doesNotMatch(result.stdout, /promote/);
+      if (scenario !== "corrupt-feed") assert.doesNotMatch(result.stdout, /upload latest/);
+      if (["missing-cli", "rollback", "published", "collision"].includes(scenario)) assert.equal(result.stdout, "");
+    }
+    const backfill = run("success", true);
+    assert.equal(backfill.status, 0, backfill.stderr);
+    assert.match(backfill.stdout, /upload latest.yml/);
+    assert.doesNotMatch(backfill.stdout, /latest-lechun|MissionOS-2|promote/);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.28",
+          date: "2026-12-18",
+          title: "MissionOS 자동 업데이트 호환성 개선",
+          changes: [],
+          features: [],
+          improvements: [
+            "정식 버전을 공개하기 전에 각 플랫폼의 설치 파일과 업데이트 매니페스트를 검증합니다. 이전 CLI 버전도 중간 버전을 건너뛰고 업데이트할 수 있습니다.",
+          ],
+          fixes: [
+            "앱 이름이 변경된 후 일부 이전 Windows 클라이언트에서 업데이트 매니페스트를 찾지 못하는 문제를 수정했습니다.",
+          ],
+        },
+        {
           version: "0.5.27",
           date: "2026-12-17",
           title: "WorkBuddy 및 CodeBuddy 로컬 런타임, MissionOS 데스크톱 브랜딩",

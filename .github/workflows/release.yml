@@ -121,6 +121,9 @@ jobs:
 
   release:
     needs: verify
+    concurrency:
+      group: ${{ needs.verify.outputs.is_stable == 'true' && 'stable-release-assets' || format('preview-cli-{0}', needs.verify.outputs.tag_name) }}
+      cancel-in-progress: false
     # Publish CLI archives only from the canonical MissionOS repository.
     if: github.repository_owner == 'lechun-dev'
     runs-on: ubuntu-latest
@@ -150,7 +153,7 @@ jobs:
         uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --clean --config ${{ runner.temp }}/cli-release.yml
+          args: release --clean ${{ needs.verify.outputs.is_stable == 'true' && '--skip=publish' || '' }} --config ${{ runner.temp }}/cli-release.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # A stable tag and its final prerelease may intentionally point at
@@ -158,20 +161,22 @@ jobs:
           # those tags and can publish the stable run into the prerelease.
           GORELEASER_CURRENT_TAG: ${{ needs.verify.outputs.tag_name }}
 
-      - name: Publish complete production release notes
-        if: ${{ needs.verify.outputs.is_stable == 'true' }}
+      - name: Stage stable CLI archives in a draft
+        if: needs.verify.outputs.is_stable == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/generate-release-notes.mjs "$RELEASE_TAG" "$RUNNER_TEMP/release-notes.md"
-          # 2026-09-14 coder(lq): GoReleaser may create the Release before the
-          # desktop workflow. Normalize the final body from the same complete
-          # stable range used by the desktop publisher.
-          gh release edit "$RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "MissionOS $RELEASE_TAG" \
-            --notes-file "$RUNNER_TEMP/release-notes.md" \
-            --latest
+          set -euo pipefail
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft \
+              --verify-tag --title "MissionOS $RELEASE_TAG" --notes "Awaiting desktop verification"
+          fi
+          if [[ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" != true ]]; then
+            echo "::error::Refusing to replace assets on a published release."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/*.tar.gz dist/*.zip dist/checksums.txt
 
   # Multi-arch images are built natively per platform on dedicated runners
   # (amd64 on ubuntu-latest, arm64 on ubuntu-24.04-arm) and merged into a

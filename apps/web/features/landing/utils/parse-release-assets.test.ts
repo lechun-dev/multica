@@ -19,6 +19,9 @@ describe("parseReleaseAssets", () => {
       asset("MissionOS-Preview-0.5.26-beta.1-mac-x64.zip"),
       asset("MissionOS-0.5.26-beta.1-mac-x64.zip"),
       asset("MissionOS-CLI-0.5.26-windows-arm64.zip"),
+      asset("MissionOS-Compat-0.5.26-windows-arm64.exe"),
+      asset("MissionOS-Compat-0.5.26-mac-arm64.zip"),
+      asset("MissionOS-Compat-0.5.26-linux-aarch64.rpm"),
     ];
     for (const order of [assets, [...assets].reverse()]) {
       expect(parseReleaseAssets(order)).toEqual({
@@ -27,6 +30,14 @@ describe("parseReleaseAssets", () => {
         winArm64Exe: windows.browser_download_url,
       });
     }
+  });
+
+  it("never offers compatibility builds to new users", () => {
+    expect(parseReleaseAssets([
+      asset("MissionOS-Compat-1.2.3-windows-x64.exe"),
+      asset("MissionOS-Compat-1.2.3-mac-x64.dmg"),
+      asset("MissionOS-Compat-1.2.3-linux-arm64.AppImage"),
+    ])).toEqual({});
   });
 
   it("prefers the branded stable Windows installer and excludes Preview", () => {

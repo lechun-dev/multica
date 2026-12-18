@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.28",
+        date: "2026-12-18",
+        title: "MissionOS automatic update compatibility",
+        changes: [],
+        features: [],
+        improvements: [
+          "Stable releases verify installers and update manifests for each platform before publication. Older CLI installations can also skip intermediate versions.",
+        ],
+        fixes: [
+          "Fixed missing update manifests for older Windows clients after the application was renamed.",
+        ],
+      },
+      {
         version: "0.5.27",
         date: "2026-12-17",
         title: "WorkBuddy and CodeBuddy local runtimes, MissionOS desktop branding",

@@ -1,0 +1,30 @@
+# Existing installs on the default feed keep their original NSIS GUID,
+# bundle identifier, protocol and user data. Only the asset names differ.
+extends: electron-builder.yml
+appId: ai.multica.desktop
+productName: MissionOS
+extraMetadata:
+  productName: MissionOS
+  multicaDesktopVariant: official
+publish:
+  channel: latest
+mac:
+  artifactName: MissionOS-Compat-${version}-mac-${arch}.${ext}
+  binaries:
+    - Contents/Resources/app.asar.unpacked/resources/bin/missionos
+    - Contents/Resources/app.asar.unpacked/resources/bin/multica
+dmg:
+  artifactName: MissionOS-Compat-${version}-mac-${arch}.${ext}
+win:
+  executableName: MissionOS
+  artifactName: MissionOS-Compat-${version}-windows-${arch}.${ext}
+nsis:
+  shortcutName: MissionOS
+  uninstallDisplayName: MissionOS
+linux:
+  artifactName: MissionOS-Compat-${version}-linux-${arch}.${ext}
+# Preserve the installed package IDs (RPM names are case-sensitive).
+deb:
+  packageName: multica
+rpm:
+  packageName: Multica

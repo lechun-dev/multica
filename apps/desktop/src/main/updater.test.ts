@@ -129,6 +129,34 @@ describe("macOS x64 update channel", () => {
 });
 
 describe("desktop update channel", () => {
+  it.each([
+    ["official", "win32", "x64", null],
+    ["official", "win32", "arm64", "latest-arm64"],
+    ["official", "darwin", "x64", "latest-x64"],
+    ["official", "darwin", "arm64", null],
+    ["official", "linux", "x64", null],
+    ["official", "linux", "arm64", null],
+    ["lechun", "win32", "x64", "latest-lechun"],
+    ["lechun", "win32", "arm64", "latest-lechun-arm64"],
+    ["lechun", "darwin", "x64", "latest-lechun-x64"],
+    ["lechun", "darwin", "arm64", "latest-lechun"],
+    ["lechun", "linux", "x64", "latest-lechun"],
+    ["lechun", "linux", "arm64", "latest-lechun"],
+  ] as const)("keeps %s %s %s on its feed without allowing downgrades", (variant, platform, arch, expected) => {
+    let channel: string | null = null;
+    const updater = {
+      allowDowngrade: false,
+      get channel(): string | null { return channel; },
+      set channel(value: string | null) {
+        channel = value;
+        this.allowDowngrade = true; // electron-updater's channel setter
+      },
+    };
+    configureDesktopUpdateChannel(updater, variant, platform, arch);
+    expect(updater.channel).toBe(expected);
+    expect(updater.allowDowngrade).toBe(false);
+  });
+
   it("keeps Preview clients on the Preview feed", () => {
     const updater = { channel: null, allowDowngrade: false };
 
@@ -305,6 +333,17 @@ describe("setupAutoUpdater", () => {
 
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000 + 5_000);
     expect(ctx.checkForUpdates).not.toHaveBeenCalled();
+  });
+
+  it("keeps GitHub headers and URLs out of manual check results", async () => {
+    setupAutoUpdater(() => null, { serverUrl: "https://mission.lechun.cc" });
+    ctx.checkForUpdates.mockRejectedValueOnce(
+      new Error("Cannot find latest.yml (https://github.com/example): HttpError: 404 Headers: {}"),
+    );
+    await expect(invokeIpc("updater:check")).resolves.toEqual({
+      ok: false,
+      error: "Update files are temporarily unavailable. Please try again later.",
+    });
   });
 
   it("still allows an explicit manual check when automatic updates are disabled", async () => {

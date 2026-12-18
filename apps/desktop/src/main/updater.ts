@@ -59,23 +59,15 @@ export function configureDesktopUpdateChannel(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
 ): void {
-  const channel = resolveDesktopUpdateChannel({ variant, platform, arch });
-  if (channel) {
-    updater.channel = channel;
-    if (platform === "darwin" && arch === "x64") {
-      updater.allowDowngrade = false;
-    }
-    return;
-  }
-
+  let channel = resolveDesktopUpdateChannel({ variant, platform, arch });
   // Preserve the official distribution's existing architecture feeds.
-  if (platform === "win32" && arch === "arm64") {
-    updater.channel = "latest-arm64";
-  }
-  if (platform === "darwin" && arch === "x64") {
-    updater.channel = "latest-x64";
-    updater.allowDowngrade = false;
-  }
+  if (!channel && platform === "win32" && arch === "arm64") channel = "latest-arm64";
+  if (!channel && platform === "darwin" && arch === "x64") channel = "latest-x64";
+  if (!channel) return;
+
+  updater.channel = channel;
+  // Assigning AppUpdater.channel automatically enables downgrades.
+  updater.allowDowngrade = false;
 }
 
 export function configureMacX64UpdateChannel(
@@ -474,7 +466,7 @@ export function setupAutoUpdater(
       autoUpdater.quitAndInstall(false, true);
       return { success: true };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatUpdaterError(err);
       // 2026-08-28 coder(lq): Return installation failures to the renderer so
       // the update prompt does not silently ignore a failed restart.
       console.error("Failed to install update:", err);
@@ -543,10 +535,8 @@ export function setupAutoUpdater(
         available: result?.isUpdateAvailable ?? false,
       };
     } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-      };
+      console.error("Failed to check for updates:", err);
+      return { ok: false, error: formatUpdaterError(err) };
     }
   });
 

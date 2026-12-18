@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   builderArgsForTarget,
   deriveVersion,
@@ -25,6 +25,7 @@ import {
 
 describe("Desktop distribution", () => {
   it.each([
+    ["compat", "MissionOS", "ai.multica.desktop"],
     ["lechun", "MissionOS", "ai.multica.desktop.lechun"],
     ["lechun-preview", "MissionOS Preview", "ai.multica.desktop.lechun.preview"],
   ])("resolves %s installer branding after inheritance", async (variant, name, appId) => {
@@ -35,25 +36,34 @@ describe("Desktop distribution", () => {
       extraMetadata: { version: "0.5.26" },
     });
     await validateConfiguration(config, { isEnabled: false });
+    const prefix = variant === "compat" ? "MissionOS-Compat" : name.replace(" ", "-");
+    if (variant === "compat") {
+      expect(config).toMatchObject({
+        protocols: [{ schemes: ["multica"] }],
+        extraMetadata: { multicaDesktopVariant: "official" },
+        deb: { packageName: "multica" },
+        rpm: { packageName: "Multica" },
+      });
+    }
     expect(config).toMatchObject({
       appId,
       productName: name,
       extraMetadata: { productName: name },
-      publish: { channel: `latest-${variant}` },
+      publish: { channel: variant === "compat" ? "latest" : `latest-${variant}` },
       mac: {
         target: ["dmg", "zip"],
-        artifactName: name.replace(" ", "-") + "-${version}-mac-${arch}.${ext}",
+        artifactName: prefix + "-${version}-mac-${arch}.${ext}",
       },
-      dmg: { artifactName: name.replace(" ", "-") + "-${version}-mac-${arch}.${ext}" },
+      dmg: { artifactName: prefix + "-${version}-mac-${arch}.${ext}" },
       linux: {
         target: ["AppImage", "deb", "rpm"],
-        artifactName: name.replace(" ", "-") + "-${version}-linux-${arch}.${ext}",
+        artifactName: prefix + "-${version}-linux-${arch}.${ext}",
         desktop: { entry: { StartupWMClass: name } },
       },
       win: {
         target: ["nsis"],
         executableName: name,
-        artifactName: name.replace(" ", "-") + "-${version}-windows-${arch}.${ext}",
+        artifactName: prefix + "-${version}-windows-${arch}.${ext}",
       },
       nsis: { shortcutName: name, uninstallDisplayName: name },
     });
@@ -61,34 +71,43 @@ describe("Desktop distribution", () => {
 });
 
 describe("stable GitHub updates", () => {
-  it.each([
-    ["darwin", "arm64", "latest-lechun-mac.yml", "mac-arm64.zip"],
-    ["darwin", "x64", "latest-lechun-x64-mac.yml", "mac-x64.zip"],
-    ["win32", "x64", "latest-lechun.yml", "windows-x64.exe"],
-    ["win32", "arm64", "latest-lechun-arm64.yml", "windows-arm64.exe"],
-  ])("resolves renamed %s %s packages from the existing feed", async (platform, arch, feed, suffix) => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each(["latest", "latest-lechun"].flatMap((channel) => [
+    ["darwin", "arm64", channel + "-mac.yml", "mac-arm64.zip", channel],
+    ["darwin", "x64", channel + "-x64-mac.yml", "mac-x64.zip", channel + "-x64"],
+    ["win32", "x64", channel + ".yml", "windows-x64.exe", channel],
+    ["win32", "arm64", channel + "-arm64.yml", "windows-arm64.exe", channel + "-arm64"],
+    ["linux", "x64", channel + "-linux.yml", "linux-x86_64.AppImage", channel],
+    ["linux", "arm64", channel + "-linux-arm64.yml", "linux-arm64.AppImage", channel],
+  ]))("resolves renamed %s %s packages from %s", async (platform, arch, feed, suffix, channel) => {
+    vi.stubEnv("TEST_UPDATER_ARCH", arch);
     const { GitHubProvider } = createRequire(import.meta.url)("electron-updater/out/providers/GitHubProvider");
-    const channel = updateChannelForTarget({ platform: platform === "darwin" ? "mac" : "win", arch }, "lechun");
+    const compat = !channel.startsWith("latest-lechun");
+    const target = { platform: { darwin: "mac", win32: "win", linux: "linux" }[platform], arch };
+    const args = builderArgsForTarget(target, parsePackageArgs([]), "2.1.0", {
+      variant: compat ? "official" : "lechun",
+    });
+    if (channel !== "latest") expect(args).toContain("-c.publish.channel=" + channel);
     const base = "/lechun-dev/multica/releases";
-    const name = "MissionOS-0.5.26-" + suffix;
+    const name = (compat ? "MissionOS-Compat-" : "MissionOS-") + "2.1.0-" + suffix;
     const executor = {
       async request({ path }) {
         if (path === base + ".atom") {
-          return '<feed><entry><link href="https://github.com/lechun-dev/multica/releases/tag/v0.5.26"/></entry></feed>';
+          return '<feed><entry><link href="https://github.com/lechun-dev/multica/releases/tag/v2.1.0"/></entry></feed>';
         }
-        if (path === base + "/latest") return JSON.stringify({ tag_name: "v0.5.26" });
-        expect(path).toBe(base + "/download/v0.5.26/" + feed);
-        return JSON.stringify({ version: "0.5.26", files: [{ url: name, sha512: "digest" }] });
+        if (path === base + "/latest") return JSON.stringify({ tag_name: "v2.1.0" });
+        expect(path).toBe(base + "/download/v2.1.0/" + feed);
+        return JSON.stringify({ version: "2.1.0", files: [{ url: name, sha512: "digest" }] });
       },
     };
     const provider = new GitHubProvider(
       { owner: "lechun-dev", repo: "multica", provider: "github" },
-      { channel, allowPrerelease: false, currentVersion: "0.5.25" },
+      { channel: channel === "latest" ? null : channel, allowPrerelease: false, currentVersion: "0.4.1" },
       { platform, executor },
     );
     const info = await provider.getLatestVersion();
     const [file] = provider.resolveFiles(info);
-    expect(file.url.pathname).toBe(base + "/download/v0.5.26/" + name);
+    expect(file.url.pathname).toBe(base + "/download/v2.1.0/" + name);
     expect(file.info.sha512).toBe("digest");
   });
 });
