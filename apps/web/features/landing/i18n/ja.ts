@@ -270,6 +270,19 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.29",
+          date: "2026-12-18",
+          title: "Windows の自動更新と旧バージョンからの移行",
+          changes: [],
+          features: [],
+          improvements: [
+            "旧バージョンの Windows クライアントから直接 MissionOS に更新し、既存のローカルデータを引き続き使用できます。",
+          ],
+          fixes: [
+            "アプリ名の変更後、一部の Windows クライアントで更新マニフェストが見つからない問題を修正しました。",
+          ],
+        },
+        {
           version: "0.5.28",
           date: "2026-12-18",
           title: "MissionOS の自動更新の互換性を改善",

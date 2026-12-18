@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.29",
+        date: "2026-12-18",
+        title: "Windows 自动更新和旧版迁移",
+        changes: [],
+        features: [],
+        improvements: [
+          "旧版 Windows 客户端可跨版本更新到 MissionOS，并继续使用原有的本地数据。",
+        ],
+        fixes: [
+          "修复应用改名后部分 Windows 客户端找不到更新清单的问题。",
+        ],
+      },
+      {
         version: "0.5.28",
         date: "2026-12-18",
         title: "MissionOS 自动更新兼容性修复",

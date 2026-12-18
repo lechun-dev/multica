@@ -49,7 +49,7 @@ private integration branch.
 
 ### 2026-12-18
 
-Stable releases keep both historical desktop identities and all three CLI archive names for direct upgrades across skipped versions. The CLI job stages a draft. Desktop release verifies packages, manifests and GitHub digests before promoting Latest. Backfill only adds missing compatibility assets to the current Latest. See `.github/RELEASING.md`, `scripts/release-workflow.test.mjs`, `package.test.mjs`, `updater.test.ts`, `parse-release-assets.test.ts` and the Windows x64 upgrade check in `desktop-release.yml`.
+Stable releases build a single MissionOS desktop distribution. Two Windows manifest aliases let older clients skip releases. NSIS migrates the per-user installation and keeps its original profile in place. All three CLI archive names remain supported. A verified draft becomes Latest only after package, manifest and GitHub digest checks. See `.github/RELEASING.md`, `scripts/release-workflow.test.mjs`, `package.test.mjs`, `updater.test.ts`, `parse-release-assets.test.ts` and the Windows x64 upgrade check in `desktop-release.yml`.
 
 ### 2026-12-17
 

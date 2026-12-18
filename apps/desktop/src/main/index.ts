@@ -5,6 +5,7 @@ import { pathToFileURL } from "url";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import fixPath from "fix-path";
 import { setupAutoUpdater } from "./updater";
+import { packagedProfilePath } from "./windows-profile";
 import { setupDaemonManager } from "./daemon-manager";
 import { setupLocalDirectory } from "./local-directory";
 import { openExternalSafely, downloadURLSafely } from "./external-url";
@@ -582,22 +583,16 @@ const DESKTOP_APP_NAME = is.dev
     ? `${DESKTOP_IDENTITY.productName} ${DEV_APP_SUFFIX}`
     : DESKTOP_IDENTITY.productName
   : DESKTOP_IDENTITY.productName;
-const USER_DATA_DIRECTORY_NAME = is.dev
-  ? DESKTOP_APP_NAME
-  : DESKTOP_IDENTITY.userDataDirectoryName;
-
 app.setName(DESKTOP_APP_NAME);
+const appDataRoot = app.getPath("appData");
 app.setPath(
   "userData",
-  join(app.getPath("appData"), USER_DATA_DIRECTORY_NAME),
+  is.dev
+    ? join(appDataRoot, DESKTOP_APP_NAME)
+    : packagedProfilePath(appDataRoot, DESKTOP_IDENTITY, process.platform),
 );
 
-/*
- * The userData path is intentionally derived from the packaged identity, not
- * from the runtime API URL. This prevents an official install and the Lechun
- * install from sharing tokens, cookies, databases, updater preferences, or
- * the single-instance lock, even when both point at the same server.
- */
+// Migrated profiles always use the installed application's update channel.
 const DESKTOP_UPDATE_CHANNEL = resolveDesktopUpdateChannel({
   variant: DESKTOP_IDENTITY.variant,
   platform: process.platform,

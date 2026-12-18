@@ -43,6 +43,7 @@ win:
   artifactName: MissionOS-${version}-windows-${arch}.${ext}
 
 nsis:
+  include: build/windows-upgrade.nsh
   shortcutName: MissionOS
   uninstallDisplayName: MissionOS
 

@@ -48,40 +48,38 @@ MissionOS; they are not used as the complete GitHub Release audit trail.
 
 ## Stable desktop upgrade checks
 
-Every stable release supports direct upgrades across skipped versions. Match
-the installed identity and CPU architecture, regardless of the old version.
+1. Build one MissionOS distribution in five jobs (one macOS job, two Windows
+   jobs and two Linux jobs). Keep the six standard `latest-lechun*` manifests.
+   Every stable release also provides two byte-identical Windows aliases
+   after validating the originals. Each Windows CPU has one installer.
 
-| Update prefix | Installer prefix | App ID | User data | Protocol |
-| --- | --- | --- | --- | --- |
-| `latest-lechun` | `MissionOS-` | `ai.multica.desktop.lechun` | `Multica Lechun` | `multica-lechun` |
-| `latest` | `MissionOS-Compat-` | `ai.multica.desktop` | `Multica` | `multica` |
+   | CPU | Legacy request | Current request | Installer |
+   | --- | --- | --- | --- |
+   | x64 | `latest.yml` | `latest-lechun.yml` | `MissionOS-<version>-windows-x64.exe` |
+   | ARM64 | `latest-arm64.yml` | `latest-lechun-arm64.yml` | `MissionOS-<version>-windows-arm64.exe` |
 
-1. Build both identities. Each prefix has six manifests. Append `.yml`
-   (Windows x64), `-arm64.yml` (Windows ARM64), `-mac.yml` (Apple Silicon),
-   `-x64-mac.yml` (Intel), `-linux.yml` (Linux x64) or `-linux-arm64.yml`.
-   Never copy a manifest between identities. Keep signing identities stable.
-2. Windows x64 runners upgrade a pinned historical install of each identity.
-   Check the same uninstall record, new version, working MissionOS shortcuts
-   and retained user data. Verify ARM64 installs on target hardware. On Mac
-   and Linux check update, restart and workspace retention. The download
-   page should offer the primary distribution only.
-3. The publisher checks 24 packages and 12 manifests, including SHA-512,
-   architecture, legacy path and hash. It uploads packages and available
-   blockmaps before manifests, verifying stored sizes and SHA-256 digests.
-   All six CLI targets must have checksummed archives in all three families
-   (`MissionOS-CLI-<version>-<os>-<arch>`, `multica-cli-<version>-<os>-<arch>`
-   and `multica_<os>_<arch>`). Only a verified newer draft can become Latest.
-4. If upload fails, retry the failed publish job with the same build artifacts.
-   A failed draft leaves the previous Latest in place. For a published Latest
-   with the primary packages and all CLI archives already present, select
-   **Desktop release** on `main`, the existing tag and `backfill` to add missing
-   compatibility files only. This uses tagged sources and the verified build
-   policy from main. Existing bytes must match. Rebuilding signed installers
-   after a partial upload can produce different bytes and block recovery.
-   Never replace existing assets or move a tag.
-5. Clients that disable update checks or use an unrelated update server need
-   one manual installation of the matching identity. A new manifest can only
-   reach clients that request it.
+2. NSIS recognizes the legacy per-user installation by its registry identity.
+   It reuses the installation directory and runs the old uninstaller in update
+   mode. The new installation uses `ai.multica.desktop.lechun`. A directory marker
+   at `%APPDATA%\Multica Lechun\.use-multica-profile` keeps an existing `Multica`
+   profile in place. Without a migration marker, the stable profile remains
+   `Multica Lechun`. If registrations conflict, the old installation is incomplete
+   or both profiles exist during migration, stop and back up both before
+   resolving the conflict. Never merge credentials or overwrite a profile.
+3. The x64 job verifies fresh installation, both pinned historical identities,
+   conflict handling, repeated updates, profile selection, shortcuts, version,
+   uninstall entries and the new channel. Fixture versions do not select the
+   upgrade path. Test an actual update and restart on Windows ARM64 hardware
+   (the x64 runner checks the ARM64 PE header only). Check retained login and
+   workspace on both architectures. Clients using a different release server
+   or with update checks disabled cannot receive these manifests automatically.
+4. Verify 12 packages and eight manifests including version, target, SHA-512,
+   legacy path and hash. Upload packages and available blockmaps before
+   manifests. Verify GitHub sizes and SHA-256 digests and all three CLI archive
+   names for each of the six CLI targets. Only a verified newer draft can become
+   Latest. A failed draft leaves the previous Latest in place. Retry a failed
+   upload using the same build artifacts. Never move a tag or replace a live
+   release. Preview retains its own six manifests and uses no migration.
 
 ## Test / prerelease release
 

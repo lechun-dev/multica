@@ -25,7 +25,6 @@ import {
 
 describe("Desktop distribution", () => {
   it.each([
-    ["compat", "MissionOS", "ai.multica.desktop"],
     ["lechun", "MissionOS", "ai.multica.desktop.lechun"],
     ["lechun-preview", "MissionOS Preview", "ai.multica.desktop.lechun.preview"],
   ])("resolves %s installer branding after inheritance", async (variant, name, appId) => {
@@ -36,20 +35,15 @@ describe("Desktop distribution", () => {
       extraMetadata: { version: "0.5.26" },
     });
     await validateConfiguration(config, { isEnabled: false });
-    const prefix = variant === "compat" ? "MissionOS-Compat" : name.replace(" ", "-");
-    if (variant === "compat") {
-      expect(config).toMatchObject({
-        protocols: [{ schemes: ["multica"] }],
-        extraMetadata: { multicaDesktopVariant: "official" },
-        deb: { packageName: "multica" },
-        rpm: { packageName: "Multica" },
-      });
+    const prefix = name.replace(" ", "-");
+    if (variant === "lechun") {
+      expect(config.nsis.include).toBe("build/windows-upgrade.nsh");
     }
     expect(config).toMatchObject({
       appId,
       productName: name,
       extraMetadata: { productName: name },
-      publish: { channel: variant === "compat" ? "latest" : `latest-${variant}` },
+      publish: { channel: `latest-${variant}` },
       mac: {
         target: ["dmg", "zip"],
         artifactName: prefix + "-${version}-mac-${arch}.${ext}",
@@ -79,17 +73,17 @@ describe("stable GitHub updates", () => {
     ["win32", "arm64", channel + "-arm64.yml", "windows-arm64.exe", channel + "-arm64"],
     ["linux", "x64", channel + "-linux.yml", "linux-x86_64.AppImage", channel],
     ["linux", "arm64", channel + "-linux-arm64.yml", "linux-arm64.AppImage", channel],
-  ]))("resolves renamed %s %s packages from %s", async (platform, arch, feed, suffix, channel) => {
+  ].filter(([platform]) => channel !== "latest" || platform === "win32")))("resolves renamed %s %s packages from %s", async (platform, arch, feed, suffix, channel) => {
     vi.stubEnv("TEST_UPDATER_ARCH", arch);
     const { GitHubProvider } = createRequire(import.meta.url)("electron-updater/out/providers/GitHubProvider");
-    const compat = !channel.startsWith("latest-lechun");
+    const legacy = !channel.startsWith("latest-lechun");
     const target = { platform: { darwin: "mac", win32: "win", linux: "linux" }[platform], arch };
     const args = builderArgsForTarget(target, parsePackageArgs([]), "2.1.0", {
-      variant: compat ? "official" : "lechun",
+      variant: legacy ? "official" : "lechun",
     });
     if (channel !== "latest") expect(args).toContain("-c.publish.channel=" + channel);
     const base = "/lechun-dev/multica/releases";
-    const name = (compat ? "MissionOS-Compat-" : "MissionOS-") + "2.1.0-" + suffix;
+    const name = "MissionOS-2.1.0-" + suffix;
     const executor = {
       async request({ path }) {
         if (path === base + ".atom") {

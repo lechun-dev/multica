@@ -269,6 +269,19 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.29",
+          date: "2026-12-18",
+          title: "Windows 자동 업데이트 및 이전 버전에서의 마이그레이션",
+          changes: [],
+          features: [],
+          improvements: [
+            "이전 Windows 클라이언트에서 중간 버전을 건너뛰고 MissionOS로 업데이트해도 기존 로컬 데이터를 계속 사용할 수 있습니다.",
+          ],
+          fixes: [
+            "앱 이름 변경 후 일부 Windows 클라이언트에서 업데이트 매니페스트를 찾지 못하는 문제를 수정했습니다.",
+          ],
+        },
+        {
           version: "0.5.28",
           date: "2026-12-18",
           title: "MissionOS 자동 업데이트 호환성 개선",

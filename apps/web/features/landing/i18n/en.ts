@@ -294,6 +294,19 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.29",
+        date: "2026-12-18",
+        title: "Windows automatic updates and migration",
+        changes: [],
+        features: [],
+        improvements: [
+          "Older Windows clients can skip intermediate versions when updating to MissionOS and keep their existing local data.",
+        ],
+        fixes: [
+          "Fixed an issue where some Windows clients could not find the update manifest after the app was renamed.",
+        ],
+      },
+      {
         version: "0.5.28",
         date: "2026-12-18",
         title: "MissionOS automatic update compatibility",
