@@ -269,6 +269,20 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.31",
+          date: "2026-12-18",
+          title: "WorkBuddy 표시 이름 및 Windows 자동 업데이트",
+          changes: [],
+          features: [],
+          improvements: [
+            "WorkBuddy 독립 실행형 CLI와 앱 내장 CLI를 구분해 표시합니다. 기존 인증과 사용자 지정 이름은 그대로 유지됩니다.",
+          ],
+          fixes: [
+            "프로덕션 빌드에서 웹 앱의 런타임 페이지를 생성하지 못하는 문제를 해결했습니다.",
+            "앱 이름 변경 후 일부 Windows 클라이언트에서 업데이트 정보를 찾지 못하는 문제를 수정했습니다. 기존 로컬 데이터를 유지하면서 이전 버전에서 바로 업데이트할 수 있습니다.",
+          ],
+        },
+        {
           version: "0.5.30",
           date: "2026-12-18",
           title: "WorkBuddy 표시 이름 및 Windows 자동 업데이트",

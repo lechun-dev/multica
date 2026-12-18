@@ -294,6 +294,20 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.31",
+        date: "2026-12-18",
+        title: "WorkBuddy labels and Windows automatic updates",
+        changes: [],
+        features: [],
+        improvements: [
+          "The standalone CLI now appears as “WorkBuddy” and the bundled option as “WorkBuddy (bundled CLI)”. Existing authorizations and custom names stay unchanged.",
+        ],
+        fixes: [
+          "Fixed a production build failure that prevented the web app from generating the Runtimes page.",
+          "Fixed missing update manifests for some Windows clients after the rename. Older clients can skip intermediate versions and keep their local data.",
+        ],
+      },
+      {
         version: "0.5.30",
         date: "2026-12-18",
         title: "WorkBuddy labels and Windows automatic updates",

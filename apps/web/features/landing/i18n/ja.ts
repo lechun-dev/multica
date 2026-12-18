@@ -270,6 +270,20 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.31",
+          date: "2026-12-18",
+          title: "WorkBuddy の表示名と Windows の自動更新",
+          changes: [],
+          features: [],
+          improvements: [
+            "単体版 CLI とアプリ内蔵 CLI を区別できるようにしました。既存の認証情報とカスタム名はそのまま利用できます。",
+          ],
+          fixes: [
+            "本番ビルドで Web 版のランタイムページを生成できない問題を修正しました。",
+            "アプリ名の変更後、一部の Windows クライアントで更新情報が見つからない問題を修正しました。ローカルデータを保持したまま旧バージョンから直接更新できます。",
+          ],
+        },
+        {
           version: "0.5.30",
           date: "2026-12-18",
           title: "WorkBuddy の表示名と Windows の自動更新",

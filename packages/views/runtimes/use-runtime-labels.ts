@@ -1,3 +1,5 @@
+"use client";
+
 import { useMemo } from "react";
 import { useT } from "../i18n";
 

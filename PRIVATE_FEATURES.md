@@ -49,7 +49,7 @@ private integration branch.
 
 ### 2026-12-18
 
-MissionOS displays the standalone `codebuddy` provider as WorkBuddy and the `workbuddy` provider as WorkBuddy (bundled CLI). Preserve custom names, profile names, host suffixes, stored provider IDs and CLI credentials. The standalone sign-in notice identifies the official CodeBuddy page. Keep model assignments separate for each provider. See `display.test.ts`, `runtime-models-tab.test.tsx`, `codebuddy-ai-create.test.tsx` and `workbuddy-ai-create.test.tsx`.
+MissionOS displays the standalone `codebuddy` provider as WorkBuddy and the `workbuddy` provider as WorkBuddy (bundled CLI). Preserve custom names, profile names, host suffixes, stored provider IDs and CLI credentials. The standalone sign-in notice identifies the official CodeBuddy page. Keep model assignments separate for each provider. Keep `use-runtime-labels.ts` marked as a client module so the Next.js runtimes route can import the shared entry point without loading React context on the server. See `display.test.ts`, `runtime-models-tab.test.tsx`, `codebuddy-ai-create.test.tsx` and `workbuddy-ai-create.test.tsx`.
 
 Stable releases build a single MissionOS desktop distribution. Two Windows manifest aliases let older clients skip releases. NSIS migrates the per-user installation and keeps its original profile in place. All three CLI archive names remain supported. A verified draft becomes Latest only after package, manifest and GitHub digest checks. See `.github/RELEASING.md`, `scripts/release-workflow.test.mjs`, `package.test.mjs`, `updater.test.ts`, `parse-release-assets.test.ts` and the Windows x64 upgrade check in `desktop-release.yml`.
 
