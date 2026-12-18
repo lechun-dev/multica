@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -533,6 +534,7 @@ export function AccessCell({ row }: { row: AgentListRow }) {
 }
 
 function RuntimeCell({ row }: { row: AgentListRow }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   if (agentListRuntimeBound(row.agent) === false) {
     return (
@@ -555,7 +557,7 @@ function RuntimeCell({ row }: { row: AgentListRow }) {
             className="h-3.5 w-3.5 shrink-0"
           />
           <span className="min-w-0 truncate text-caption text-muted-foreground">
-            {runtimeDisplayLabel(runtime)}
+            {runtimeDisplayLabel(runtime, runtimeLabels)}
           </span>
         </span>
       ) : (

@@ -1,5 +1,7 @@
+// @vitest-environment node
+
 import { describe, expect, it } from "vitest";
-import { runtimeDisplayLabel, runtimeDisplayName } from "./display";
+import { providerDisplayName, runtimeDisplayLabel, runtimeDisplayName } from "./display";
 
 describe("runtimeDisplayName", () => {
   it("prefers a custom name when set", () => {
@@ -141,5 +143,34 @@ describe("runtimeDisplayLabel", () => {
         provider: "codex",
       }),
     ).toBe("box (Codex)");
+  });
+});
+
+describe("WorkBuddy display names", () => {
+  const labels = { workbuddy: "WorkBuddy（应用内置 CLI）" };
+
+  it.each(["Codebuddy", "CodeBuddy", "codebuddy"])("renames %s without changing the host", (name) => {
+    expect(providerDisplayName("codebuddy")).toBe("WorkBuddy");
+    expect(runtimeDisplayLabel({ provider: "codebuddy", name: name + " (Mac)" }, labels))
+      .toBe("WorkBuddy (Mac)");
+  });
+
+  it("keeps the two providers distinct even with the same machine alias", () => {
+    const runtime = { name: "WorkBuddy (Mac)", custom_name: "Office" };
+    expect(runtimeDisplayLabel({ ...runtime, provider: "workbuddy" }, labels))
+      .toBe("Office (WorkBuddy（应用内置 CLI）)");
+    expect(runtimeDisplayLabel({ ...runtime, provider: "codebuddy" }, labels))
+      .toBe("Office (WorkBuddy)");
+    expect(runtimeDisplayName({ name: "WorkBuddy", provider: "workbuddy" }, labels))
+      .toBe(labels.workbuddy);
+  });
+
+  it("preserves user-defined names, profiles and unrelated providers", () => {
+    const runtime = { provider: "codebuddy", name: "CodeBuddy" };
+    expect(runtimeDisplayName({ ...runtime, custom_name: "CodeBuddy" })).toBe("CodeBuddy");
+    expect(runtimeDisplayName({ ...runtime, profile_id: "custom" })).toBe("CodeBuddy");
+    expect(runtimeDisplayName({ ...runtime, name: "CodeBuddy QA" })).toBe("CodeBuddy QA");
+    expect(runtimeDisplayName({ ...runtime, provider: "codex" })).toBe("CodeBuddy");
+    expect(providerDisplayName("dsh", labels)).toBe("DeepSeek Harness");
   });
 });

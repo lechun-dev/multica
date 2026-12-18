@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -261,12 +262,13 @@ function AddFileInline({
 // ---------------------------------------------------------------------------
 
 function useOriginLabel(origin: OriginInfo | null, runtime: AgentRuntime | null) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("skills");
   if (!origin) return null;
   if (origin.type === "runtime_local") {
     return runtime
       ? t(($) => $.detail.subline.origin_runtime_named, {
-          name: runtimeDisplayLabel(runtime),
+          name: runtimeDisplayLabel(runtime, runtimeLabels),
         })
       : origin.provider
         ? t(($) => $.detail.subline.origin_runtime_provider, { provider: origin.provider })

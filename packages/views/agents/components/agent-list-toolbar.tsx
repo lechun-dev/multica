@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import {
   ArrowDown,
   ArrowUp,
@@ -136,6 +137,7 @@ export function AgentListToolbar({
   /** Rows surviving the filters — shown as "n / total" when narrowed. */
   visibleCount: number;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
 
   const activeCount = countActiveFilterDimensions(filters);
@@ -158,7 +160,7 @@ export function AgentListToolbar({
     if (rt) {
       const entry = runtimeOptions.get(rt.id);
       if (entry) entry.count += 1;
-      else runtimeOptions.set(rt.id, { name: runtimeDisplayLabel(rt), count: 1 });
+      else runtimeOptions.set(rt.id, { name: runtimeDisplayLabel(rt, runtimeLabels), count: 1 });
     }
     const a = "access_scope" in row.agent
       ? row.agent.access_scope

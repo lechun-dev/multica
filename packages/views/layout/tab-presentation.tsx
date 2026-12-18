@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../runtimes/use-runtime-labels";
 import { inboxItemKey } from "@multica/core/inbox/grouping";
 
 import { useMemo } from "react";
@@ -80,6 +81,7 @@ const PENDING_RESOURCE_KEYS: ReadonlySet<TabLabelKey> = new Set<TabLabelKey>([
 
 /** Gather cached entity data for a subject. All reads are cache-only. */
 function useTabEntityData(subject: TabSubject, wsId: string): TabEntityData {
+  const runtimeLabels = useRuntimeLabels();
   const { t: chatT } = useT("chat");
   const { includeWorkspaceOwned } = useWorkspaceTaskVisibility();
 
@@ -189,12 +191,12 @@ function useTabEntityData(subject: TabSubject, wsId: string): TabEntityData {
     }
     case "machine": {
       const rt = runtimes?.find((r) => r.id === subject.machineId);
-      if (rt) data.machine = { name: runtimeDisplayName(rt) };
+      if (rt) data.machine = { name: runtimeDisplayName(rt, runtimeLabels) };
       break;
     }
     case "runtime": {
       const rt = runtimes?.find((r) => r.id === subject.runtimeId);
-      if (rt) data.runtime = { name: runtimeDisplayName(rt) };
+      if (rt) data.runtime = { name: runtimeDisplayName(rt, runtimeLabels) };
       break;
     }
     case "chat":

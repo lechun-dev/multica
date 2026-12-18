@@ -71,7 +71,7 @@ it.each(["windows", "macos"])("gates the AI creation page on %s until the select
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole("button", { name: /WorkBuddy/i }));
   }
-  const dialog = await screen.findByRole("dialog", { name: "WorkBuddy CLI 授权" });
+  const dialog = await screen.findByRole("dialog", { name: "WorkBuddy（应用内置 CLI）授权" });
   expect(dialog).not.toHaveTextContent("桌面模式");
   fireEvent.click(within(dialog).getByText("暂不授权"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

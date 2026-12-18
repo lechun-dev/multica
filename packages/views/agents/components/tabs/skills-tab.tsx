@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../../runtimes/use-runtime-labels";
 import { useState } from "react";
 import {
   Loader2,
@@ -59,6 +60,7 @@ export function SkillsTab({
   currentUserId?: string | null;
   canEdit?: boolean;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const qc = useQueryClient();
   const wsId = useWorkspaceId();
@@ -231,7 +233,7 @@ export function SkillsTab({
       <CapabilitySection
         title={t(($) => $.tab_body.skills.runtime_title)}
         description={t(($) => $.tab_body.skills.runtime_hint, {
-          runtime: runtime ? runtimeDisplayLabel(runtime) : "Runtime",
+          runtime: runtime ? runtimeDisplayLabel(runtime, runtimeLabels) : "Runtime",
         })}
         action={
           runtimeId ? (

@@ -35,7 +35,8 @@ vi.mock("../issues/surface/visibility-context", () => ({
 vi.mock("../i18n", async () => {
   const layout = (await import("../locales/en/layout.json")).default;
   const chat = (await import("../locales/en/chat.json")).default;
-  const bundles: Record<string, unknown> = { layout, chat };
+  const runtimes = (await import("../locales/en/runtimes.json")).default;
+  const bundles: Record<string, unknown> = { layout, chat, runtimes };
   return {
     useT: (ns: string) => ({
       t: (select: (b: Record<string, unknown>) => string) =>

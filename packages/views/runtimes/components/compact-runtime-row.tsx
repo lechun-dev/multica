@@ -1,6 +1,7 @@
+import { useRuntimeLabels } from "../use-runtime-labels";
 import { cn } from "@multica/ui/lib/utils";
 import type { AgentRuntime } from "@multica/core/types";
-import { runtimeDisplayName } from "@multica/core/runtimes";
+import { providerDisplayName, runtimeDisplayName } from "@multica/core/runtimes";
 import { ProviderLogo } from "./provider-logo";
 import { useT } from "../../i18n";
 
@@ -23,6 +24,7 @@ export function CompactRuntimeRow({
   /** Set while a submit is in flight, so the choice cannot change under it. */
   disabled?: boolean;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t: tAgents } = useT("agents");
   const online = runtime.status === "online";
   return (
@@ -47,9 +49,9 @@ export function CompactRuntimeRow({
       <ProviderLogo provider={runtime.provider} className="h-5 w-5" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-body font-medium">
-          {runtimeDisplayName(runtime)}
+          {runtimeDisplayName(runtime, runtimeLabels)}
         </div>
-        <div className="text-caption text-muted-foreground">{runtime.provider}</div>
+        <div className="text-caption text-muted-foreground">{providerDisplayName(runtime.provider, runtimeLabels)}</div>
       </div>
       <span
         className={cn(

@@ -77,12 +77,8 @@ vi.mock("@multica/core/auth", () => ({
 // isRuntimeUsableForUser is the shared owner/public rule the component reads
 // runtime access from, so the real implementation is kept rather than stubbed —
 // a stub here would just re-derive the rule this test is meant to pin down.
-vi.mock("@multica/core/runtimes", async () => ({
-  isRuntimeUsableForUser: (
-    await vi.importActual<typeof import("@multica/core/runtimes")>(
-      "@multica/core/runtimes",
-    )
-  ).isRuntimeUsableForUser,
+vi.mock("@multica/core/runtimes", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@multica/core/runtimes")>(),
   deriveRuntimeHealth: () => "online",
   runtimeDisplayName: (rt: { name: string; custom_name?: string | null }) =>
     rt.custom_name?.trim() || rt.name,
@@ -245,7 +241,9 @@ describe("RuntimeDetail visibility section", () => {
       { machineHref: "/runtimes/local:daemon-1", machineLabel: "Studio Mac" },
     );
 
-    expect(screen.getAllByText("Pi")).toHaveLength(2);
+    // The breadcrumb, title and runtime fact all show the formatted provider.
+    expect(screen.getAllByText("Pi")).toHaveLength(3);
+    expect(screen.getByRole("banner")).toHaveTextContent("Pi");
     expect(screen.getByRole("banner")).toHaveTextContent("Studio Mac");
   });
 

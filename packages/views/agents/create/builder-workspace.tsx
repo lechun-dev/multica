@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDefaultLayout } from "react-resizable-panels";
@@ -75,6 +76,7 @@ export function BuilderWorkspace({
   /** Reports the runtime this conversation settled on, for the shell's chip. */
   onRuntimeLabel: (label: string | null) => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({
     id: "multica_agent_builder_layout",
@@ -253,8 +255,8 @@ export function BuilderWorkspace({
   const runtimeKnown = sessionSettled && draft.runtimeId.length > 0;
 
   useEffect(() => {
-    onRuntimeLabel(selectedRuntime ? runtimeDisplayLabel(selectedRuntime) : null);
-  }, [onRuntimeLabel, selectedRuntime]);
+    onRuntimeLabel(selectedRuntime ? runtimeDisplayLabel(selectedRuntime, runtimeLabels) : null);
+  }, [onRuntimeLabel, selectedRuntime, runtimeLabels]);
 
   const handleRuntimeSelect = async (runtimeId: string) => {
     if (!runtimeKnown) return;

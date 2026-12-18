@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../use-runtime-labels";
 import { useEffect, useState } from "react";
 import {
   Trash2,
@@ -23,6 +24,7 @@ import { useUpdateRuntime } from "@multica/core/runtimes/mutations";
 import {
   deriveRuntimeHealth,
   isRuntimeUsableForUser,
+  providerDisplayName,
   runtimeDisplayName,
   runtimeProfileListOptions,
 } from "@multica/core/runtimes";
@@ -92,6 +94,7 @@ export function RuntimeDetail({
   machineLabel?: string;
   afterDeleteHref?: string;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const timeAgo = useTimeAgo();
   const cliVersion =
@@ -152,8 +155,8 @@ export function RuntimeDetail({
     ? timeAgo(runtime.last_seen_at)
     : t(($) => $.detail.never_seen);
   const runtimeName = machineLabel
-    ? runtimeRowLabel(runtime, machineLabel)
-    : runtimeDisplayName(runtime);
+    ? runtimeRowLabel(runtime, machineLabel, runtimeLabels)
+    : runtimeDisplayName(runtime, runtimeLabels);
 
   return (
     <div className="flex h-full flex-col">
@@ -268,6 +271,7 @@ function HeroCard({
   cliVersion: string | null;
   daemonShort: string | null;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const issue = useLocalRuntimeIssue(runtime);
   const [showDetails, setShowDetails] = useState(false);
@@ -332,7 +336,7 @@ function HeroCard({
         <Fact label={t(($) => $.detail.fact_runtime)}>
           <span className="block truncate text-body">
             {device?.runtime ?? (
-              <span className="capitalize">{runtime.provider}</span>
+              <span className="capitalize">{providerDisplayName(runtime.provider, runtimeLabels)}</span>
             )}
           </span>
         </Fact>

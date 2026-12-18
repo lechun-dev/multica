@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -510,6 +511,7 @@ export function RuntimeLocalSkillImportPanel({
   onImported?: (skill: Skill) => void;
   onBulkDone?: () => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("skills");
   const wsId = useWorkspaceId();
   const qc = useQueryClient();
@@ -1260,7 +1262,7 @@ export function RuntimeLocalSkillImportPanel({
           <Select
             items={localRuntimes.map((runtime) => ({
               value: runtime.id,
-              label: runtimeDisplayLabel(runtime),
+              label: runtimeDisplayLabel(runtime, runtimeLabels),
             }))}
             value={selectedRuntimeId}
             onValueChange={(v) => v && setSelectedRuntimeId(v)}
@@ -1274,7 +1276,7 @@ export function RuntimeLocalSkillImportPanel({
                       className="h-4 w-4 shrink-0"
                     />
                     <span className="truncate">
-                      {runtimeDisplayLabel(selectedRuntime)}
+                      {runtimeDisplayLabel(selectedRuntime, runtimeLabels)}
                     </span>
                   </>
                 ) : null}
@@ -1291,7 +1293,7 @@ export function RuntimeLocalSkillImportPanel({
                         className="h-4 w-4 shrink-0"
                       />
                       <span className="truncate">
-                        {runtimeRowLabel(r, machine.title)}
+                        {runtimeRowLabel(r, machine.title, runtimeLabels)}
                       </span>
                     </SelectItem>
                   ))}
@@ -1305,7 +1307,7 @@ export function RuntimeLocalSkillImportPanel({
           <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-1.5 text-caption text-muted-foreground">
             <HardDrive className="h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate">
-              {runtimeDisplayLabel(selectedRuntime)}
+              {runtimeDisplayLabel(selectedRuntime, runtimeLabels)}
             </span>
             <Badge
               variant={

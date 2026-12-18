@@ -69,7 +69,7 @@ describe("WorkBuddy CLI during agent creation", () => {
     await waitFor(() => expect(manage).toHaveBeenCalledWith("status"));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByText("选 WorkBuddy"));
-    const dialog = await screen.findByRole("dialog", { name: "WorkBuddy CLI 授权" });
+    const dialog = await screen.findByRole("dialog", { name: "WorkBuddy（应用内置 CLI）授权" });
     expect(dialog).toHaveTextContent("/opt/tools/workbuddy");
     expect(dialog).not.toHaveTextContent("桌面模式");
     expect(manage.mock.calls).toEqual([["status"]]);
@@ -266,7 +266,7 @@ describe("WorkBuddy desktop connection", () => {
     manage.mockResolvedValue({ state: "cli_login", enabled: false });
     show("macos", { ...local, ...fields });
     await waitFor(() => expect(manage).toHaveBeenCalledWith("status"));
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     expect(await screen.findByRole("button", { name: "授权 CLI" })).toBeInTheDocument();
     expect(screen.getByTestId("health")).toHaveTextContent("online");
   });
@@ -283,7 +283,7 @@ describe("WorkBuddy desktop connection", () => {
       });
     }
     expect(manage).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     const connect = await screen.findByRole("button", { name: "切换到桌面模式" });
     expect(manage.mock.calls).toEqual([["status"]]);
     fireEvent.click(connect);
@@ -299,21 +299,21 @@ describe("WorkBuddy desktop connection", () => {
     manage.mockResolvedValueOnce({ state: "account", enabled: true })
       .mockResolvedValueOnce({ state: "cli", enabled: false });
     show();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
-    const disconnect = await screen.findByRole("button", { name: "切回独立 CLI" });
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
+    const disconnect = await screen.findByRole("button", { name: "切回应用内置 CLI" });
     expect(screen.queryByRole("button", { name: "切换到桌面模式" })).toBeNull();
     fireEvent.click(disconnect);
-    expect(await screen.findByText(/当前使用独立 CLI/)).toBeInTheDocument();
+    expect(await screen.findByText(/当前使用应用内置 CLI/)).toBeInTheDocument();
     expect(manage.mock.calls).toEqual([["status"], ["disconnect"]]);
   });
 
   it("reuses an existing credential without prompting for authorization", async () => {
     manage.mockResolvedValue({ state: "cli_detected", enabled: false, modelCount: 31 });
     show();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     expect(await screen.findByText(/已检测到 CLI 凭据/)).toBeInTheDocument();
     expect(screen.getByText(/检测到 31 个模型/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /独立 CLI（推荐）\s*当前方式/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /应用内置 CLI\s*当前方式/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重新授权 CLI" })).toBeEnabled();
     expect(manage.mock.calls).toEqual([["status"]]);
   });
@@ -323,7 +323,7 @@ describe("WorkBuddy desktop connection", () => {
       .mockResolvedValueOnce({ state: "cli_unsaved", enabled: false })
       .mockResolvedValueOnce({ state: "cli_detected", enabled: false });
     show();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     const login = await screen.findByRole("button", { name: "授权 CLI" });
     expect(manage.mock.calls).toEqual([["status"]]);
     fireEvent.click(login);
@@ -344,7 +344,7 @@ describe("WorkBuddy desktop connection", () => {
         return cancelled;
       });
     show();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     fireEvent.click(await screen.findByRole("button", { name: "授权 CLI" }));
     expect(screen.getByRole("button", { name: "切换到桌面模式" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "取消等待" }));
@@ -356,7 +356,7 @@ describe("WorkBuddy desktop connection", () => {
     manage.mockResolvedValueOnce({ state, enabled: false })
       .mockResolvedValueOnce({ state: "cli_detected", enabled: false });
     show();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     fireEvent.click(await screen.findByRole("button", { name: "授权 CLI" }));
     expect(await screen.findByText(/已检测到 CLI 凭据/)).toBeInTheDocument();
     expect(manage.mock.calls).toEqual([["status"], ["cli-login"]]);
@@ -368,7 +368,7 @@ describe("WorkBuddy desktop connection", () => {
       .mockResolvedValueOnce({ state: "cli_detected", enabled: false, modelCount: 31 });
     show("windows", local);
     expect(await screen.findByText("待授权")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     const login = await screen.findByRole("button", { name: "授权 CLI" });
     expect(screen.queryByText(/桌面模式/)).toBeNull();
     expect(manage.mock.calls).toEqual([["status"]]);
@@ -384,7 +384,7 @@ describe("WorkBuddy desktop connection", () => {
     show("windows", local, undefined, true);
     expect(await screen.findByText(/无法与 WorkBuddy CLI 通信/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy（应用内置 CLI）" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("无法与 WorkBuddy CLI 通信");
     expect(within(dialog).queryByText("授权 CLI")).toBeNull();
@@ -394,13 +394,13 @@ describe("WorkBuddy desktop connection", () => {
   it("prompts for a preselected Windows WorkBuddy runtime", async () => {
     manage.mockResolvedValue({ state: "cli_login", enabled: false });
     show("windows", local, undefined, true);
-    expect(await screen.findByRole("dialog", { name: "WorkBuddy CLI 授权" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "WorkBuddy（应用内置 CLI）授权" })).toBeInTheDocument();
     expect(manage.mock.calls).toEqual([["status"]]);
   });
 
   it("hides the action on unsupported systems", () => {
     show("linux");
-    expect(screen.queryByRole("button", { name: "WorkBuddy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "WorkBuddy（应用内置 CLI）" })).toBeNull();
     expect(manage).not.toHaveBeenCalled();
   });
 });

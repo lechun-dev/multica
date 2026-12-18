@@ -1,4 +1,7 @@
 {
+  "providers": {
+    "workbuddy": "WorkBuddy (bundled CLI)"
+  },
   "page": {
     "title": "Runtimes",
     "tagline": "Machines and cloud workers running CLI sessions for your agents.",

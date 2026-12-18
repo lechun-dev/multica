@@ -1,4 +1,7 @@
 {
+  "providers": {
+    "workbuddy": "WorkBuddy（アプリ内蔵 CLI）"
+  },
   "page": {
     "title": "ランタイム",
     "tagline": "エージェントの CLI セッションを実行するマシンとクラウドワーカーです。",

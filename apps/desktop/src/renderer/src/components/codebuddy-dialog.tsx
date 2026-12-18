@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { runtimeModelsKeys } from "@multica/core/runtimes";
+import { providerDisplayName, runtimeModelsKeys } from "@multica/core/runtimes";
 import { Badge } from "@multica/ui/components/ui/badge";
 import { Button } from "@multica/ui/components/ui/button";
 import {
@@ -143,7 +143,7 @@ function LocalCodeBuddyProvider({ children }: { children: ReactNode }) {
         type="button"
         size="sm"
         variant="link"
-        className="h-auto max-w-full min-w-0 justify-start gap-1 whitespace-normal px-1 py-0 text-left text-caption text-warning"
+        className="h-auto max-w-full min-w-0 justify-start flex-wrap gap-1 whitespace-normal px-1 py-0 text-left text-caption text-warning"
         disabled={busy === "install"}
         onClick={(event) => {
           event.stopPropagation();
@@ -152,7 +152,7 @@ function LocalCodeBuddyProvider({ children }: { children: ReactNode }) {
       >
         <span className="truncate" role="status">{label}</span>
         {busy !== "install" && (
-          <span className="shrink-0">· {t(($) => $.desktop.daemon.codebuddy.install)}</span>
+          <span className="shrink-0">· {t(($) => $.desktop.daemon.codebuddy.install)} CodeBuddy CLI</span>
         )}
       </Button>
     ) : (
@@ -290,7 +290,7 @@ function ConnectionDialog({ status, busy, change }: ConnectionProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>CodeBuddy</DialogTitle>
+        <DialogTitle>{providerDisplayName("codebuddy")}</DialogTitle>
         <DialogDescription aria-live="polite">
           {busy === "install" ? t(($) => $.desktop.daemon.codebuddy.installing)
             : busy === "cli-login" ? t(($) => $.desktop.daemon.codebuddy.waiting)

@@ -244,6 +244,7 @@ function CreationAccess({ status, busy, change, settingsOpen }: ConnectionProps 
 }
 
 function ConnectionDialog({ status, busy, change }: ConnectionProps) {
+  const { t: tRuntimes } = useT("runtimes");
   const { t } = useT("settings");
   const supportsDesktop = window.desktopAPI.appInfo.os === "macos";
   const desktop = supportsDesktop && status?.enabled;
@@ -254,7 +255,7 @@ function ConnectionDialog({ status, busy, change }: ConnectionProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>WorkBuddy</DialogTitle>
+        <DialogTitle>{tRuntimes(($) => $.providers.workbuddy)}</DialogTitle>
         <DialogDescription aria-live="polite">
           {busy === "cli-login" ? t(($) => $.desktop.daemon.workbuddy.waiting)
             : !status || busy ? t(($) => $.desktop.daemon.cli_checking)
@@ -318,11 +319,12 @@ function ConnectionDialog({ status, busy, change }: ConnectionProps) {
 }
 
 export function WorkBuddyAction() {
+  const { t } = useT("runtimes");
   const show = useContext(OpenSettings);
   if (!show) return null;
   return (
     <Button type="button" variant="outline" size="sm" onClick={show}>
-      WorkBuddy
+      {t(($) => $.providers.workbuddy)}
     </Button>
   );
 }

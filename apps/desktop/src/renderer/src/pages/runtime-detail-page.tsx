@@ -1,6 +1,7 @@
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  useRuntimeLabels,
   RuntimeDetailPage as SharedRuntimeDetailPage,
   RuntimeSettingsPage as SharedRuntimeSettingsPage,
 } from "@multica/views/runtimes";
@@ -14,13 +15,14 @@ import { DaemonRuntimeActions } from "../components/daemon-runtime-card";
 import { useDesktopRuntimeContext } from "../components/use-desktop-runtime-context";
 
 export function RuntimeDetailPage() {
+  const runtimeLabels = useRuntimeLabels();
   const { id } = useParams<{ id: string }>();
   const wsId = useWorkspaceId();
   const { data: runtimes } = useQuery(runtimeListOptions(wsId));
   const runtime = runtimes?.find((candidate) => candidate.id === id);
   const context = useDesktopRuntimeContext();
 
-  useDocumentTitle(runtime ? runtimeDisplayLabel(runtime) : "Runtimes");
+  useDocumentTitle(runtime ? runtimeDisplayLabel(runtime, runtimeLabels) : "Runtimes");
 
   if (!id) return null;
   return (
@@ -37,6 +39,7 @@ export function RuntimeDetailPage() {
 }
 
 export function RuntimeSettingsPage() {
+  const runtimeLabels = useRuntimeLabels();
   const { id, runtimeId } = useParams<{
     id: string;
     runtimeId: string;
@@ -45,7 +48,7 @@ export function RuntimeSettingsPage() {
   const { data: runtimes } = useQuery(runtimeListOptions(wsId));
   const runtime = runtimes?.find((candidate) => candidate.id === runtimeId);
 
-  useDocumentTitle(runtime ? runtimeDisplayLabel(runtime) : "Runtime");
+  useDocumentTitle(runtime ? runtimeDisplayLabel(runtime, runtimeLabels) : "Runtime");
 
   if (!id || !runtimeId) return null;
   return <SharedRuntimeSettingsPage machineId={id} runtimeId={runtimeId} />;

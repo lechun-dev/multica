@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { Bot, Server } from "lucide-react";
 import type {
   Agent,
@@ -33,6 +34,7 @@ export function AgentOverviewSummary({
   activity,
   viewerId,
 }: AgentOverviewSummaryProps) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const runtimeOnline = runtime?.status === "online";
 
@@ -69,7 +71,7 @@ export function AgentOverviewSummary({
               <Server className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate">
                 {runtime
-                  ? runtimeDisplayLabel(runtime)
+                  ? runtimeDisplayLabel(runtime, runtimeLabels)
                   : agent.runtime_bound
                     ? t(($) => $.detail.runtime_bound)
                     : t(($) => $.pickers.runtime_none)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useQuery } from "@tanstack/react-query";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import { useAgentPresenceDetail } from "@multica/core/agents";
@@ -172,6 +173,7 @@ function RuntimeRow({
   agent: Agent;
   runtime: AgentRuntime | null;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const isCloud = agent.runtime_mode === "cloud";
   const health: RuntimeHealth = isCloud
@@ -184,7 +186,7 @@ function RuntimeRow({
           ? "recently_lost"
           : "offline";
   const label = runtime
-    ? runtimeDisplayLabel(runtime)
+    ? runtimeDisplayLabel(runtime, runtimeLabels)
     : isCloud
       ? t(($) => $.row.fallback_runtime_cloud)
       : t(($) => $.profile_card.unknown_runtime);

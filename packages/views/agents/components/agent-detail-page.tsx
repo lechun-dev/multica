@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useState } from "react";
 import {
   AlertCircle,
@@ -475,6 +476,7 @@ function DetailHeader({
    *  archive — the menu hides the action rather than offering a failure. */
   onArchive?: () => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const timeAgo = useTimeAgo();
   const isArchived = !!agent.archived_at;
@@ -527,7 +529,7 @@ function DetailHeader({
                     <Server className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">
                       {runtime
-                        ? runtimeDisplayLabel(runtime)
+                        ? runtimeDisplayLabel(runtime, runtimeLabels)
                         : t(($) => $.pickers.runtime_none)}
                     </span>
                   </span>

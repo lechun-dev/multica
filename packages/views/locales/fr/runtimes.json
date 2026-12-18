@@ -1,4 +1,7 @@
 {
+  "providers": {
+    "workbuddy": "WorkBuddy (CLI intégrée)"
+  },
   "page": {
     "title": "Runtimes",
     "tagline": "Machines et workers cloud qui exécutent des sessions CLI pour vos agents.",

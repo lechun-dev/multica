@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceId } from "@multica/core/hooks";
@@ -27,6 +28,7 @@ import {
  * same screen with the same submit path.
  */
 export function ManualCreateAgentPage() {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const wsId = useWorkspaceId();
   const paths = useWorkspacePaths();
@@ -117,7 +119,7 @@ export function ManualCreateAgentPage() {
           </AgentCreateChip>
           {form.selectedRuntime && (
             <AgentCreateChip>
-              {runtimeDisplayLabel(form.selectedRuntime)}
+              {runtimeDisplayLabel(form.selectedRuntime, runtimeLabels)}
             </AgentCreateChip>
           )}
         </>

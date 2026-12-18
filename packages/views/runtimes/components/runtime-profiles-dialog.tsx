@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../use-runtime-labels";
 import { useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
@@ -415,11 +416,12 @@ function CatalogRow({
   active: boolean;
   onClick: () => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const label =
     entry.kind === "custom"
       ? entry.profile.display_name
-      : runtimeTypeLabel(entry.protocolFamily);
+      : runtimeTypeLabel(entry.protocolFamily, runtimeLabels);
   const disabled = entry.kind === "custom" && !entry.profile.enabled;
   const isBuiltin = entry.kind === "builtin";
   return (
@@ -459,7 +461,7 @@ function CatalogRow({
         </span>
         {entry.kind === "custom" && (
           <span className="block truncate text-caption capitalize text-muted-foreground">
-            {runtimeTypeLabel(entry.protocolFamily)}
+            {runtimeTypeLabel(entry.protocolFamily, runtimeLabels)}
           </span>
         )}
       </span>
@@ -488,6 +490,7 @@ function DetailPanel({
   onEdit: (profile: RuntimeProfile) => void;
   onDeleted: () => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -518,7 +521,7 @@ function DetailPanel({
           </span>
           <div className="min-w-0">
             <h3 className="truncate text-title-sm font-semibold capitalize">
-              {runtimeTypeLabel(entry.protocolFamily)}
+              {runtimeTypeLabel(entry.protocolFamily, runtimeLabels)}
             </h3>
             <span className="text-caption text-muted-foreground">
               {t(($) => $.profiles.builtin_detail.read_only)}
@@ -527,7 +530,7 @@ function DetailPanel({
         </div>
         <p className="mt-4 text-body text-muted-foreground">
           {t(($) => $.profiles.builtin_detail.description, {
-            family: runtimeTypeLabel(entry.protocolFamily),
+            family: runtimeTypeLabel(entry.protocolFamily, runtimeLabels),
           })}
         </p>
       </div>
@@ -556,7 +559,7 @@ function DetailPanel({
                 {profile.display_name}
               </h3>
               <span className="text-caption capitalize text-muted-foreground">
-                {runtimeTypeLabel(profileRuntimeType(profile))}
+                {runtimeTypeLabel(profileRuntimeType(profile), runtimeLabels)}
               </span>
             </div>
           </div>
@@ -565,7 +568,7 @@ function DetailPanel({
         <dl className="mt-5 space-y-4">
           <DetailRow label={t(($) => $.profiles.detail.base_family)}>
             <span className="capitalize">
-              {runtimeTypeLabel(profileRuntimeType(profile))}
+              {runtimeTypeLabel(profileRuntimeType(profile), runtimeLabels)}
             </span>
           </DetailRow>
           <DetailRow label={t(($) => $.profiles.detail.command)}>
@@ -665,6 +668,7 @@ function ProfileFormView({
   onCancel: () => void;
   onSaved: (profile: RuntimeProfile) => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
 
   if (mode === "create" && step === "family") {
@@ -693,7 +697,7 @@ function ProfileFormView({
               >
                 <ProviderLogo provider={option} className="h-4 w-4 shrink-0" />
                 <span className="truncate capitalize">
-                  {runtimeTypeLabel(option)}
+                  {runtimeTypeLabel(option, runtimeLabels)}
                 </span>
               </button>
             ))}
@@ -753,6 +757,7 @@ function ProfileDetailsForm({
   onCancel: () => void;
   onSaved: (profile: RuntimeProfile) => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const idPrefix = `runtime-profile-${useId().replace(/:/g, "")}`;
   const createProfile = useCreateRuntimeProfile(wsId);
@@ -883,7 +888,7 @@ function ProfileDetailsForm({
           <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
             <ProviderLogo provider={family} className="h-4 w-4 shrink-0" />
             <span className="text-body capitalize">
-              {runtimeTypeLabel(family)}
+              {runtimeTypeLabel(family, runtimeLabels)}
             </span>
           </div>
           <p className="text-micro text-muted-foreground">

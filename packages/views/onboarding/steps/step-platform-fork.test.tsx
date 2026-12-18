@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 // Swap out the runtime picker so tests can drive runtimes / selection
 // without a real TanStack Query + WS stack.
+vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "ws_test" }));
 vi.mock("../components/use-runtime-picker", () => ({
   useRuntimePicker: () => mocks.pickerState,
 }));

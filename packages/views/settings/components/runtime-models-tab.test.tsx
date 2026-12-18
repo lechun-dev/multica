@@ -43,19 +43,22 @@ describe("runtime model ID editing", () => {
     expect(screen.getByLabelText("Runtime type")).toHaveTextContent("WorkBuddy");
   });
 
-  it("requires a runtime and submits it separately from the model provider", async () => {
+  it.each([
+    ["WorkBuddy", "codebuddy"],
+    ["WorkBuddy (bundled CLI)", "workbuddy"],
+  ])("submits %s separately from the model provider", async (label, provider) => {
     renderWithI18n(<RuntimeModelsTab />);
     const user = userEvent.setup();
     fireEvent.click(screen.getByRole("button", { name: "Add model" }));
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.click(screen.getByLabelText("Runtime type"));
-    await user.click(await screen.findByRole("option", { name: "WorkBuddy" }));
+    await user.click(await screen.findByRole("option", { name: label }));
     fireEvent.change(screen.getByLabelText("Model ID"), { target: { value: "my-model" } });
     fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "My model" } });
     fireEvent.change(screen.getByLabelText("Model provider"), { target: { value: "gateway" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
-      runtime_provider: "workbuddy", model_provider: "gateway", model_id: "my-model",
+      runtime_provider: provider, model_provider: "gateway", model_id: "my-model",
     })));
   });
 

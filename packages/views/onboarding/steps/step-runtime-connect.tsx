@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useCallback, useEffect, useState  } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -121,6 +122,7 @@ function FancyView({
    *  the auth store (six tests render it without one). */
   currentUserId?: string | null;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("onboarding");
   const qc = useQueryClient();
 
@@ -214,7 +216,7 @@ function FancyView({
   const footerHint =
     phase === "found" && selected
       ? t(($) => $.step_runtime.hint_selected, {
-          name: runtimeDisplayLabel(selected),
+          name: runtimeDisplayLabel(selected, runtimeLabels),
         })
       : phase === "found"
         ? t(($) => $.step_runtime.hint_pick)

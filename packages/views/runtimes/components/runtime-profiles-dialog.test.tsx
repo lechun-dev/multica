@@ -33,7 +33,8 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
-vi.mock("@multica/core/runtimes", () => ({
+vi.mock("@multica/core/runtimes", async (importOriginal) => ({
+  providerDisplayName: (await importOriginal<typeof import("@multica/core/runtimes")>()).providerDisplayName,
   runtimeProfileListOptions: vi.fn((wsId: string) => ({
     queryKey: ["runtime-profiles", wsId, "list"],
   })),
@@ -207,7 +208,7 @@ describe("RuntimeProfilesDialog", () => {
 
   it("creates a WorkBuddy profile with the default local command", async () => {
     renderDialog({ intent: "create" });
-    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy" }));
+    fireEvent.click(screen.getByRole("button", { name: "WorkBuddy (bundled CLI)" }));
     fireEvent.change(screen.getByLabelText("Display name"), {
       target: { value: "Local WorkBuddy" },
     });

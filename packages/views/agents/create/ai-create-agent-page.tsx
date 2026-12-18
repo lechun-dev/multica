@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { agentBuilderSessionListOptions } from "@multica/core/agents";
@@ -29,6 +30,7 @@ import { createPathWithParams } from "./squad-param";
  * only offer to start a second conversation on the way back.
  */
 export function AiCreateAgentPage() {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const wsId = useWorkspaceId();
   const paths = useWorkspacePaths();
@@ -43,8 +45,8 @@ export function AiCreateAgentPage() {
   const [runtimeLabel, setRuntimeLabel] = useState<string | null>(null);
   const handleRuntimeLabel = useCallback(
     (runtime: RuntimeDevice | null) =>
-      setRuntimeLabel(runtime ? runtimeDisplayLabel(runtime) : null),
-    [],
+      setRuntimeLabel(runtime ? runtimeDisplayLabel(runtime, runtimeLabels) : null),
+    [runtimeLabels],
   );
 
   const open = useCallback(

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -320,6 +321,7 @@ function SourceCell({
   skill: SkillSummary;
   runtime: AgentRuntime | null;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("skills");
   const origin = readOrigin(skill);
 
@@ -328,7 +330,7 @@ function SourceCell({
   if (origin.type === "runtime_local") {
     icon = <HardDrive className="h-3 w-3 shrink-0" />;
     label = runtime
-      ? t(($) => $.table.source_runtime_named, { name: runtimeDisplayLabel(runtime) })
+      ? t(($) => $.table.source_runtime_named, { name: runtimeDisplayLabel(runtime, runtimeLabels) })
       : origin.provider
         ? t(($) => $.table.source_runtime_provider, {
             provider: origin.provider,

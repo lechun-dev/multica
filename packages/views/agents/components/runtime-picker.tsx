@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Cloud, Loader2, Lock, Search } from "lucide-react";
 import { useLocalRuntimeIssue } from "../../platform/local-runtime-access";
@@ -59,6 +60,7 @@ export function RuntimePicker({
    *  (e.g. a builder reply or a runtime rebind is in flight). */
   disabled?: boolean;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<RuntimeFilter>("mine");
@@ -86,8 +88,8 @@ export function RuntimePicker({
       now: Date.now(),
       currentUserId,
     });
-    return filterRuntimeMachines(all, search, "all");
-  }, [filteredRuntimes, search, currentUserId]);
+    return filterRuntimeMachines(all, search, "all", runtimeLabels);
+  }, [filteredRuntimes, search, currentUserId, runtimeLabels]);
 
   const showSearch = runtimes.length > SEARCH_THRESHOLD;
 
@@ -186,7 +188,7 @@ export function RuntimePicker({
                 {runtimesLoading
                   ? t(($) => $.create_dialog.runtime_loading)
                   : selectedRuntime
-                    ? runtimeDisplayName(selectedRuntime)
+                    ? runtimeDisplayName(selectedRuntime, runtimeLabels)
                     : t(($) => $.create_dialog.runtime_none)}
               </span>
               {selectedRuntime?.runtime_mode === "cloud" && (
@@ -281,7 +283,7 @@ export function RuntimePicker({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="truncate font-medium">
-                              {runtimeRowLabel(device, machine.title)}
+                              {runtimeRowLabel(device, machine.title, runtimeLabels)}
                             </span>
                             {device.runtime_mode === "cloud" && (
                               <span className="shrink-0 rounded-xs bg-info/10 px-1.5 py-0.5 text-caption font-medium text-info">

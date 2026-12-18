@@ -9,6 +9,7 @@ import enCommon from "../../locales/en/common.json";
 import enRuntimes from "../../locales/en/runtimes.json";
 import { MikaRuntimeChoice } from "./mika-runtime-choice";
 
+vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "ws_test" }));
 vi.mock("@multica/core/api", () => ({ api: { listRuntimeModels: vi.fn() } }));
 
 const RESOURCES = {

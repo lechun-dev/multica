@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../../runtimes/use-runtime-labels";
 import { useMemo, useState } from "react";
 import {
   Check,
@@ -61,6 +62,7 @@ export function RuntimePicker({
   showLabel?: boolean;
   onChange: (runtimeId: string) => Promise<void> | void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("mine");
@@ -100,7 +102,7 @@ export function RuntimePicker({
 
   const selectedMachine = selected ? machineOf(allMachines, selected.id) : null;
   const selectedLabel = selected
-    ? runtimeRowLabel(selected, selectedMachine?.title ?? "")
+    ? runtimeRowLabel(selected, selectedMachine?.title ?? "", runtimeLabels)
     : null;
   // Combined "Claude · Jiayuan's MacBook Pro" string for compact surfaces
   // (chip, read-only field, tooltips). The dedupe guard covers runtimes
@@ -354,7 +356,7 @@ export function RuntimePicker({
           const rtIssue = localRuntimeIssue(access, rt);
           const rtOnline = rt.status === "online";
           const locked = isDisabled(rt);
-          const label = runtimeRowLabel(rt, drilled.title);
+          const label = runtimeRowLabel(rt, drilled.title, runtimeLabels);
           const tooltip = [
             label,
             owner ? t(($) => $.pickers.runtime_owned_by, { name: owner.name }) : null,

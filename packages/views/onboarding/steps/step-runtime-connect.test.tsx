@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@multica/core/hooks", () => ({ useWorkspaceId: () => "ws_test" }));
 vi.mock("../components/use-runtime-picker", () => ({
   useRuntimePicker: () => mocks.pickerState,
 }));

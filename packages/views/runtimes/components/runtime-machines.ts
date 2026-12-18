@@ -1,4 +1,4 @@
-import { deriveRuntimeHealth, type RuntimeHealth } from "@multica/core/runtimes";
+import { deriveRuntimeHealth, providerDisplayName, runtimeDisplayName, type RuntimeHealth, type RuntimeProviderLabels } from "@multica/core/runtimes";
 import type { AgentRuntime } from "@multica/core/types";
 import { formatDeviceInfo } from "../utils";
 
@@ -86,10 +86,15 @@ export function splitRuntimeName(name: string): {
 export function runtimeRowLabel(
   runtime: AgentRuntime,
   machineTitle: string,
+  labels?: RuntimeProviderLabels,
 ): string {
   const custom = runtime.custom_name?.trim();
   if (custom && custom !== machineTitle) return custom;
-  return splitRuntimeName(runtime.name).base;
+  return runtimeDisplayName({
+    name: splitRuntimeName(runtime.name).base,
+    provider: runtime.provider,
+    profile_id: runtime.profile_id,
+  }, labels);
 }
 
 export function buildRuntimeMachines(
@@ -153,6 +158,7 @@ export function filterRuntimeMachines(
   machines: RuntimeMachine[],
   query: string,
   filter: RuntimeMachineFilter,
+  labels?: RuntimeProviderLabels,
 ): RuntimeMachine[] {
   const q = query.trim().toLowerCase();
   return machines.filter((machine) => {
@@ -166,6 +172,7 @@ export function filterRuntimeMachines(
       machine.deviceInfo,
       machine.daemonId,
       machine.providerNames.join(" "),
+      machine.providerNames.map((provider) => providerDisplayName(provider, labels)).join(" "),
       machine.runtimes.map((runtime) => runtime.name).join(" "),
       machine.runtimes.map((runtime) => runtime.custom_name ?? "").join(" "),
     ]

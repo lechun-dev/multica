@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../use-runtime-labels";
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -207,7 +208,8 @@ function RuntimeNameCell({
    */
   machineTitle?: string;
 }) {
-  const label = runtimeRowLabel(runtime, machineTitle ?? "");
+  const runtimeLabels = useRuntimeLabels();
+  const label = runtimeRowLabel(runtime, machineTitle ?? "", runtimeLabels);
   return (
     <ListGridCell className="gap-2">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center">
@@ -688,6 +690,7 @@ export function RuntimeList({
   /** Local providers that should stay visible before their runtime registers. */
   placeholders?: LocalRuntimePlaceholder[];
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const wsId = useWorkspaceId();
   const wsPaths = useWorkspacePaths();
@@ -875,7 +878,7 @@ export function RuntimeList({
               </div>
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <span className="block min-w-0 shrink truncate text-body font-medium">
-                  {providerDisplayName(placeholder.provider)}
+                  {providerDisplayName(placeholder.provider, runtimeLabels)}
                 </span>
                 <span className="inline-flex shrink-0 items-center rounded-xs bg-muted px-1 text-micro font-medium text-muted-foreground">
                   {t(($) => $.list.badge_builtin)}

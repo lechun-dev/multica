@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, forwardRef } from "react";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { useWorkspaceId } from "@multica/core/hooks";
@@ -327,6 +328,7 @@ export function AgentTranscriptDialog({
   headerSlot,
   contentState,
 }: AgentTranscriptDialogProps) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const formatText = useTraceIssueLabels(useWorkspaceId(), task.issue_id, items, open);
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
@@ -841,7 +843,7 @@ export function AgentTranscriptDialog({
 
   // Diagnostic detail for the ⓘ popover: everything a reader needs only when
   // debugging this specific run, kept off the always-visible surface.
-  const providerLabel = runtimeInfo?.provider ? transcriptProviderLabel(runtimeInfo.provider) : null;
+  const providerLabel = runtimeInfo?.provider ? TRANSCRIPT_PROVIDER_LABELS[runtimeInfo.provider.toLowerCase()] ?? providerDisplayName(runtimeInfo.provider, runtimeLabels) : null;
   const createdLabel = task.created_at ? formatRunTime(task.created_at) : null;
   const startedLabel = task.started_at ? formatRunTime(task.started_at) : null;
   const completedLabel = task.completed_at ? formatRunTime(task.completed_at) : null;
@@ -975,7 +977,7 @@ export function AgentTranscriptDialog({
                       {runtimeInfo && (
                         <RunDetailRow
                           label={t(($) => $.transcript.details_runtime)}
-                          value={runtimeDisplayName(runtimeInfo)}
+                          value={runtimeDisplayName(runtimeInfo, runtimeLabels)}
                         />
                       )}
                       {providerLabel && (
@@ -1361,10 +1363,6 @@ const TRANSCRIPT_PROVIDER_LABELS: Record<string, string> = {
   claude: "Claude Code",
   "claude-code": "Claude Code",
 };
-
-function transcriptProviderLabel(provider: string): string {
-  return TRANSCRIPT_PROVIDER_LABELS[provider.toLowerCase()] ?? providerDisplayName(provider);
-}
 
 // ─── Facts line separator ───────────────────────────────────────────────────
 

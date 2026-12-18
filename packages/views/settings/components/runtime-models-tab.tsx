@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -56,10 +57,6 @@ const THINKING_LEVELS: RuntimeModelThinkingLevel[] = [
 const RUNTIME_DEFAULT = "__runtime_default__";
 
 const ALL_RUNTIMES = "__all__";
-const runtimeItems = RUNTIME_PROFILE_RUNTIME_TYPES
-  .filter((type) => !["qwenpaw", "mcode", "zeroclaw"].includes(type))
-  .map((value) => ({ value, label: providerDisplayName(value) }))
-  .sort((a, b) => a.label.localeCompare(b.label));
 
 type RuntimeModelDraft = {
   runtimeProvider: string;
@@ -100,6 +97,7 @@ function draftForModel(model: WorkspaceRuntimeModel): RuntimeModelDraft {
 }
 
 export function RuntimeModelsTab() {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("settings");
   const workspaceId = useWorkspaceId();
   const { data: models = [], isLoading, isError } = useQuery(
@@ -112,6 +110,12 @@ export function RuntimeModelsTab() {
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<RuntimeModelDraft>(EMPTY_DRAFT);
 
+  const runtimeItems = useMemo(() => RUNTIME_PROFILE_RUNTIME_TYPES
+      .filter((type) => !["qwenpaw", "mcode", "zeroclaw"].includes(type))
+      .map((value) => ({ value, label: providerDisplayName(value, runtimeLabels) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    [runtimeLabels],
+  );
   const [filter, setFilter] = useState(ALL_RUNTIMES);
   const filterItems = [
     { value: ALL_RUNTIMES, label: t(($) => $.runtime_models.all_runtimes) },
@@ -308,7 +312,7 @@ export function RuntimeModelsTab() {
                     <span className="truncate font-medium">
                       {model.display_name}
                     </span>
-                    <Badge variant="outline">{providerDisplayName(model.runtime_provider)}</Badge>
+                    <Badge variant="outline">{providerDisplayName(model.runtime_provider, runtimeLabels)}</Badge>
                     <Badge variant={model.enabled ? "secondary" : "outline"}>
                       {model.enabled
                         ? t(($) => $.runtime_models.enabled)

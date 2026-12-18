@@ -69,9 +69,9 @@ it.each(["windows", "macos"])("gates the AI creation page on %s until the select
     const picker = await screen.findByRole("button", { name: /Codex/i });
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(picker);
-    fireEvent.click(await screen.findByRole("button", { name: /CodeBuddy/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /WorkBuddy/i }));
   }
-  const dialog = await screen.findByRole("dialog", { name: "CodeBuddy CLI 授权" });
+  const dialog = await screen.findByRole("dialog", { name: "WorkBuddy CLI 授权" });
   fireEvent.click(within(dialog).getByText("暂不授权"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   const begin = screen.getByText("开始对话");

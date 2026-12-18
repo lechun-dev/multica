@@ -294,6 +294,19 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.30",
+        date: "2026-12-18",
+        title: "WorkBuddy 入口和 Windows 自动更新",
+        changes: [],
+        features: [],
+        improvements: [
+          "独立 CLI 显示为「WorkBuddy」，应用自带的入口显示为「WorkBuddy（应用内置 CLI）」。已有授权和自定义名称保持不变。",
+        ],
+        fixes: [
+          "修复应用改名后部分 Windows 客户端找不到更新清单的问题。旧版可跨版本升级，并继续使用原有本地数据。",
+        ],
+      },
+      {
         version: "0.5.29",
         date: "2026-12-18",
         title: "Windows 自动更新和旧版迁移",

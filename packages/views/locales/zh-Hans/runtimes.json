@@ -1,4 +1,7 @@
 {
+  "providers": {
+    "workbuddy": "WorkBuddy（应用内置 CLI）"
+  },
   "page": {
     "title": "运行时",
     "tagline": "为智能体跑 CLI 会话的机器和云端 worker。",

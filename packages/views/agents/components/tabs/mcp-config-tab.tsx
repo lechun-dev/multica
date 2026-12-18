@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../../runtimes/use-runtime-labels";
 import { useEffect, useMemo, useState } from "react";
 import {
   Loader2,
@@ -80,6 +81,7 @@ export function McpConfigTab({
   onSave: (updates: { mcp_config: unknown | null }) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("agents");
   const canReadRuntime =
     runtime != null && isRuntimeUsableForUser(runtime, currentUserId ?? null);
@@ -450,7 +452,7 @@ export function McpConfigTab({
           <h3 className="min-w-0 truncate text-body font-medium">
             {runtime
               ? t(($) => $.tab_body.mcp_config.runtime_title_named, {
-                  runtime: runtimeDisplayLabel(runtime),
+                  runtime: runtimeDisplayLabel(runtime, runtimeLabels),
                 })
               : t(($) => $.tab_body.mcp_config.runtime_title)}
           </h3>

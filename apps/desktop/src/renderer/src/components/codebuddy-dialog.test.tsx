@@ -96,6 +96,17 @@ describe("CodeBuddy CLI during agent creation", () => {
     expect(screen.getByTestId("codebuddy")).toHaveTextContent("未安装");
   });
 
+  it("names the standalone runtime WorkBuddy and identifies the official sign-in page", async () => {
+    codeBuddy.mockResolvedValue({ state: "cli_login" });
+    show(<CodeBuddyProvider><Creation /></CodeBuddyProvider>);
+    const dialog = await screen.findByRole("dialog", { name: "WorkBuddy CLI 授权" });
+    expect(dialog).toHaveTextContent("腾讯 CodeBuddy CLI");
+    expect(dialog).toHaveTextContent("官方授权页会显示 CodeBuddy");
+    fireEvent.click(screen.getByRole("button", { name: "暂不授权" }));
+    expect(await screen.findByRole("button", { name: "去授权" })).toBeInTheDocument();
+    expect(codeBuddy).not.toHaveBeenCalledWith("cli-login");
+  });
+
   it("does not prompt to sign in when the CodeBuddy CLI is missing", async () => {
     codeBuddy.mockResolvedValue({ state: "cli_missing" });
     show(
@@ -103,7 +114,7 @@ describe("CodeBuddy CLI during agent creation", () => {
         <Creation />
       </CodeBuddyProvider>,
     );
-    expect(await screen.findByText(/未找到 CodeBuddy CLI/)).toBeInTheDocument();
+    expect(await screen.findByText(/未找到 WorkBuddy CLI/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("创建并打开")).toBeDisabled();
     expect(screen.queryByText("去授权")).toBeNull();

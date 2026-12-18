@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../../runtimes/use-runtime-labels";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, Download, Loader2 } from "lucide-react";
 import { Button } from "@multica/ui/components/ui/button";
@@ -68,6 +69,7 @@ export function StepPlatformFork({
   /** Platform-specific CLI install card, rendered inside the CLI dialog. */
   cliInstructions?: ReactNode;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("onboarding");
 
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -161,7 +163,7 @@ export function StepPlatformFork({
       hasRuntimes={picker.hasRuntimes}
       canConnect={picker.selected !== null}
       selectedName={
-        picker.selected ? runtimeDisplayLabel(picker.selected) : null
+        picker.selected ? runtimeDisplayLabel(picker.selected, runtimeLabels) : null
       }
       connecting={connecting}
       cliInstructions={cliInstructions}

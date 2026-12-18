@@ -15,8 +15,8 @@ const configured: WorkspaceRuntimeModel = {
 describe("mergeRuntimeModelCatalog", () => {
   it("distinguishes authorized WorkBuddy CLI models from bundled presets", () => {
     const catalog = mergeRuntimeModelCatalog("workbuddy", [
-      { id: "hy4", provider: "workbuddy-cli" },
-      { id: "preset", provider: "workbuddy" },
+      { id: "hy4", label: "Hy4", provider: "workbuddy-cli" },
+      { id: "preset", label: "Preset", provider: "workbuddy" },
     ], []);
     expect(catalog.map((m) => m.catalogSource)).toEqual(["runtime", "builtin"]);
   });

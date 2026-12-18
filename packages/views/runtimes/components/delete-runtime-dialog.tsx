@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntimeLabels } from "../use-runtime-labels";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Globe, Info, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -281,6 +282,7 @@ function LightBody({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   return (
     <>
@@ -290,7 +292,7 @@ function LightBody({
         </h2>
         <p className="mt-1 text-body leading-5 text-muted-foreground">
           {t(($) => $.detail.delete_dialog.light.description, {
-            name: runtimeDisplayLabel(runtime),
+            name: runtimeDisplayLabel(runtime, runtimeLabels),
           })}
         </p>
         <DeletePersistenceNotice runtime={runtime} />
@@ -354,6 +356,7 @@ function CascadeBody({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const runtimeLabels = useRuntimeLabels();
   const { t } = useT("runtimes");
   const count = agents.length;
 
@@ -365,7 +368,7 @@ function CascadeBody({
         </h2>
         <p className="mt-1 text-body leading-5 text-muted-foreground">
           {t(($) => $.detail.delete_dialog.cascade.description, {
-            name: runtimeDisplayLabel(runtime),
+            name: runtimeDisplayLabel(runtime, runtimeLabels),
           })}
         </p>
 

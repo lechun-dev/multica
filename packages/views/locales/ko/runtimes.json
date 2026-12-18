@@ -1,4 +1,7 @@
 {
+  "providers": {
+    "workbuddy": "WorkBuddy(앱 내장 CLI)"
+  },
   "page": {
     "title": "런타임",
     "tagline": "에이전트의 CLI 세션을 실행하는 기기와 클라우드 워커입니다.",
