@@ -57,12 +57,12 @@ func MissionReadScope(ctx context.Context) string {
 
 // ValidateMissionReadScope runs before any auth/session renewal and fails closed.
 func ValidateMissionReadScope(r *http.Request, token *jwt.Token, claims jwt.MapClaims, fromCookie bool) bool {
-	if fromCookie || token.Method != jwt.SigningMethodHS256 || r.Method != http.MethodGet {
+	if fromCookie || token.Method != jwt.SigningMethodHS256 {
 		return false
 	}
 	issuer, _ := claims.GetIssuer()
 	audience, _ := claims.GetAudience()
-	if issuer != MissionReadIssuer || len(audience) != 1 || audience[0] != MissionReadAudience {
+	if issuer != MissionReadIssuer || len(audience) != 1 {
 		return false
 	}
 	iat, err := claims.GetIssuedAt()
@@ -86,6 +86,12 @@ func ValidateMissionReadScope(r *http.Request, token *jwt.Token, claims jwt.MapC
 		}
 	}
 	scope, _ := claims["scope"].(string)
+	if audience[0] == MissionV2Audience {
+		return scope == MissionV2Scope && missionV2Route(r)
+	}
+	if audience[0] != MissionReadAudience || r.Method != http.MethodGet {
+		return false
+	}
 	if scope == "" {
 		// Tokens issued before scoped reads were introduced remain valid for
 		// the original ordinary task-read surface, but never gain owner access.

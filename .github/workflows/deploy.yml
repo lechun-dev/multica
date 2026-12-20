@@ -98,6 +98,13 @@ jobs:
                   # override to ensure the host .env value reaches the backend.
                   PROJECT_OWNER_BYPASS_ENABLED: ${PROJECT_OWNER_BYPASS_ENABLED:-true}
             YAML
+              # 2026-12-20 coder(lq): Only staging consumes the V2 trust configuration from its own host environment.
+              if [ "$backend_service" = staging-backend ]; then
+                cat <<'YAML'
+                  MISSION_V2_EXCHANGE_SECRET: ${MISSION_V2_EXCHANGE_SECRET:-}
+                  MISSION_V2_WORKSPACE_ID: ${MISSION_V2_WORKSPACE_ID:-}
+            YAML
+              fi
             } > "$rollout_override"
             # END WRITE_DEPLOY_POLICY
             # 2026-09-23 coder(lq): Every compose call carries the generated

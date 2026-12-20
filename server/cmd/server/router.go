@@ -1517,6 +1517,12 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	r.With(authRL).Post("/auth/dingtalk", dingtalkLogin.ServeHTTP)
 	r.Post("/auth/logout", h.Logout)
 	r.With(middleware.MissionExchangeAuth(strings.TrimSpace(os.Getenv("MISSION_EXCHANGE_SECRET")), rdb)).Post("/internal/auth/dingtalk/exchange", h.ExchangeDingTalkReadToken)
+	// 2026-12-20 coder(lq): A separately provisioned trust relationship; never inherit the read-only gateway key.
+	if key := strings.TrimSpace(os.Getenv("MISSION_V2_EXCHANGE_SECRET")); len(key) >= 32 && key != strings.TrimSpace(os.Getenv("MISSION_EXCHANGE_SECRET")) {
+		if workspace := strings.TrimSpace(os.Getenv("MISSION_V2_WORKSPACE_ID")); workspace != "" {
+			r.With(middleware.MissionExchangeAuth(key, rdb)).Post("/internal/auth/v2/exchange", h.MissionV2Exchange(workspace))
+		}
+	}
 
 	// Public API
 	r.Get("/api/config", h.GetConfig)

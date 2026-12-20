@@ -3,6 +3,7 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,4 +78,65 @@ func TestMissionIdentityExchangeUsesExistingBindings(t *testing.T) {
 	} {
 		testutil.Call(t, testHandler.ExchangeDingTalkReadToken, testutil.JSONRequest(http.MethodPost, "/internal/auth/dingtalk/exchange", body)).Want(http.StatusBadRequest)
 	}
+}
+
+func TestMissionV2Exchange(t *testing.T) {
+	member := createPlainMember(t, "v2-email@example.test")
+	var email string
+	dbfx.QueryRow(t, `SELECT email FROM "user" WHERE id=$1`, member).Scan(&email)
+	other := fmt.Sprintf("v2-outsider-%d@example.test", time.Now().UnixNano())
+	dbfx.User(t, "outsider", other)
+	call := func(body map[string]string, status int) map[string]any {
+		req := testutil.JSONRequest("POST", "/internal/auth/v2/exchange", body)
+		return testutil.Call(t, testHandler.MissionV2Exchange(testWorkspaceID), req).Want(status).Map()
+	}
+	out := call(map[string]string{"workspace_id": testWorkspaceID, "email": " " + strings.ToUpper(email) + " "}, 200)
+	if out["user_id"] != member || out["scope"] != auth.MissionV2Scope || out["expires_in"] != float64(300) {
+		t.Fatal("wrong identity or lifetime")
+	}
+	call(map[string]string{"workspace_id": testWorkspaceID, "email": other}, 403)
+	call(map[string]string{"workspace_id": testWorkspaceID, "email": "missing@example.test"}, 403)
+	call(map[string]string{"workspace_id": testWorkspaceID, "email": email, "user_id": member}, 400)
+	call(map[string]string{"workspace_id": "foreign", "email": email}, 400)
+	dbfx.Exec(t, `UPDATE "user" SET account_disabled_at=NOW() WHERE id=$1`, member)
+	call(map[string]string{"workspace_id": testWorkspaceID, "email": email}, 403)
+	dbfx.Exec(t, `UPDATE "user" SET account_disabled_at=NULL WHERE id=$1`, member)
+	dbfx.User(t, "ambiguous", " "+strings.ToUpper(email)+" ")
+	call(map[string]string{"workspace_id": testWorkspaceID, "email": email}, 403)
+}
+
+func TestMissionV2ExchangeWorkspaceIntersection(t *testing.T) {
+	member := createPlainMember(t, "v2-spaces@example.test")
+	var email string
+	dbfx.QueryRow(t, `SELECT email FROM "user" WHERE id=$1`, member).Scan(&email)
+	second := dbfx.Workspace(t, "Second", fmt.Sprintf("second-%d", time.Now().UnixNano()))
+	outside := dbfx.Workspace(t, "Outside", fmt.Sprintf("outside-%d", time.Now().UnixNano()))
+	h := testHandler.MissionV2Exchange(testWorkspaceID + ", " + second)
+	discover := func(want int) {
+		req := testutil.JSONRequest("POST", "/internal/auth/v2/exchange", map[string]string{"email": email, "purpose": "workspaces"})
+		out := testutil.Call(t, h, req).Want(200).Map()
+		rows := out["workspaces"].([]any)
+		if len(out) != 1 || len(rows) != want {
+			t.Fatal("unexpected workspace count or exposed grant")
+		}
+		for _, row := range rows {
+			item := row.(map[string]any)
+			if len(item) != 2 || item["id"] == outside || item["name"] == nil {
+				t.Fatal("unexpected workspace listing")
+			}
+		}
+	}
+	dbfx.Member(t, outside, member, "member")
+	discover(1)
+	dbfx.Member(t, second, member, "member")
+	discover(2)
+	call := func(id string, status int) {
+		req := testutil.JSONRequest("POST", "/internal/auth/v2/exchange", map[string]string{"email": email, "workspace_id": id})
+		testutil.Call(t, h, req).Want(status)
+	}
+	call(outside, 400)
+	call(second, 200)
+	dbfx.Exec(t, `DELETE FROM member WHERE user_id=$1 AND workspace_id=$2`, member, second)
+	discover(1)
+	call(second, 403)
 }
