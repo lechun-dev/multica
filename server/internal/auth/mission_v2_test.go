@@ -24,6 +24,11 @@ func TestMissionV2BoundRoutes(t *testing.T) {
 		method, path string
 		want         bool
 	}{
+		{"GET", "/api/issues/" + ws + "/attachments/" + ws, true},
+		{"POST", "/api/issues/" + ws + "/attachments/draft", true},
+		{"GET", "/api/issues/" + ws + "/attachments/draft", false},
+		{"POST", "/api/issues/" + ws + "/attachments/" + ws, false},
+		{"GET", "/api/issues/" + ws + "/attachments/" + ws + "/download", false},
 		{"GET", "/api/me", true}, {"GET", "/api/issues/" + ws + "/task-runs?active=true", true},
 		{"POST", "/api/chat/sessions/" + ws + "/messages", true}, {"POST", "/api/issues/" + ws + "/comments", true},
 		{"POST", "/api/issues", true}, {"POST", "/api/tokens", false}, {"GET", "/internal/agent/members", false},
