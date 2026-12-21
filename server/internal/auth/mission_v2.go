@@ -21,6 +21,8 @@ func missionV2Route(r *http.Request) bool {
 	switch path {
 	case "/api/me", "/api/projects", "/api/agents", "/api/runtimes":
 		return get
+	case "/api/v2/events":
+		return get
 	case "/api/issues":
 		return get || post
 	case "/api/chat/sessions":

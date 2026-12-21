@@ -25,6 +25,8 @@ func TestMissionV2BoundRoutes(t *testing.T) {
 		want         bool
 	}{
 		{"GET", "/api/issues/" + ws + "/attachments/" + ws, true},
+		{"GET", "/api/v2/events", true}, {"POST", "/api/v2/events", false},
+		{"GET", "/api/v2/events/other", false}, {"GET", "/api/v2/events?workspace_id=foreign", false},
 		{"POST", "/api/issues/" + ws + "/attachments/draft", true},
 		{"GET", "/api/issues/" + ws + "/attachments/draft", false},
 		{"POST", "/api/issues/" + ws + "/attachments/" + ws, false},
