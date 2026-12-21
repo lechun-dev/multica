@@ -2927,6 +2927,11 @@ func (h *Handler) GetIssue(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// 2026-12-21 coder(lq): After normal issue authorization, a revision probe must not flush editors or hydrate the entire issue.
+	if r.URL.Query().Get("view") == "v2-revision" {
+		writeJSON(w, http.StatusOK, map[string]any{"id": uuidToString(issue.ID), "workspace_id": uuidToString(issue.WorkspaceID), "project_id": uuidToPtr(issue.ProjectID), "revision": issue.Revision})
+		return
+	}
 	// Agents quote the description back in edits; give them what people
 	// have typed, not the last autosave.
 	issue = h.flushIssueDescriptionCollab(r, issue)
@@ -2934,7 +2939,10 @@ func (h *Handler) GetIssue(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	prefix := h.getIssuePrefix(r.Context(), issue.WorkspaceID)
+	prefix, slug := "", ""
+	if workspace, err := h.Queries.GetWorkspace(r.Context(), issue.WorkspaceID); err == nil {
+		prefix, slug = issuePrefixForWorkspace(workspace), workspace.Slug
+	}
 	resp := issueToResponse(issue, prefix)
 	assigneeResponses := []IssueResponse{resp}
 	if err := h.fillActorNames(r.Context(), issue.WorkspaceID, assigneeResponses); err != nil {
@@ -3026,6 +3034,13 @@ func (h *Handler) GetIssue(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if writeQueryCancellation(w, r, r.Context().Err()) {
+		return
+	}
+	if r.Header.Get("X-Issue-Workspace") == "1" {
+		writeJSON(w, http.StatusOK, struct {
+			IssueResponse
+			Slug string `json:"workspace_slug"`
+		}{resp, slug})
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)

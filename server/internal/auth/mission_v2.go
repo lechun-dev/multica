@@ -38,6 +38,12 @@ func missionV2Route(r *http.Request) bool {
 		if !valid(parts[3]) {
 			return false
 		}
+		if len(parts) == 6 && parts[4] == "attachments" {
+			return get && valid(parts[5]) || post && parts[5] == "draft"
+		}
+		if len(parts) == 5 && parts[4] == "attachments" {
+			return get
+		}
 		return get && len(parts) == 4 || len(parts) == 5 && (parts[4] == "comments" && (get || post) || parts[4] == "task-runs" && get)
 	case "chat":
 		if len(parts) < 5 || parts[3] != "sessions" || !valid(parts[4]) {
