@@ -159,6 +159,10 @@ MULTICA_PUBLIC_URL=https://api.multica.example.com
 | `RATE_LIMIT_INVITATION_WORKSPACE_24H` | `50` | 同一工作区内所有管理员在 24 小时滑动窗口内可创建的邀请总数；设为 `0` 可关闭此项限流 |
 | `RATE_LIMIT_INVITATION_RECIPIENT_24H` | `6` | 同一规范化收件邮箱跨工作区在 24 小时滑动窗口内可收到的邀请数；设为 `0` 可关闭此项限流 |
 | `RATE_LIMIT_TRUSTED_PROXIES` | 空 | 允许提供 `X-Forwarded-For` 的代理 CIDR，逗号分隔 |
+| `RATE_LIMIT_ISSUE_READ_RPS` | `20` | issue 详情和评论读取的按用户兜底速率（次/秒） |
+| `RATE_LIMIT_ISSUE_READ_BURST` | `100` | issue 读取按用户令牌桶突发容量 |
+| `RATE_LIMIT_ISSUE_READ_SCHEDULE` | `09:00-20:00=20,20:00-09:00=0` | 限流的本地时间段，`0` 表示不限；为空时使用兜底速率 |
+| `RATE_LIMIT_ISSUE_READ_TZ` | `Asia/Shanghai` | issue 读取时间段使用的时区 |
 | `MULTICA_TRUSTED_PROXIES` | 空 | 自动化 webhook 与实时连接使用的可信代理 CIDR |
 
 反向代理后的部署需要填写真实代理网段。不要直接信任所有来源，否则客户端可以伪造转发 IP。

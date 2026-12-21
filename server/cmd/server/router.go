@@ -2033,6 +2033,40 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			})
 		})
 
+		// Issue detail/comment reads are the hot path for full issue scans. A
+		// process-local per-user token bucket slows burst scans without rejecting
+		// requests: clients keep reading, but the queue rate stays bounded.
+		issueReadRate := envNonNegativeInt("RATE_LIMIT_ISSUE_READ_RPS", 20)
+		issueReadBurst := envPositiveInt("RATE_LIMIT_ISSUE_READ_BURST", 100)
+		issueReadScheduleSpec, scheduleSet := os.LookupEnv("RATE_LIMIT_ISSUE_READ_SCHEDULE")
+		if !scheduleSet {
+			issueReadScheduleSpec = fmt.Sprintf("09:00-20:00=%d,20:00-09:00=0", issueReadRate)
+		}
+		if issueReadRate == 0 {
+			issueReadScheduleSpec = ""
+		}
+		issueReadLocationName := strings.TrimSpace(os.Getenv("RATE_LIMIT_ISSUE_READ_TZ"))
+		if issueReadLocationName == "" {
+			issueReadLocationName = "Asia/Shanghai"
+		}
+		issueReadLocation, err := time.LoadLocation(issueReadLocationName)
+		if err != nil {
+			slog.Warn("issue read limiter: invalid timezone; using local time", "timezone", issueReadLocationName, "error", err)
+			issueReadLocation = time.Local
+		}
+		issueReadSchedule, scheduleErr := middleware.NewIssueReadRateSchedule(issueReadScheduleSpec, float64(issueReadRate), issueReadLocation)
+		if scheduleErr != nil {
+			slog.Warn("issue read limiter: invalid schedule; using fallback rate", "schedule", issueReadScheduleSpec, "error", scheduleErr)
+			issueReadSchedule = nil
+		}
+		issueReadLimiter := middleware.NewUserTokenBucketLimiter(issueReadBurst)
+		issueReadLimit := middleware.UserTokenBucketRateLimit(issueReadLimiter, func(now time.Time) float64 {
+			if issueReadSchedule != nil {
+				return issueReadSchedule.RateAt(now)
+			}
+			return float64(issueReadRate)
+		})
+
 		// --- Workspace-scoped routes (all require workspace membership) ---
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequireWorkspaceMember(queries))
@@ -2071,7 +2105,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				r.Post("/batch-update", h.BatchUpdateIssues)
 				r.Post("/batch-delete", h.BatchDeleteIssues)
 				r.Route("/{id}", func(r chi.Router) {
-					r.Get("/", h.GetIssue)
+					r.With(issueReadLimit).Get("/", h.GetIssue)
 					r.Get("/effective-access", h.CachePermissionRead(h.GetIssueEffectiveAccess))
 					r.Post("/access-requests", h.CreateIssueAccessRequest)
 					r.Get("/access-requests", h.ListIssueAccessRequests)
@@ -2091,7 +2125,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Delete("/", h.DeleteIssue)
 					r.Post("/comments/trigger-preview", h.PreviewCommentTriggers)
 					r.Post("/comments", h.CreateComment)
-					r.Get("/comments", h.ListComments)
+					r.With(issueReadLimit).Get("/comments", h.ListComments)
 					r.Get("/timeline", h.ListTimeline)
 					r.Get("/subscribers", h.ListIssueSubscribers)
 					r.Post("/subscribe", h.SubscribeToIssue)
