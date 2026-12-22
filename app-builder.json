@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "preset": "custom",
+  "appDir": "apps/desktop",
+  "output": "apps/desktop/dist/ams",
+  "product": "MissionOS",
+  "bundleId": "ai.multica.desktop.lechun",
+  "preview": { "independent": true },
+  "validation": {
+    "restBaseUrl": "https://mission.lechun.cc",
+    "websocketUrl": "wss://mission.lechun.cc/ws"
+  }
+}
