@@ -1,0 +1,4 @@
+extends: ./electron-builder.lechun.yml
+linux:
+  executableArgs:
+    - --enable-sandbox

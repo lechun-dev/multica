@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   buildPlan,
+  checkForeignBinary,
   collect,
   verifyApp,
   verifyRuntime,
@@ -354,11 +355,15 @@ it("rejects changed runtime and updater settings", () => {
   ).toThrow();
 });
 
-it("checks the embedded archive, signing details and both CLI names", async () => {
+it.each(["mac-arm64", "mac-x64"])("checks the archive, signature and both CLIs on %s", async (target) => {
+  const plan = buildPlan(platformArgs("stable", target), {
+    ...env, APP_BUILD_TARGET: target,
+  }, "darwin", "arm64");
+  const intel = target === "mac-x64";
   const dir = directory();
   const resources = join(
     dir,
-    "mac-arm64",
+    intel ? "mac" : "mac-arm64",
     plan.app.productName + ".app",
     "Contents",
     "Resources",
@@ -373,7 +378,7 @@ it("checks the embedded archive, signing details and both CLI names", async () =
     source,
     join(resources, "app.asar"),
   );
-  writeFileSync(join(resources, "app-update.yml"), JSON.stringify(feed));
+  writeFileSync(join(resources, "app-update.yml"), JSON.stringify({ ...feed, channel: plan.feed }));
   const signature = {
     status: 0,
     stderr: [
@@ -396,13 +401,16 @@ it("checks the embedded archive, signing details and both CLI names", async () =
       return (
         "missionos v1.2.3 (commit: " +
         plan.commit +
-        ", built: today)\ngo: fixture, os/arch: darwin/arm64"
+        ", built: today)\ngo: fixture, os/arch: darwin/" + (intel ? "amd64" : "arm64")
       );
   });
   writeFileSync(join(bin, "missionos"), "fixture");
   expect(() => verifyApp(dir, plan)).toThrow(/multica/);
   writeFileSync(join(bin, "multica"), "fixture");
   verifyApp(dir, plan);
+  expect(execFileSync).toHaveBeenCalledWith("/usr/bin/lipo", [
+    join(bin, "missionos"), "-verify_arch", intel ? "x86_64" : "arm64",
+  ]);
   for (const field of ["Authority", "TeamIdentifier", "Timestamp", "runtime"]) {
     spawnSync.mockReturnValueOnce({
       ...signature,
@@ -481,3 +489,166 @@ it.skipIf(process.platform === "win32")(
     }
   },
 );
+
+const foreignEnv = {
+  ...env,
+  APP_BUILD_KEYCHAIN: undefined,
+  APP_BUILD_SIGNING_IDENTITY: undefined,
+};
+function platformArgs(channel, target) {
+  const [os, arch] = target.split("-");
+  const format = os === "mac" ? ["--mac", "dmg"] :
+    os === "windows" ? ["--win", "nsis"] : ["--linux", "AppImage"];
+  return [channel, "--platform-args", "--", ...args.slice(1), ...format, "--" + arch, "--publish", "never"];
+}
+
+for (const target of ["windows-x64", "windows-arm64", "linux-x64", "linux-arm64"]) {
+  it.each(["stable", "prerelease"])("validates " + target + " %s with the installed builder", async (channel) => {
+    const preview = channel === "prerelease";
+    const tag = env.APP_BUILD_TAG + (preview ? "-rc.1" : "");
+    const p = buildPlan(platformArgs(channel, target), {
+      ...foreignEnv, APP_BUILD_TAG: tag, APP_BUILD_TARGET: target, APP_BUILD_CHANNEL: channel,
+    }, "darwin", "arm64");
+    const variant = preview ? "lechun-preview" : "lechun";
+    const platform = target.startsWith("windows-") ? "win" : "linux";
+    const arch = target.split("-")[1];
+    const parsed = parsePackageArgs(["--config", "electron-builder." + variant + ".yml", ...p.args.slice(1)]);
+    expect(parsed.platformTargets[platform]).toEqual([platform === "win" ? "nsis" : "AppImage"]);
+    const argv = builderArgsForTarget({ platform, arch }, parsed, p.version, { variant, hostPlatform: "darwin" });
+    const { createYargs, configureBuildCommand, normalizeOptions } = require("electron-builder/out/builder");
+    const options = normalizeOptions(configureBuildCommand(createYargs()).parse(argv));
+    expect(options.publish).toBe("never");
+    const { getConfig, validateConfiguration } = builder("app-builder-lib/out/util/config/config");
+    const { extends: configPath, ...overrides } = options.config;
+    const config = await getConfig(root, configPath, overrides);
+    await validateConfiguration(config, { isEnabled: false });
+    expect(config.publish.channel).toBe(p.feed);
+    expect(config.appId).toBe(p.app.appId);
+    expect(p.child.CSC_NAME).toBeUndefined();
+    expect(p.child.CSC_KEYCHAIN).toBeUndefined();
+    if (platform === "linux") {
+      const AppImage = builder("app-builder-lib/out/targets/appimage/AppImageTarget").default;
+      const image = new AppImage(null, { config, platformSpecificBuildOptions: config.linux,
+        appInfo: { buildVersion: p.version } }, { computeDesktopEntry: (_, exec) => exec }, "");
+      expect(await image.desktopEntry.value).toMatch(/^AppRun --enable-sandbox +%U$/);
+    }
+    verifyRuntime(p, packagedMain(p), { ...feed, channel: p.feed });
+    const dir = directory();
+    writeFileSync(join(dir, p.source), "fixture");
+    await collect(dir, p);
+    const manifest = JSON.parse(readFileSync(join(dir, "ams", "build-manifest.json"), "utf8"));
+    expect(manifest).toMatchObject({ channel, target, tag, signing: "unsigned", commit: env.APP_BUILD_COMMIT,
+      fileName: p.name, artifactSha256: createHash("sha256").update("fixture").digest("hex") });
+    expect(manifest).not.toHaveProperty("dmgSha256");
+    expect(p.name).toContain(tag.slice(1) + "-" + target);
+  });
+}
+it("rejects foreign signing, unknown targets and mismatched CLI provenance", () => {
+  expect(() => buildPlan(platformArgs("stable", "windows-x64"), { ...env, APP_BUILD_TARGET: "windows-x64" }, "darwin", "arm64")).toThrow(/Apple/);
+  expect(() => buildPlan(args, { ...foreignEnv, APP_BUILD_TARGET: "linux-ia32" }, "darwin", "arm64")).toThrow();
+  const p = buildPlan(platformArgs("stable", "linux-arm64"), { ...foreignEnv, APP_BUILD_TARGET: "linux-arm64" }, "darwin", "arm64");
+  const header = Buffer.alloc(64);
+  Buffer.from("7f454c460201", "hex").copy(header);
+  header.writeUInt16LE(183, 18);
+  expect(() => checkForeignBinary(header, p, true)).toThrow(/provenance/);
+  expect(() => checkForeignBinary(header, { ...p, target: "linux-x64" })).toThrow(/architecture/);
+});
+
+it.each(["mac-x64", "mac-arm64"])("accepts explicit %s for both channels", async target => {
+  for (const channel of ["stable", "prerelease"]) {
+    const preview = channel === "prerelease";
+    const tag = env.APP_BUILD_TAG + (preview ? "-beta.2" : "");
+    const p = buildPlan(platformArgs(channel, target), {
+      ...env, APP_BUILD_TAG: tag, APP_BUILD_TARGET: target, APP_BUILD_CHANNEL: channel,
+    }, "darwin", "arm64");
+    const variant = preview ? "lechun-preview" : "lechun";
+    const arch = target.split("-")[1];
+    const parsed = parsePackageArgs(["--config", "electron-builder." + variant + ".yml", ...p.args.slice(1)]);
+    expect(parsed.platformTargets.mac).toEqual(["dmg"]);
+    const argv = builderArgsForTarget({ platform: "mac", arch }, parsed, p.version,
+      { variant, hostPlatform: "darwin", disableMacNotarize: true });
+    const { createYargs, configureBuildCommand, normalizeOptions } = require("electron-builder/out/builder");
+    const options = normalizeOptions(configureBuildCommand(createYargs()).parse(argv));
+    expect(options.publish).toBe("never");
+    const { getConfig, validateConfiguration } = builder("app-builder-lib/out/util/config/config");
+    const { extends: configPath, ...overrides } = options.config;
+    const config = await getConfig(root, configPath, overrides);
+    await validateConfiguration(config, { isEnabled: false });
+    expect(config).toMatchObject({ forceCodeSigning: true, appId: p.app.appId,
+      mac: { notarize: false, hardenedRuntime: true }, publish: { channel: p.feed } });
+    expect(p.source).toContain("-" + target + ".dmg");
+    expect(p.name).toContain(tag.slice(1) + "-macos-" + arch + ".dmg");
+    verifyRuntime(p, packagedMain(p), { ...feed, channel: p.feed });
+  }
+});
+
+it("rejects missing, mismatched and additional platform arguments", () => {
+  const config = { ...foreignEnv, APP_BUILD_TARGET: "windows-arm64" };
+  const valid = platformArgs("stable", config.APP_BUILD_TARGET);
+  for (const invalid of [args, valid.slice(0, 5), platformArgs("stable", "linux-arm64"),
+      platformArgs("stable", "windows-x64"), [...valid, "--publish", "always"]]) {
+    expect(() => buildPlan(invalid, config, "darwin", "arm64")).toThrow();
+  }
+  expect(() => buildPlan(platformArgs("stable", "mac-arm64"), env, "darwin", "arm64")).toThrow();
+});
+
+it.each([["windows-arm64", 0xaa64], ["windows-x64", 0x8664]])("checks PE machine for %s", (target, machine) => {
+  const bytes = Buffer.alloc(128);
+  bytes.write("MZ");
+  bytes.writeUInt32LE(64, 60);
+  bytes.writeUInt32LE(0x4550, 64);
+  bytes.writeUInt16LE(machine, 68);
+  bytes.writeUInt16LE(0x20b, 88);
+  checkForeignBinary(bytes, { target });
+  bytes.writeUInt16LE(0, 68);
+  expect(() => checkForeignBinary(bytes, { target })).toThrow(/architecture/);
+});
+
+it.each([
+  ["windows-x64", "win-unpacked", 0x8664],
+  ["windows-arm64", "win-arm64-unpacked", 0xaa64],
+  ["linux-x64", "linux-unpacked", 62],
+  ["linux-arm64", "linux-arm64-unpacked", 183],
+])("checks the unpacked app, ASAR and both CLIs on %s", async (target, folder, machine) => {
+  const p = buildPlan(platformArgs("prerelease", target), {
+    ...foreignEnv,
+    APP_BUILD_CHANNEL: "prerelease",
+    APP_BUILD_TAG: env.APP_BUILD_TAG + "-rc.1",
+    APP_BUILD_TARGET: target,
+  }, "darwin", "arm64");
+  const dir = directory();
+  const resources = join(dir, folder, "resources");
+  const bin = join(resources, "app.asar.unpacked", "resources", "bin");
+  const source = join(dir, "source");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(source, "out/main"), { recursive: true });
+  writeFileSync(join(source, "out/main/index.js"), packagedMain(p));
+  writeFileSync(join(source, "package.json"), JSON.stringify({
+    version: p.version, productName: p.app.productName, multicaDesktopVariant: "lechun-preview",
+  }));
+  const readers = createRequire(builder.resolve("app-builder-lib"));
+  await readers("@electron/asar").createPackage(source, join(resources, "app.asar"));
+  writeFileSync(join(resources, "app-update.yml"), JSON.stringify({ ...feed, channel: p.feed }));
+  const windows = target.startsWith("windows-");
+  const header = Buffer.alloc(128);
+  if (windows) {
+    header.write("MZ");
+    header.writeUInt32LE(64, 60);
+    header.writeUInt32LE(0x4550, 64);
+    header.writeUInt16LE(machine, 68);
+    header.writeUInt16LE(0x20b, 88);
+  } else {
+    Buffer.from("7f454c460201", "hex").copy(header);
+    header.writeUInt16LE(machine, 18);
+  }
+  writeFileSync(join(dir, folder, windows ? "MissionOS Preview.exe" : "missionos-desktop-preview"), header);
+  const cli = Buffer.concat([header, Buffer.from(
+    "-X main.version=v" + p.version + " -X main.commit=" + p.commit + " -X main.date=today",
+  )]);
+  for (const name of ["missionos", "multica"]) {
+    writeFileSync(join(bin, name + (windows ? ".exe" : "")), cli);
+  }
+  verifyApp(dir, p);
+  writeFileSync(join(bin, windows ? "multica.exe" : "multica"), header);
+  expect(() => verifyApp(dir, p)).toThrow(/CLI provenance/);
+});

@@ -37,7 +37,8 @@ export function buildPlan(
   if (platform !== "darwin" || arch !== "arm64")
     throw Error("AMS requires macOS ARM64");
   const [channel, ...args] = argv;
-  const [option, version, ...extra] = stripLeadingSeparator(args);
+  const generic = args[0] === "--platform-args";
+  const [option, version, ...extra] = stripLeadingSeparator(generic ? args.slice(1) : args);
   const {
     APP_BUILD_TAG: tag,
     APP_BUILD_COMMIT: commit,
@@ -48,7 +49,6 @@ export function buildPlan(
   if (
     !match ||
     option !== "--version" ||
-    extra.length ||
     version !== match[1] ||
     version !== env.APP_BUILD_VERSION ||
     version.split(".").some((n) => /^0\d/.test(n)) ||
@@ -64,10 +64,25 @@ export function buildPlan(
   ) {
     throw Error("AMS channel does not match the approved tag");
   }
+  const target = env.APP_BUILD_TARGET ?? (generic ? "" : "mac-arm64");
+  const parts = /^(mac|windows|linux)-(x64|arm64)$/.exec(target);
+  if (!parts || (!generic && target !== "mac-arm64"))
+    throw Error("Unsupported AMS target");
+  const [, os, cpu] = parts;
+  const mac = os === "mac";
+  const win = os === "windows";
+  const format = mac ? ["--mac", "dmg"] : win ? ["--win", "nsis"] : ["--linux", "AppImage"];
+  const flags = [...format, "--" + cpu, "--publish", "never"];
+  // Never forward an unverified override or fall back to the host architecture.
+  const expected = generic ? flags : [];
+  if (extra.length !== expected.length || extra.some((arg, i) => arg !== expected[i]))
+    throw Error("AMS platform arguments do not match the approved target");
+  if (!mac && (identity || keychain || env.CSC_NAME || env.CSC_KEYCHAIN))
+    throw Error("Apple signing is restricted to macOS");
   const signer = /^Developer ID Application: (.+ \(([A-Z0-9]{10})\))$/.exec(
     identity,
   );
-  if (!signer || !keychain || !isAbsolute(keychain))
+  if (mac && (!signer || !keychain || !isAbsolute(keychain)))
     throw Error("Missing Developer ID or keychain");
 
   const variant = preview ? "lechun-preview" : "lechun";
@@ -100,12 +115,12 @@ export function buildPlan(
     RELEASE_TAG: "v" + version,
     NODE_ENV: "production",
     MISSIONOS_AMS_ARCHIVE: "1",
-    CSC_NAME: signer[1],
-    CSC_KEYCHAIN: keychain,
+    ...(mac ? { CSC_NAME: signer[1], CSC_KEYCHAIN: keychain } : {}),
     CSC_IDENTITY_AUTO_DISCOVERY: "false",
   };
   for (const key of Object.keys(child)) {
     if (
+      (!mac && /(_MACOS_SIGNING_IDENTITY$|^PACK_|^APP_BUILD_(KEYCHAIN|SIGNING_))/.test(key)) ||
       /^(APPLE_|CSC_LINK|CSC_KEY_PASSWORD|CSC_INSTALLER_|GH_TOKEN$|GITHUB_TOKEN$|PUBLISH_FOR_PULL_REQUEST$)/.test(
         key,
       )
@@ -114,29 +129,32 @@ export function buildPlan(
     }
   }
   const prefix = app.productName.replaceAll(" ", "-");
+  const suffix = mac ? "macos-" + cpu + ".dmg" : win ? target + ".exe" : target + ".AppImage";
+  const sourceSuffix = mac ? target + ".dmg" : suffix.replace("linux-x64", "linux-x86_64");
+  // Only AMS AppImages override the builder's default --no-sandbox.
+  const options = mac ? ["-c.forceCodeSigning=true", "-c.mac.hardenedRuntime=true"]
+    : win ? [] : ["-c.extends=electron-builder.ams-" + variant + ".yml"];
   return {
+    target,
     channel,
     tag,
     commit,
     version,
     identity,
-    team: signer[2],
+    team: signer?.[2],
     app,
     vite,
     child,
-    feed: resolveDesktopUpdateChannel({ variant, platform, arch }),
+    feed: resolveDesktopUpdateChannel({
+      variant, platform: mac ? "darwin" : win ? "win32" : "linux", arch: cpu,
+    }),
     args: [
       join(desktop, "scripts", "package-" + variant + ".mjs"),
-      "--mac",
-      "dmg",
-      "--arm64",
-      "--publish",
-      "never",
-      "-c.forceCodeSigning=true",
-      "-c.mac.hardenedRuntime=true",
+      ...(generic ? extra : flags),
+      ...options,
     ],
-    source: prefix + "-" + version + "-mac-arm64.dmg",
-    name: prefix + "-" + tag.slice(1) + "-macos-arm64.dmg",
+    source: prefix + "-" + version + "-" + sourceSuffix,
+    name: prefix + "-" + tag.slice(1) + "-" + suffix,
   };
 }
 
@@ -314,8 +332,44 @@ export function verifyRuntime(plan, main, update) {
   }
 }
 
+export function checkForeignBinary(bytes, plan, cli = false) {
+  if (plan.target.startsWith("windows-")) {
+    const pe = bytes.readUInt32LE(60);
+    if (bytes.toString("latin1", 0, 2) !== "MZ" || pe < 64 ||
+        bytes.readUInt32LE(pe) !== 0x4550 || bytes.readUInt16LE(pe + 4) !== (plan.target.endsWith("-x64") ? 0x8664 : 0xaa64) ||
+        bytes.readUInt16LE(pe + 24) !== 0x20b) throw Error("Unexpected PE architecture");
+  } else if (bytes.toString("hex", 0, 6) !== "7f454c460201" ||
+      bytes.readUInt16LE(18) !== (plan.target === "linux-x64" ? 62 : 183)) {
+    throw Error("Unexpected ELF architecture");
+  }
+  if (cli && !bytes.includes("-X main.version=v" + plan.version +
+      " -X main.commit=" + plan.commit + " -X main.date="))
+    throw Error("Unexpected CLI provenance");
+}
+
+function verifyForeign(dist, plan) {
+  const win = plan.target.startsWith("windows-");
+  const folder = (win ? "win" : "linux") + (plan.target.endsWith("-arm64") ? "-arm64" : "") + "-unpacked";
+  const dir = join(dist, folder);
+  const resources = join(dir, "resources");
+  const executable = win ? plan.app.productName + ".exe" :
+    "missionos-desktop" + (plan.channel === "prerelease" ? "-preview" : "");
+  const inspect = (path, cli) => {
+    if (!lstatSync(path).isFile()) throw Error("Missing executable");
+    checkForeignBinary(readFileSync(path), plan, cli);
+  };
+  inspect(join(dir, executable), false);
+  for (const name of ["missionos", "multica"]) {
+    inspect(join(resources, "app.asar.unpacked", "resources", "bin",
+      name + (win ? ".exe" : "")), true);
+  }
+  verifyResources(resources, plan);
+}
+
 export function verifyApp(dist, plan) {
-  const app = join(dist, "mac-arm64", plan.app.productName + ".app");
+  if (!plan.target.startsWith("mac-")) return verifyForeign(dist, plan);
+  const intel = plan.target === "mac-x64";
+  const app = join(dist, intel ? "mac" : "mac-arm64", plan.app.productName + ".app");
   const contents = join(app, "Contents");
   const resources = join(contents, "Resources");
   checkSignature(app, plan);
@@ -340,26 +394,15 @@ export function verifyApp(dist, plan) {
   execFileSync("/usr/bin/lipo", [
     join(contents, "MacOS", plist.CFBundleExecutable),
     "-verify_arch",
-    "arm64",
+    intel ? "x86_64" : "arm64",
   ]);
-  // Resolve the readers shipped with the installed builder, including under pnpm.
-  const builder = createRequire(
-    createRequire(import.meta.url).resolve("electron-builder"),
-  );
-  const readers = createRequire(builder.resolve("app-builder-lib"));
-  const main = readers("@electron/asar").extractFile(
-    join(resources, "app.asar"),
-    "out/main/index.js",
-  );
-  const update = readers("js-yaml").load(
-    readFileSync(join(resources, "app-update.yml"), "utf8"),
-  );
-  verifyRuntime(plan, main.toString(), update);
+  verifyResources(resources, plan);
 
   for (const name of ["missionos", "multica"]) {
     const path = join(resources, "app.asar.unpacked", "resources", "bin", name);
     if (!lstatSync(path).isFile()) throw Error("Missing bundled " + name);
     checkSignature(path, plan);
+    execFileSync("/usr/bin/lipo", [path, "-verify_arch", intel ? "x86_64" : "arm64"]);
     const output = execFileSync(path, ["--version"], {
       encoding: "utf8",
       timeout: 15000,
@@ -368,15 +411,39 @@ export function verifyApp(dist, plan) {
       !output.includes(
         "v" + plan.version + " (commit: " + plan.commit + ", built: ",
       ) ||
-      !output.includes("os/arch: darwin/arm64")
+      !output.includes("os/arch: darwin/" + (intel ? "amd64" : "arm64"))
     )
       throw Error("Unexpected bundled CLI " + name);
   }
 }
 
+function verifyResources(resources, plan) {
+  // Resolve the readers shipped with the installed builder, including under pnpm.
+  const builder = createRequire(
+    createRequire(import.meta.url).resolve("electron-builder"),
+  );
+  const readers = createRequire(builder.resolve("app-builder-lib"));
+  if (!plan.target.startsWith("mac-")) {
+    const packaged = JSON.parse(readers("@electron/asar").extractFile(
+      join(resources, "app.asar"), "package.json").toString());
+    if (packaged.version !== plan.version || packaged.productName !== plan.app.productName ||
+        packaged.multicaDesktopVariant !== plan.vite.VITE_MULTICA_DESKTOP_VARIANT)
+      throw Error("Unexpected packaged identity or version");
+  }
+  const main = readers("@electron/asar").extractFile(
+    join(resources, "app.asar"),
+    "out/main/index.js",
+  );
+  const update = readers("js-yaml").load(
+    readFileSync(join(resources, "app-update.yml"), "utf8"),
+  );
+  verifyRuntime(plan, main.toString(), update);
+}
+
 export async function collect(dist, plan) {
-  const images = readdirSync(dist, { recursive: true }).filter((name) =>
-    /\.dmg$/i.test(name),
+  const mac = plan.target.startsWith("mac-");
+  const images = readdirSync(dist, { recursive: mac }).filter((name) =>
+    /\.(dmg|exe|AppImage)$/i.test(name) && (!name.includes("/") || /\.dmg$/i.test(name)),
   );
   const file = join(dist, plan.source);
   if (
@@ -385,10 +452,11 @@ export async function collect(dist, plan) {
     !lstatSync(file).isFile() ||
     !lstatSync(file).size
   ) {
-    throw Error("Expected one matching DMG");
+    throw Error("Expected one matching DMG, EXE or AppImage");
   }
   const hash = createHash("sha256");
   for await (const data of createReadStream(file)) hash.update(data);
+  const artifactSha256 = hash.digest("hex");
   const manifest = {
     environment: "prod",
     channel: plan.channel,
@@ -396,13 +464,15 @@ export async function collect(dist, plan) {
     commit: plan.commit,
     version: plan.version,
     bundleId: plan.app.appId,
-    target: "aarch64-apple-darwin",
-    signing: "configured",
+    target: plan.target,
+    fileName: plan.name,
+    signing: mac ? "configured" : "unsigned",
     debug: false,
     automaticUpdatesEnabled: true,
     restBaseUrl: apiUrl,
     websocketUrl: wsUrl,
-    dmgSha256: hash.digest("hex"),
+    artifactSha256,
+    ...(mac ? { dmgSha256: artifactSha256 } : {}),
   };
   const output = join(dist, "ams");
   mkdirSync(output);
@@ -419,7 +489,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const plan = buildPlan(process.argv.slice(2), process.env);
-  if (!lstatSync(plan.child.CSC_KEYCHAIN).isFile())
+  if (plan.target.startsWith("mac-") && !lstatSync(plan.child.CSC_KEYCHAIN).isFile())
     throw Error("Invalid signing keychain");
   execFileSync(process.execPath, plan.args, {
     cwd: desktop,
