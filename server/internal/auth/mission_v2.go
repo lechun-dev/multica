@@ -23,6 +23,8 @@ func missionV2Route(r *http.Request) bool {
 		return get
 	case "/api/v2/events":
 		return get
+	case "/api/inbox":
+		return get
 	case "/api/issues":
 		return get || post
 	case "/api/chat/sessions":
@@ -34,6 +36,8 @@ func missionV2Route(r *http.Request) bool {
 	}
 	valid := func(s string) bool { _, err := util.ParseUUID(s); return len(s) == 36 && err == nil }
 	switch parts[2] {
+	case "inbox":
+		return post && len(parts) == 5 && valid(parts[3]) && parts[4] == "read"
 	case "projects":
 		return get && len(parts) == 4 && valid(parts[3])
 	case "issues":
