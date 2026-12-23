@@ -180,8 +180,12 @@ func TestIssueTableViewCacheKeySeparatesViewersAndRollout(t *testing.T) {
 
 func TestIssueTableVisibilityCacheTTLConfig(t *testing.T) {
 	t.Setenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL", "")
+	if got := issueTableVisibilityCacheTTL(); got != 5*time.Minute {
+		t.Fatalf("default visibility TTL = %s, want 5m", got)
+	}
+	t.Setenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL", "15s")
 	if got := issueTableVisibilityCacheTTL(); got != 15*time.Second {
-		t.Fatalf("default visibility TTL = %s, want 15s", got)
+		t.Fatalf("configured short visibility TTL = %s, want 15s", got)
 	}
 	t.Setenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL", "2m")
 	if got := issueTableVisibilityCacheTTL(); got != 2*time.Minute {
@@ -193,8 +197,8 @@ func TestIssueTableVisibilityCacheTTLConfig(t *testing.T) {
 	}
 	for _, invalid := range []string{"-1s", "not-a-duration"} {
 		t.Setenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL", invalid)
-		if got := issueTableVisibilityCacheTTL(); got != 15*time.Second {
-			t.Fatalf("invalid visibility TTL %q = %s, want 15s fallback", invalid, got)
+		if got := issueTableVisibilityCacheTTL(); got != 5*time.Minute {
+			t.Fatalf("invalid visibility TTL %q = %s, want 5m fallback", invalid, got)
 		}
 	}
 	t.Setenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL", "10m")

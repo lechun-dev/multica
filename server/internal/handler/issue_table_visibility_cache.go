@@ -28,14 +28,15 @@ import (
 const issueTableVisibilityCacheMaxIDs = 50_000
 
 const (
-	issueTableVisibilityCacheDefaultTTL = 15 * time.Second
+	issueTableVisibilityCacheDefaultTTL = 5 * time.Minute
 	issueTableVisibilityCacheMaxTTL     = 5 * time.Minute
 )
 
-// issueTableVisibilityCacheTTL lets operators raise the cache window only
-// after the hit-rate and latency metrics justify it. The default stays 15
-// seconds, 0 disables cross-request reuse, and invalid/overlong values fall
-// back to the conservative default or the 5 minute cap.
+// issueTableVisibilityCacheTTL returns the maximum cache age. The default is
+// 5 minutes; 0 disables cross-request reuse, and invalid/overlong values fall
+// back to the default or the 5 minute cap. The existing generation is still
+// bumped by permission and issue mutations, so a 5 minute entry only survives
+// unchanged while the workspace is quiet enough.
 func issueTableVisibilityCacheTTL() time.Duration {
 	raw := strings.TrimSpace(os.Getenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL"))
 	if raw == "" {
@@ -59,7 +60,7 @@ type issueTableVisibilityCacheEntry struct {
 // independent HTTP reads (one /table/rows per concrete status branch, facets,
 // the working-agents facet and child-progress). Each used to rebuild the same
 // statement-local issue_auth_visible CTE. Cache the resulting visible ids for
-// the 15s frequent-read window, tied to the existing per-workspace generation
+// the visibility window, tied to the existing per-workspace generation
 // (permission/project/member mutations bump it, timed grants still cap TTL).
 func issueTableVisibilityCacheKey(cache *FrequentReadCache, generation, workspace, userID, fingerprint string) string {
 	digest := sha256.Sum256([]byte("v1\x00" + generation + "\x00" + workspace + "\x00" + userID + "\x00" + fingerprint))
