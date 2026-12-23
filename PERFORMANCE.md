@@ -10,6 +10,10 @@ The visible issue id cache reports its outcome through the `read_cache` metrics:
 
 Hit rate is `hit / (hit + miss + shared)`; bypass paths are not cache opportunities and should not be folded into the denominator. These metrics measure visibility resolution only, not the whole HTTP request; compare with the existing HTTP request-duration histogram.
 
+`MULTICA_ISSUE_VISIBILITY_CACHE_TTL` controls the maximum cache age (Go duration, default `15s`, `0` disables cross-request reuse, capped at `5m`). Raise it only after the metrics show the current window is the constraint; permission events still bump the generation and the effective TTL is capped by the earliest grant expiry.
+
+The always-on `working_agents` facet also compiles its visibility candidates with `Filters.WorkingOnly`, matching the running-task rows that facet can ever count. Other surfaces are unchanged.
+
 ## 2026-09-14: Permission-heavy list and child-progress reads
 
 Production diagnosis supplied for this change: about 695 issues, 1308 grants,

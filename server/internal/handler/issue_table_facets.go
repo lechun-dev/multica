@@ -73,7 +73,12 @@ func issueTableQueryWithoutFacet(input issueTableQuerySpec, facet issueTableFace
 		// filter ON", which is also the answer while it is already on. That
 		// makes the header chip's count stable across the toggle.
 		output.Filters.WorkingIssueIDs = nil
-		output.Filters.WorkingOnly = false
+		// 2026-12-23 coder(lq): The facet query itself only reads issues that
+		// have a running task. Keep that same bound in the visibility
+		// candidate CTE so the always-on header facet does not compute
+		// permissions for every issue in the workspace. Counted issues always
+		// satisfy this EXISTS, so the result set is unchanged.
+		output.Filters.WorkingOnly = true
 	}
 	return output
 }

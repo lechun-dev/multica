@@ -57,6 +57,8 @@ Add `GET /api/agents/lookup` for CLI assignee and actor name resolution: same vi
 
 The project-auth chat list pushes the already-computed accessible agent ids into SQL and materializes accessible project ids once per statement (`chat_auth_projects`), before the per-session unread count and last-message lateral. Projectless creator/agent-owner visibility is unchanged. See `TestListChatSessionsWithProjectPermission_AgentFilterAndProjectSet`.
 
+The issue-table visibility cache TTL is configurable through `MULTICA_ISSUE_VISIBILITY_CACHE_TTL` (default 15s, 0 disables reuse, capped at 5m); the default and the grant-expiry cap stay unchanged. The always-on `working_agents` facet narrows its visibility candidate CTE to issues with a running task, which is the same bound its counts already require. See `TestIssueTableVisibilityCacheTTLConfig` and `TestIssueTableWorkingAgentsFacetFollowsSurfaceScopeAndFilters`.
+
 ### 2026-12-21
 
 Add per-user token-bucket shaping for issue detail and comment reads. Over-limit requests wait for their refill token instead of receiving 429, and a configurable local-time schedule changes the rate by window. The default rate is 20 requests/second with burst 100 from 09:00-20:00 Asia/Shanghai, unlimited outside that window; operators can override the rate, burst, schedule and time zone. See `TestUserTokenBucketLimiterBurstAndWait`, `TestUserTokenBucketLimiterIsPerUserAndZeroRateIsUnlimited`, `TestIssueReadRateScheduleWindows` and `TestIssueReadRateScheduleDefaultsAndInvalidSpec`.

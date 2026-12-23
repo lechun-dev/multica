@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -25,6 +26,30 @@ import (
 // visibility snapshot can keep in Redis. Larger sets still use the short-lived
 // ids for the request that computed them, but are not shared.
 const issueTableVisibilityCacheMaxIDs = 50_000
+
+const (
+	issueTableVisibilityCacheDefaultTTL = 15 * time.Second
+	issueTableVisibilityCacheMaxTTL     = 5 * time.Minute
+)
+
+// issueTableVisibilityCacheTTL lets operators raise the cache window only
+// after the hit-rate and latency metrics justify it. The default stays 15
+// seconds, 0 disables cross-request reuse, and invalid/overlong values fall
+// back to the conservative default or the 5 minute cap.
+func issueTableVisibilityCacheTTL() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("MULTICA_ISSUE_VISIBILITY_CACHE_TTL"))
+	if raw == "" {
+		return issueTableVisibilityCacheDefaultTTL
+	}
+	ttl, err := time.ParseDuration(raw)
+	if err != nil || ttl < 0 {
+		return issueTableVisibilityCacheDefaultTTL
+	}
+	if ttl > issueTableVisibilityCacheMaxTTL {
+		return issueTableVisibilityCacheMaxTTL
+	}
+	return ttl
+}
 
 type issueTableVisibilityCacheEntry struct {
 	IDs []string `json:"ids"`
@@ -271,7 +296,7 @@ func (h *Handler) loadIssueTableVisibleIDs(r *http.Request, q issueTableSQL, use
 	rows.Close()
 
 	started := time.Now()
-	ttl := frequentReadTTL
+	ttl := issueTableVisibilityCacheTTL()
 	var expiry pgtype.Timestamptz
 	if err := h.DB.QueryRow(ctx, `SELECT min(expires_at) FROM projectauth_grant_constraints
 		WHERE workspace_id = $1 AND expires_at > $2`, q.workspaceID, started).Scan(&expiry); err != nil {
