@@ -294,6 +294,18 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.34",
+        date: "2026-12-23",
+        title: "\u4efb\u52a1\u8bfb\u53d6\u7684\u6743\u9650\u4e0e\u6027\u80fd\u4f18\u5316",
+        changes: [],
+        features: [],
+        improvements: [
+          "\u4efb\u52a1\u5217\u8868\u3001\u770b\u677f\u548c\u7b5b\u9009\u9879\u5171\u4eab\u5df2\u6388\u6743\u7684\u4efb\u52a1\u7ed3\u679c\uff0c\u51cf\u5c11\u9ad8\u5e76\u53d1\u4e0b\u7684\u6743\u9650\u91cd\u590d\u8ba1\u7b97\uff0c\u63d0\u5347\u9875\u9762\u54cd\u5e94\u901f\u5ea6\u3002",
+          "\u4efb\u52a1\u8be6\u60c5\u3001\u9644\u4ef6\u548c\u5b9e\u65f6\u4e8b\u4ef6\u63a5\u53e3\u6cbf\u7528\u73b0\u6709\u9879\u76ee\u6743\u9650\uff0c\u53ea\u8fd4\u56de\u5bf9\u5e94\u8303\u56f4\u5185\u7684\u4efb\u52a1\u548c\u8bc4\u8bba\u3002",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.33",
         date: "2026-12-18",
         title: "Windows 上的 WorkBuddy 安装与识别",

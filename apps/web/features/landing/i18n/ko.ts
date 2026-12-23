@@ -268,6 +268,18 @@ export function createKoDict(allowSignup: boolean): LandingDict {
         fixes: "버그 수정",
       },
       entries: [
+      {
+        version: "0.5.34",
+        date: "2026-12-23",
+        title: "작업 조회의 권한 및 성능 개선",
+        changes: [],
+        features: [],
+        improvements: [
+          "작업 목록, 보드, 필터가 권한이 확인된 작업 결과를 공유해 동시 요청 시 반복 권한 조회를 줄이고 응답 속도를 개선했습니다.",
+          "작업 상세, 첨부 파일, 실시간 이벤트 API는 기존 프로젝트 권한을 그대로 적용하며 권한 범위 내의 작업과 댓글만 반환합니다.",
+        ],
+        fixes: [],
+      },
         {
           version: "0.5.33",
           date: "2026-12-18",

@@ -269,6 +269,18 @@ export function createJaDict(allowSignup: boolean): LandingDict {
         fixes: "バグ修正",
       },
       entries: [
+      {
+        version: "0.5.34",
+        date: "2026-12-23",
+        title: "タスク読み込みの権限とパフォーマンス改善",
+        changes: [],
+        features: [],
+        improvements: [
+          "タスク一覧・ボード・フィルターが認可済みタスクの結果を共有し、高負荷時の権限クエリを減らして応答速度を改善しました。",
+          "タスク詳細・添付ファイル・リアルタイムイベントの API は既存のプロジェクト権限を適用し、権限範囲内のタスクとコメントのみを返します。",
+        ],
+        fixes: [],
+      },
         {
           version: "0.5.33",
           date: "2026-12-18",
