@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -90,24 +91,49 @@ func (h *Handler) applyIssueTableVisibilityCache(r *http.Request, q issueTableSQ
 			return issueTableSQLWithVisibleIDs(q, ids)
 		}
 	}
-
-	ids, ttl, ok := h.loadIssueTableVisibleIDs(r, q, userID)
-	if !ok {
-		return q
-	}
-	if len(ids) <= issueTableVisibilityCacheMaxIDs && ttl > 0 {
-		if payload, ok := encodeIssueTableVisibleIDs(ids); ok {
-			// A generation bump during the load means these ids may already
-			// describe a permission state that changed under this statement.
-			if current, err := h.FrequentReadCache.generation(ctx, workspace); err == nil && current == generation {
-				if err := h.FrequentReadCache.save(ctx, key, payload, ttl); err != nil {
-					slog.Warn("issue table visibility cache save failed", append(logger.RequestAttrs(r), "error", err)...)
+	// One table render fans the same visibility key out to many concurrent
+	// requests. Without coalescing, every one of them would miss before the
+	// first fills the cache and would rebuild the CTE in parallel. Singleflight
+	// makes exactly one caller pay for the load; the rest wait for its ids.
+	result := h.FrequentReadCache.loads.DoChan(key+":ids", func() (any, error) {
+		if payload, err := h.FrequentReadCache.read(ctx, key); err == nil {
+			if ids, ok := decodeIssueTableVisibleIDs(payload); ok {
+				return ids, nil
+			}
+		}
+		ids, ttl, ok := h.loadIssueTableVisibleIDs(r, q, userID)
+		if !ok {
+			return nil, errIssueTableVisibilityCacheUnavailable
+		}
+		if len(ids) <= issueTableVisibilityCacheMaxIDs && ttl > 0 {
+			if payload, ok := encodeIssueTableVisibleIDs(ids); ok {
+				// A generation bump during the load means these ids may already
+				// describe a permission state that changed under this statement.
+				if current, err := h.FrequentReadCache.generation(ctx, workspace); err == nil && current == generation {
+					if err := h.FrequentReadCache.save(ctx, key, payload, ttl); err != nil {
+						slog.Warn("issue table visibility cache save failed", append(logger.RequestAttrs(r), "error", err)...)
+					}
 				}
 			}
 		}
+		return ids, nil
+	})
+	select {
+	case <-ctx.Done():
+		return q
+	case loaded := <-result:
+		if loaded.Err != nil {
+			return q
+		}
+		ids, ok := loaded.Val.([]pgtype.UUID)
+		if !ok {
+			return q
+		}
+		return issueTableSQLWithVisibleIDs(q, ids)
 	}
-	return issueTableSQLWithVisibleIDs(q, ids)
 }
+
+var errIssueTableVisibilityCacheUnavailable = errors.New("issue table visibility cache unavailable")
 
 // issueTableSQLWithVisibleIDs replaces the compiled semijoin with the concrete
 // visible id set. The replacement only touches the exact predicate compile

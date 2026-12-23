@@ -3,11 +3,16 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/pkg/projectauth"
 )
@@ -190,5 +195,97 @@ func TestIssueTableSQLWithVisibleIDsKeepsEmptySetNonNil(t *testing.T) {
 	ids, ok := withIDs.args[1].([]pgtype.UUID)
 	if !ok || ids == nil || len(ids) != 0 {
 		t.Fatalf("empty id set must stay a non-nil empty uuid list: %#v", withIDs.args[1])
+	}
+}
+
+type visibilityGateState struct {
+	count   atomic.Int32
+	first   chan struct{}
+	release chan struct{}
+}
+
+type visibilityGateDB struct {
+	dbExecutor
+	state *visibilityGateState
+}
+
+func (db *visibilityGateDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "SELECT id FROM issue_auth_visible") {
+		if db.state.count.Add(1) == 1 {
+			close(db.state.first)
+		}
+		<-db.state.release
+	}
+	return db.dbExecutor.Query(ctx, sql, args...)
+}
+
+// 2026-12-23 coder(lq): The status branch, facet and group requests arrive
+// together with the same visibility key. Without singleflight every one would
+// miss before the first fill and rebuild the CTE in parallel. Hold the first
+// CTE probe until the other callers have reached the cache and verify only one
+// evaluation happens.
+func TestIssueTableVisibilityCacheCoalescesConcurrentMisses(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	fixture := newIssueTableVisibilityFixture(t)
+	handler := *testHandler
+	handler.ProjectAuth = projectauth.New(newProjectAuthRepository(testPool), true)
+	handler.FrequentReadCache = NewFrequentReadCache(nil, t.Name())
+
+	const callers = 4
+	state := &visibilityGateState{first: make(chan struct{}), release: make(chan struct{})}
+	requests := make([]*http.Request, callers)
+	for index := range requests {
+		requests[index] = issueTableVisibilityRequest(t, fixture.reader, fixture.ws, nil)
+	}
+	results := make(chan error, callers)
+	var wait sync.WaitGroup
+	for index := 0; index < callers; index++ {
+		wait.Add(1)
+		go func(req *http.Request) {
+			defer wait.Done()
+			snapshot, tx, err := handler.beginIssueTableSnapshot(req.Context())
+			if err != nil {
+				results <- err
+				return
+			}
+			snapshot.DB = &visibilityGateDB{dbExecutor: snapshot.DB, state: state}
+			compiled, ok := snapshot.compileIssueTableQuery(
+				httptest.NewRecorder(), req, issueTableVisibilitySpec(),
+			)
+			_ = tx.Rollback(context.Background())
+			if !ok {
+				results <- errors.New("compile failed while coalescing visibility cache misses")
+				return
+			}
+			if compiled.visibilityCTEs != "" {
+				results <- errors.New("compile did not take the coalesced visible-id path")
+				return
+			}
+			results <- nil
+		}(requests[index])
+	}
+	select {
+	case <-state.first:
+	case <-time.After(10 * time.Second):
+		close(state.release)
+		t.Fatal("no visibility probe reached the database")
+	}
+	time.Sleep(250 * time.Millisecond)
+	got := state.count.Load()
+	close(state.release)
+	wait.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got != 1 {
+		t.Fatalf("concurrent visibility misses ran %d CTE probes, want 1", got)
+	}
+	if state.count.Load() != 1 {
+		t.Fatalf("post-wait visibility probes = %d, want 1", state.count.Load())
 	}
 }
