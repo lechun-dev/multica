@@ -3,8 +3,22 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+const env = process.env;
+const bridge = !!env.AMS_BRIDGE_TAG && env.AMS_BRIDGE_TAG === env.RELEASE_TAG;
+const api = bridge ? env.AMS_BRIDGE_API : env.APP_BUILD_UPDATE_API;
+const project = bridge ? env.AMS_BRIDGE_PROJECT : env.APP_BUILD_PROJECT;
+const tag = bridge ? env.RELEASE_TAG : env.APP_BUILD_TAG;
+const channel = bridge ? (tag?.includes("-") ? "prerelease" : "stable") : env.APP_BUILD_CHANNEL;
+if ((bridge || api) && (!api || !project || !tag || !channel || (!bridge && !env.APP_BUILD_TARGET)))
+  throw Error("Incomplete AMS update configuration");
+
 export default defineConfig({
   main: {
+    define: {
+      __AMS_UPDATE__: JSON.stringify(api ? {
+        api, project, tag, channel, bridge, target: env.APP_BUILD_TARGET,
+      } : null),
+    },
     plugins: [externalizeDepsPlugin({ exclude: ["fix-path"] })],
   },
   preload: {

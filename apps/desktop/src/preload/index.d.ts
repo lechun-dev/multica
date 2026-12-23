@@ -186,10 +186,10 @@ interface DwsAPI {
 }
 
 interface UpdaterAPI {
-  onUpdateAvailable: (callback: (info: { version: string; releaseNotes?: string }) => void) => () => void;
+  onUpdateAvailable: (callback: (info: { version: string; releaseNotes?: string; ams?: boolean }) => void) => () => void;
   onDownloadProgress: (callback: (progress: { percent: number }) => void) => () => void;
   onUpdateDownloaded: (
-    callback: (info: { version: string; releaseNotes?: string }) => void,
+    callback: (info: { version: string; releaseNotes?: string; ams?: boolean }) => void,
   ) => () => void;
   onUpdateError: (callback: (error: { message: string }) => void) => () => void;
   downloadUpdate: () => Promise<void>;

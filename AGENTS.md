@@ -127,3 +127,10 @@ Workspace-scoped queries filter by `workspace_id`; membership gates access and `
 - Do not add internal compatibility shims, dual writes, fallback paths, or legacy adapters unless requested. This does not relax API response compatibility above.
 - New global pre-workspace routes use a single word or `/{noun}/{verb}`, not hyphenated root names. Update `server/internal/handler/reserved_slugs.json`, run `pnpm generate:reserved-slugs`, and commit `packages/core/paths/reserved-slugs.ts` when changing reserved slugs.
 - Use atomic conventional commits and the repository PR template. For releases, follow [.github/RELEASING.md](.github/RELEASING.md); default to a patch bump unless specified otherwise.
+
+## AMS desktop release notes
+
+- Before committing and again before pushing desktop changes, the coding agent reviews the outgoing changes and updates the root CHANGELOG.md in the same change set. Keep unrelated edits intact. Skip internal-only work.
+- Write short, verifiable Simplified Chinese bullets under `## [Unreleased]`. Use only the relevant categories `### 新增功能`, `### 体验优化`, and `### 问题修复`. Describe the effect on users. Merge duplicate entries, remove reverted claims and exclude secrets, internal paths, ticket identifiers, links, and implementation details.
+- Preview tags use the cumulative Unreleased section. When preparing an authorized stable release, archive those entries under `## [X.Y.Z] - YYYY-MM-DD` in the tagged commit, and reset Unreleased. Never modify an existing tag. Check the final diff before pushing.
+- Continue to follow .github/RELEASING.md and its localized web changelog checks for GitHub releases. Updating these notes does not authorize a push, tag or release.

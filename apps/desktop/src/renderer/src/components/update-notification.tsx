@@ -4,12 +4,11 @@ import { openExternal } from "@multica/views/platform";
 import { DESKTOP_PRODUCT_NAME } from "../desktop-brand";
 import { changelogUrl } from "../changelog-url";
 
-// Downloads run silently in the background (main process has
-// autoDownload=true). The renderer only renders UI once the package is fully
-// downloaded and waiting for a restart.
+// GitHub updates remain silent. AMS downloads follow explicit consent.
 type UpdateState =
   | { status: "idle" }
-  | { status: "ready"; version: string };
+  | { status: "downloading"; version: string; percent: number }
+  | { status: "ready"; version: string; ams?: boolean };
 
 export function UpdateNotification() {
   const [state, setState] = useState<UpdateState>({ status: "idle" });
@@ -18,8 +17,18 @@ export function UpdateNotification() {
   const [installError, setInstallError] = useState<string | null>(null);
 
   useEffect(() => {
+    const available = window.updater.onUpdateAvailable?.((info) => {
+      if (!info.ams) return;
+      setDismissed(false);
+      setState({ status: "downloading", version: info.version, percent: 0 });
+    });
+    const progress = window.updater.onDownloadProgress?.(({ percent }) => {
+      setState(old => old.status === "downloading"
+        ? { ...old, percent: Math.min(100, Math.max(0, Math.round(percent))) }
+        : old);
+    });
     const cleanup = window.updater.onUpdateDownloaded((info) => {
-      setState({ status: "ready", version: info.version });
+      setState({ status: "ready", version: info.version, ams: info.ams });
       setDismissed(false);
       setInstalling(false);
       setInstallError(null);
@@ -29,8 +38,11 @@ export function UpdateNotification() {
       // by the main process; keep the desktop UI quiet unless the user starts
       // an install and that explicit action fails below.
       void error;
+      setState(old => old.status === "downloading" ? { status: "idle" } : old);
     });
     return () => {
+      available?.();
+      progress?.();
       cleanup();
       cleanupError();
     };
@@ -54,12 +66,17 @@ export function UpdateNotification() {
           <RefreshCw className="size-4 text-success" />
         </div>
         <div className="flex-1 min-w-0">
-          <>
+          {state.status === "downloading" ? (
+            <div role="status">
+              <p>Downloading v{state.version} · {state.percent}%</p>
+              <progress aria-label="Download progress" max={100} value={state.percent} />
+            </div>
+          ) : <>
             <p className="text-body font-medium">{DESKTOP_PRODUCT_NAME} Update ready</p>
             <p className="text-caption text-muted-foreground mt-0.5">
-              v{state.version} will be applied on next launch.
+              {state.ams ? `Restart now to install v${state.version}.` : `v${state.version} will be applied on next launch.`}
             </p>
-          </>
+          </>}
           {state.status === "ready" && installError && (
             <p role="alert" className="text-caption text-destructive mt-1">
               Update failed: {installError}
