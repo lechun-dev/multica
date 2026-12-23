@@ -370,7 +370,7 @@ func TestResolveAgent(t *testing.T) {
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/agents" {
+		if r.URL.Path == "/api/agents" || r.URL.Path == "/api/agents/lookup" {
 			json.NewEncoder(w).Encode(agentsResp)
 			return
 		}
@@ -609,7 +609,7 @@ func TestRunAutopilotUpdateAgentSwitchesAssigneeType(t *testing.T) {
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode([]map[string]any{{"id": agentID, "name": "Codex Agent"}})
 		case "/api/autopilots/" + autopilotID:
 			if r.Method != http.MethodPatch {

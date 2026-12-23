@@ -49,6 +49,14 @@ private integration branch.
 
 ## Private change register
 
+### 2026-12-23
+
+Reuse the issue-table visibility set across the independent status-branch, facet and group reads. The first request in a 15s frequent-read generation caches the concrete visible issue ids; sibling reads bind them as a uuid array instead of rebuilding `issue_auth_visible`. The key includes workspace, viewer, compiled fingerprint and rollout state, the TTL is capped by the earliest expiring grant, and a savepoint lets any cache probe fail back to the original statement-local CTE. Timed-grant expiry and permission/generation invalidation preserve the existing authorization boundary. See `TestIssueTableVisibilityCacheMatchesInlinePredicate` and `TestIssueTableViewCacheKeySeparatesViewersAndRollout`.
+
+Add `GET /api/agents/lookup` for CLI assignee and actor name resolution: same visibility filtering as `ListAgents` (owner, `public_to` targets and delegated originator) but only the id/name columns. CLI resolution now calls this endpoint instead of downloading full agent profiles. See `TestListAgentLookup_MatchesListVisibility`.
+
+The project-auth chat list pushes the already-computed accessible agent ids into SQL and materializes accessible project ids once per statement (`chat_auth_projects`), before the per-session unread count and last-message lateral. Projectless creator/agent-owner visibility is unchanged. See `TestListChatSessionsWithProjectPermission_AgentFilterAndProjectSet`.
+
 ### 2026-12-21
 
 Add per-user token-bucket shaping for issue detail and comment reads. Over-limit requests wait for their refill token instead of receiving 429, and a configurable local-time schedule changes the rate by window. The default rate is 20 requests/second with burst 100 from 09:00-20:00 Asia/Shanghai, unlimited outside that window; operators can override the rate, burst, schedule and time zone. See `TestUserTokenBucketLimiterBurstAndWait`, `TestUserTokenBucketLimiterIsPerUserAndZeroRateIsUnlimited`, `TestIssueReadRateScheduleWindows` and `TestIssueReadRateScheduleDefaultsAndInvalidSpec`.

@@ -528,6 +528,7 @@ func (h *Handler) compileIssueTableQuery(w http.ResponseWriter, r *http.Request,
 	args := []any{workspaceUUID}
 	visibilityCTEs := ""
 	visibilityUserRef := ""
+	visibilityUserID := ""
 	archiveState, ok := parseIssueArchiveState(w, spec.Filters.ArchiveState)
 	if !ok {
 		return issueTableSQL{}, false
@@ -557,6 +558,7 @@ func (h *Handler) compileIssueTableQuery(w http.ResponseWriter, r *http.Request,
 			return issueTableSQL{}, false
 		}
 		visibilityUserRef = addArg(userUUID)
+		visibilityUserID = userID
 	}
 
 	// Any non-empty status KEY, not just the 7 built-ins. A status filter names
@@ -820,11 +822,18 @@ func (h *Handler) compileIssueTableQuery(w http.ResponseWriter, r *http.Request,
 		where = append(where, "i.id IN (SELECT id FROM issue_auth_visible)")
 	}
 
-	return issueTableSQL{
+	compiled := issueTableSQL{
 		where:          strings.Join(where, " AND "),
 		args:           args,
 		fingerprint:    fingerprint,
 		workspaceID:    workspaceUUID,
 		visibilityCTEs: visibilityCTEs,
-	}, true
+	}
+	if visibilityCTEs != "" {
+		// 2026-12-23 coder(lq): The same query is issued once per status
+		// branch plus facets. Reuse the visible id set within the existing
+		// frequent-read generation instead of rebuilding the CTE each time.
+		compiled = h.applyIssueTableVisibilityCache(r, compiled, visibilityUserID)
+	}
+	return compiled, true
 }

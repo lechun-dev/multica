@@ -3,6 +3,15 @@ SELECT * FROM agent
 WHERE workspace_id = $1 AND archived_at IS NULL AND kind = 'user'
 ORDER BY created_at ASC;
 
+-- name: ListAgentLookups :many
+-- 2026-12-23 coder(lq): id/name lookup for CLI assignee/actor resolution.
+-- Keep only the columns those callers consume instead of detoasting every
+-- prompt and runtime configuration field through the full agent list.
+SELECT id, name, avatar_url, owner_id, permission_mode FROM agent
+WHERE workspace_id = $1 AND kind = 'user'
+  AND (sqlc.arg('include_archived')::bool OR archived_at IS NULL)
+ORDER BY created_at ASC;
+
 -- name: ListAllAgents :many
 SELECT * FROM agent
 WHERE workspace_id = $1 AND kind = 'user'

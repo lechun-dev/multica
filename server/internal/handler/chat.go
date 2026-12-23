@@ -190,7 +190,16 @@ func (h *Handler) ListChatSessions(w http.ResponseWriter, r *http.Request) {
 		// workspace. The upstream creator-only query would hide projectless
 		// sessions owned by an Agent's user and sessions visible to workspace
 		// owners or project members who did not create them.
-		resp, err := h.listChatSessionsWithProjectPermission(r.Context(), parseUUID(workspaceID), parseUUID(userID), status == "all", includeWorkspaceOwned)
+		// 2026-12-23 coder(lq): Push the already-resolved accessible agent ids
+		// into SQL before the per-session unread/last-message work. Sessions the
+		// caller can never see no longer get their messages counted or fetched.
+		allowedAgentIDs := make([]pgtype.UUID, 0, len(allowed))
+		for id := range allowed {
+			if parsed, err := util.ParseUUID(id); err == nil {
+				allowedAgentIDs = append(allowedAgentIDs, parsed)
+			}
+		}
+		resp, err := h.listChatSessionsWithProjectPermission(r.Context(), parseUUID(workspaceID), parseUUID(userID), status == "all", includeWorkspaceOwned, allowedAgentIDs)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to list chat sessions")
 			return

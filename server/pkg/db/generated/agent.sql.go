@@ -5697,6 +5697,55 @@ func (q *Queries) ListActiveTasksByIssueFamily(ctx context.Context, arg ListActi
 	return items, nil
 }
 
+const listAgentLookups = `-- name: ListAgentLookups :many
+SELECT id, name, avatar_url, owner_id, permission_mode FROM agent
+WHERE workspace_id = $1 AND kind = 'user'
+  AND ($2::bool OR archived_at IS NULL)
+ORDER BY created_at ASC
+`
+
+type ListAgentLookupsParams struct {
+	WorkspaceID     pgtype.UUID `json:"workspace_id"`
+	IncludeArchived bool        `json:"include_archived"`
+}
+
+type ListAgentLookupsRow struct {
+	ID             pgtype.UUID `json:"id"`
+	Name           string      `json:"name"`
+	AvatarUrl      pgtype.Text `json:"avatar_url"`
+	OwnerID        pgtype.UUID `json:"owner_id"`
+	PermissionMode string      `json:"permission_mode"`
+}
+
+// 2026-12-23 coder(lq): id/name lookup for CLI assignee/actor resolution.
+// Keep only the columns those callers consume instead of detoasting every
+// prompt and runtime configuration field through the full agent list.
+func (q *Queries) ListAgentLookups(ctx context.Context, arg ListAgentLookupsParams) ([]ListAgentLookupsRow, error) {
+	rows, err := q.db.Query(ctx, listAgentLookups, arg.WorkspaceID, arg.IncludeArchived)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentLookupsRow{}
+	for rows.Next() {
+		var i ListAgentLookupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.AvatarUrl,
+			&i.OwnerID,
+			&i.PermissionMode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentTaskCapacity = `-- name: ListAgentTaskCapacity :many
 SELECT a.id AS agent_id, a.max_concurrent_tasks, count(atq.id)::bigint AS active_task_count
 FROM agent a

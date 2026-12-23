@@ -495,7 +495,7 @@ func (l actorDisplayLookup) loadAgents() {
 		return
 	}
 	var agents []map[string]any
-	agentPath := "/api/agents?" + url.Values{"workspace_id": {l.client.WorkspaceID}}.Encode()
+	agentPath := "/api/agents/lookup?" + url.Values{"workspace_id": {l.client.WorkspaceID}}.Encode()
 	if err := l.client.GetJSON(l.ctx, agentPath, &agents); err == nil {
 		for _, a := range agents {
 			if id := strVal(a, "id"); id != "" {

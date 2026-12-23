@@ -1304,7 +1304,7 @@ func TestActorDisplayLookupLazyLoads(t *testing.T) {
 		case "/api/workspaces/ws-1/members":
 			memberCalls++
 			json.NewEncoder(w).Encode([]map[string]any{{"user_id": "user-1", "name": "Alice"}})
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			agentCalls++
 			json.NewEncoder(w).Encode([]map[string]any{{"id": "agent-1", "name": "CodeBot"}})
 		default:
@@ -1708,7 +1708,7 @@ func TestResolveAssignee(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode(membersResp)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			json.NewEncoder(w).Encode(squadsResp)
@@ -1889,7 +1889,7 @@ func TestResolveAssigneeRetriesTransientNetworkErrors(t *testing.T) {
 			json.NewEncoder(w).Encode([]map[string]any{
 				{"user_id": "user-1111", "name": "Alice Smith"},
 			})
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode([]map[string]any{})
 		case "/api/squads":
 			json.NewEncoder(w).Encode([]map[string]any{})
@@ -1919,7 +1919,7 @@ func TestResolveAssigneeDoesNotRetryHTTPStatusErrors(t *testing.T) {
 		case "/api/workspaces/ws-1/members":
 			memberHits++
 			http.Error(w, "bad workspace", http.StatusBadRequest)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode([]map[string]any{})
 		case "/api/squads":
 			json.NewEncoder(w).Encode([]map[string]any{})
@@ -1987,7 +1987,7 @@ func TestResolveAssigneeRespectsKinds(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode(membersResp)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			squadsHits++
@@ -2056,7 +2056,7 @@ func TestResolveAssigneeExactMatchWins(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode([]map[string]any{})
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			json.NewEncoder(w).Encode([]map[string]any{})
@@ -2130,7 +2130,7 @@ func TestResolveAssigneeByID(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode(membersResp)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			json.NewEncoder(w).Encode(squadsResp)
@@ -2203,7 +2203,7 @@ func TestResolveAssigneeByIDStrict(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode(membersResp)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			json.NewEncoder(w).Encode(squadsResp)
@@ -2308,7 +2308,7 @@ func TestResolveAssigneeByIDRetriesTransientNetworkErrors(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode([]map[string]any{})
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			agentsHits++
 			if agentsHits == 1 {
 				hj, ok := w.(http.Hijacker)
@@ -2361,7 +2361,7 @@ func TestPickAssigneeFromFlags(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode(membersResp)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			json.NewEncoder(w).Encode([]map[string]any{})
@@ -2491,7 +2491,7 @@ func TestPickAssigneeFromFlagsMemberOrAgentKinds(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode(membersResp)
-		case "/api/agents":
+		case "/api/agents", "/api/agents/lookup":
 			json.NewEncoder(w).Encode(agentsResp)
 		case "/api/squads":
 			squadsHits++
@@ -2656,7 +2656,7 @@ func TestIssueSubscriberMutationBody(t *testing.T) {
 				case "/api/workspaces/ws-1/members":
 					json.NewEncoder(w).Encode(tt.members)
 					return
-				case "/api/agents":
+				case "/api/agents", "/api/agents/lookup":
 					json.NewEncoder(w).Encode(tt.agents)
 					return
 				case "/api/squads":
@@ -3590,7 +3590,7 @@ func TestRunIssueAssignNoStartSendsSuppressRun(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]any{"id": "issue-1", "identifier": "MUL-1", "status": "todo"})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/workspaces/ws-1/members":
 			json.NewEncoder(w).Encode([]map[string]any{})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/agents":
+		case r.Method == http.MethodGet && (r.URL.Path == "/api/agents" || r.URL.Path == "/api/agents/lookup"):
 			json.NewEncoder(w).Encode([]map[string]any{{"id": agentID, "name": "CodeBot"}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/squads":
 			json.NewEncoder(w).Encode([]map[string]any{})

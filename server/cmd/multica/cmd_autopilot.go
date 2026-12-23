@@ -1030,7 +1030,7 @@ func resolveAgent(ctx context.Context, client *cli.APIClient, nameOrID string) (
 	}
 
 	var agents []map[string]any
-	agentPath := "/api/agents?" + url.Values{"workspace_id": {client.WorkspaceID}}.Encode()
+	agentPath := "/api/agents/lookup?" + url.Values{"workspace_id": {client.WorkspaceID}}.Encode()
 	if err := client.GetJSON(ctx, agentPath, &agents); err != nil {
 		return "", fmt.Errorf("fetch agents: %w", err)
 	}

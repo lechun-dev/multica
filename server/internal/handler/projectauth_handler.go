@@ -209,6 +209,31 @@ func chatProjectVisibilityPredicateWithWorkspaceScope(chatAlias, workspaceRef, u
 		chatAgentOwnerAccessPredicate(chatAlias, workspaceRef, userRef))
 }
 
+// 2026-12-23 coder(lq): The chat list evaluates the same project grant
+// hierarchy once per session row. Materialize the accessible project ids once
+// per statement (same shape as issue_auth_projects) and keep the projectless
+// creator/agent-owner fallbacks unchanged.
+func chatProjectVisibilityPredicateWithMaterializedProjects(chatAlias, workspaceRef, userRef string, includeWorkspaceOwned bool) string {
+	ownerProjectClause := "FALSE"
+	if includeWorkspaceOwned {
+		ownerProjectClause = fmt.Sprintf("(%s AND EXISTS (SELECT 1 FROM member m WHERE m.workspace_id = %s AND m.user_id = %s::uuid AND m.role = 'owner'))", workspaceOwnerBypassPredicate(workspaceRef), workspaceRef, userRef)
+	}
+	return fmt.Sprintf(`(
+		(%s.project_id IS NOT NULL AND (
+			%s
+			OR %s.project_id IN (SELECT id FROM chat_auth_projects)
+		))
+		OR (%s.project_id IS NULL AND (
+			(%s AND EXISTS (SELECT 1 FROM member m WHERE m.workspace_id = %s AND m.user_id = %s::uuid AND m.role = 'owner'))
+			OR %s
+			OR %s
+		))
+	)`, chatAlias, ownerProjectClause, chatAlias,
+		chatAlias, ownerProjectClause, workspaceRef, userRef,
+		chatCreatorAccessPredicate(chatAlias, workspaceRef, userRef),
+		chatAgentOwnerAccessPredicate(chatAlias, workspaceRef, userRef))
+}
+
 // 2026-09-05 coder(lq): A projectless chat creator is a native workspace
 // member, not merely a matching UUID. Keep this predicate aligned with the
 // task/issue creator fallback so a removed member cannot reopen old chats.
@@ -245,8 +270,20 @@ func chatAgentOwnerAccessPredicate(chatAlias, workspaceRef, userRef string) stri
 // while applying project and projectless visibility in SQL, so workspace
 // owners and Agent owners can see sessions created by another member without
 // changing sqlc-generated queries.
-func (h *Handler) listChatSessionsWithProjectPermission(ctx context.Context, workspaceID, userID pgtype.UUID, includeArchived, includeWorkspaceOwned bool) ([]ChatSessionResponse, error) {
-	query := fmt.Sprintf(`SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title,
+func (h *Handler) listChatSessionsWithProjectPermission(ctx context.Context, workspaceID, userID pgtype.UUID, includeArchived, includeWorkspaceOwned bool, allowedAgentIDs []pgtype.UUID) ([]ChatSessionResponse, error) {
+	if len(allowedAgentIDs) == 0 {
+		// 2026-12-23 coder(lq): No accessible agent means no visible session.
+		// Skip the expensive lateral/unread work entirely instead of reading
+		// every session only to drop it afterwards in Go.
+		return []ChatSessionResponse{}, nil
+	}
+	query := fmt.Sprintf(`WITH chat_auth_projects AS MATERIALIZED (
+		SELECT visible_project.id
+		FROM project visible_project
+		WHERE visible_project.workspace_id = $1
+		  AND %s
+	)
+	SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title,
 		cs.status, cs.created_at, cs.updated_at, cs.pinned_at, cs.project_id,
 		CASE WHEN cs.status = 'archived' THEN 0
 		     ELSE (SELECT count(*) FROM chat_message m
@@ -270,11 +307,14 @@ func (h *Handler) listChatSessionsWithProjectPermission(ctx context.Context, wor
 	) lm ON true
 	WHERE cs.workspace_id = $1
 	  AND ($3::boolean OR cs.status = 'active')
+	  AND cs.agent_id = ANY($4::uuid[])
 	  AND %s
 	  AND (cs.explicitly_created_at IS NOT NULL OR lm.created_at IS NOT NULL)
 	ORDER BY (cs.pinned_at IS NOT NULL) DESC, cs.pinned_at DESC,
-		         COALESCE(lm.created_at, cs.updated_at) DESC`, chatProjectVisibilityPredicateWithWorkspaceScope("cs", "$1", "$2", includeWorkspaceOwned))
-	rows, err := h.DB.Query(ctx, query, workspaceID, userID, includeArchived)
+		         COALESCE(lm.created_at, cs.updated_at) DESC`,
+		projectAccessPredicate("visible_project.id", "$1", "$2"),
+		chatProjectVisibilityPredicateWithMaterializedProjects("cs", "$1", "$2", includeWorkspaceOwned))
+	rows, err := h.DB.Query(ctx, query, workspaceID, userID, includeArchived, allowedAgentIDs)
 	if err != nil {
 		return nil, err
 	}

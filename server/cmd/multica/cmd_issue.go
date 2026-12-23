@@ -3014,7 +3014,7 @@ func resolveAssignee(ctx context.Context, client *cli.APIClient, name string, ki
 	if kinds.agent {
 		fetchAttempts++
 		var agents []map[string]any
-		agentPath := "/api/agents?" + url.Values{"workspace_id": {client.WorkspaceID}}.Encode()
+		agentPath := "/api/agents/lookup?" + url.Values{"workspace_id": {client.WorkspaceID}}.Encode()
 		if err := getAssigneeJSON(ctx, client, agentPath, &agents); err != nil {
 			errs = append(errs, fmt.Errorf("fetch agents: %w", err))
 		} else {
@@ -3146,7 +3146,7 @@ func resolveAssigneeByID(ctx context.Context, client *cli.APIClient, id string, 
 	var agents []map[string]any
 	var agentErr error
 	if kinds.agent {
-		agentPath := "/api/agents?" + url.Values{"workspace_id": {client.WorkspaceID}}.Encode()
+		agentPath := "/api/agents/lookup?" + url.Values{"workspace_id": {client.WorkspaceID}}.Encode()
 		agentErr = getAssigneeJSON(ctx, client, agentPath, &agents)
 	}
 

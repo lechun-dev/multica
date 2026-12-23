@@ -2330,6 +2330,9 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			// Agents
 			r.Route("/api/agents", func(r chi.Router) {
 				r.Get("/", h.ListAgents)
+				// 2026-12-23 coder(lq): CLI name resolution only needs id/name;
+				// keep it off the full profile/skills/availability projection.
+				r.Get("/lookup", h.ListAgentLookup)
 				r.Get("/catalog", h.ListOwnerAgentCatalog)
 				r.Get("/catalog/{id}", h.GetOwnerAgentDetail)
 				r.Post("/", h.CreateAgent)
