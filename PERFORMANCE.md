@@ -1,5 +1,15 @@
 # Issue Read Performance
 
+## 2026-12-23: Issue-table visibility cache observability
+
+The visible issue id cache reports its outcome through the `read_cache` metrics:
+
+- `multica_read_cache_requests_total{cache="visibility",endpoint="issue_visibility",result="hit|miss|shared|bypass"}` — `miss` means this request ran the CTE probe; `shared` means it waited for another caller's probe through singleflight; `bypass` means the cache could not be used.
+- `multica_read_cache_load_duration_seconds{cache="visibility",endpoint="issue_visibility",result="success|error"}` — time spent in the leader's visibility probe; singleflight waiters are excluded.
+- `multica_read_cache_visibility_resolution_duration_seconds{result="hit|miss|shared|bypass"}` — time this request spent in visibility-cache resolution, so hit/miss latency can be compared.
+
+Hit rate is `hit / (hit + miss + shared)`; bypass paths are not cache opportunities and should not be folded into the denominator. These metrics measure visibility resolution only, not the whole HTTP request; compare with the existing HTTP request-duration histogram.
+
 ## 2026-09-14: Permission-heavy list and child-progress reads
 
 Production diagnosis supplied for this change: about 695 issues, 1308 grants,

@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/logger"
+	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/pkg/projectauth"
 )
@@ -76,34 +77,69 @@ func decodeIssueTableVisibleIDs(payload string) ([]pgtype.UUID, bool) {
 // one visibility evaluation and fills the cache; sibling requests reuse it.
 // Any cache failure leaves the original compiled SQL untouched.
 func (h *Handler) applyIssueTableVisibilityCache(r *http.Request, q issueTableSQL, userID string) issueTableSQL {
+	metrics := h.visibilityCacheMetrics()
+	started := time.Now()
+	resolved, result := h.resolveIssueTableVisibilityCache(r, q, userID)
+	if metrics != nil {
+		metrics.RecordLookup("visibility", "issue_visibility", result)
+		metrics.ObserveVisibilityResolution(result, time.Since(started))
+	}
+	return resolved
+}
+
+func (h *Handler) visibilityCacheMetrics() *obsmetrics.ReadCacheMetrics {
+	if h.FrequentReadCache == nil {
+		return nil
+	}
+	return h.FrequentReadCache.Metrics
+}
+
+// resolveIssueTableVisibilityCache returns the cache outcome label alongside
+// the compiled query: hit, miss (this caller ran the probe), shared (waited for
+// another caller's probe) or bypass (cache not applicable or unavailable).
+func (h *Handler) resolveIssueTableVisibilityCache(r *http.Request, q issueTableSQL, userID string) (issueTableSQL, string) {
+	metrics := h.visibilityCacheMetrics()
 	if h.FrequentReadCache == nil || q.visibilityCTEs == "" || userID == "" {
-		return q
+		return q, "bypass"
 	}
 	ctx := r.Context()
 	workspace := util.UUIDToString(q.workspaceID)
 	generation, err := h.FrequentReadCache.generation(ctx, workspace)
 	if err != nil {
-		return q
+		if metrics != nil {
+			metrics.RecordFallback("visibility", "issue_visibility", "generation_unavailable")
+		}
+		return q, "bypass"
 	}
 	key := issueTableVisibilityCacheKey(h.FrequentReadCache, generation, workspace, userID, q.fingerprint+"|"+issueTableVisibilityRolloutKey(h))
 	if payload, err := h.FrequentReadCache.read(ctx, key); err == nil {
 		if ids, ok := decodeIssueTableVisibleIDs(payload); ok {
-			return issueTableSQLWithVisibleIDs(q, ids)
+			return issueTableSQLWithVisibleIDs(q, ids), "hit"
 		}
 	}
 	// One table render fans the same visibility key out to many concurrent
 	// requests. Without coalescing, every one of them would miss before the
 	// first fills the cache and would rebuild the CTE in parallel. Singleflight
 	// makes exactly one caller pay for the load; the rest wait for its ids.
-	result := h.FrequentReadCache.loads.DoChan(key+":ids", func() (any, error) {
+	probeRan := false
+	resultCh := h.FrequentReadCache.loads.DoChan(key+":ids", func() (any, error) {
+		probeRan = true
 		if payload, err := h.FrequentReadCache.read(ctx, key); err == nil {
 			if ids, ok := decodeIssueTableVisibleIDs(payload); ok {
 				return ids, nil
 			}
 		}
+		probeStarted := time.Now()
 		ids, ttl, ok := h.loadIssueTableVisibleIDs(r, q, userID)
 		if !ok {
+			if metrics != nil {
+				metrics.ObserveLoad("visibility", "issue_visibility", "error", time.Since(probeStarted))
+				metrics.RecordFallback("visibility", "issue_visibility", "load_error")
+			}
 			return nil, errIssueTableVisibilityCacheUnavailable
+		}
+		if metrics != nil {
+			metrics.ObserveLoad("visibility", "issue_visibility", "success", time.Since(probeStarted))
 		}
 		if len(ids) <= issueTableVisibilityCacheMaxIDs && ttl > 0 {
 			if payload, ok := encodeIssueTableVisibleIDs(ids); ok {
@@ -112,7 +148,12 @@ func (h *Handler) applyIssueTableVisibilityCache(r *http.Request, q issueTableSQ
 				if current, err := h.FrequentReadCache.generation(ctx, workspace); err == nil && current == generation {
 					if err := h.FrequentReadCache.save(ctx, key, payload, ttl); err != nil {
 						slog.Warn("issue table visibility cache save failed", append(logger.RequestAttrs(r), "error", err)...)
+						if metrics != nil {
+							metrics.RecordFallback("visibility", "issue_visibility", "store_error")
+						}
 					}
+				} else if metrics != nil && err == nil {
+					metrics.RecordFallback("visibility", "issue_visibility", "generation_changed")
 				}
 			}
 		}
@@ -120,16 +161,22 @@ func (h *Handler) applyIssueTableVisibilityCache(r *http.Request, q issueTableSQ
 	})
 	select {
 	case <-ctx.Done():
-		return q
-	case loaded := <-result:
+		return q, "bypass"
+	case loaded := <-resultCh:
+		// DoChan sends only after the shared function returns, so this read is
+		// ordered after the probeRan write for whichever caller ran the probe.
+		outcome := "shared"
+		if probeRan {
+			outcome = "miss"
+		}
 		if loaded.Err != nil {
-			return q
+			return q, outcome
 		}
 		ids, ok := loaded.Val.([]pgtype.UUID)
 		if !ok {
-			return q
+			return q, "bypass"
 		}
-		return issueTableSQLWithVisibleIDs(q, ids)
+		return issueTableSQLWithVisibleIDs(q, ids), outcome
 	}
 }
 

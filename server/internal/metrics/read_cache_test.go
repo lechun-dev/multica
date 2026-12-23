@@ -20,6 +20,10 @@ func TestReadCacheMetricsRegisteredAndLabelsBounded(t *testing.T) {
 	m.RecordFallback("permission", "issue_grants", "expired")
 	m.RecordInvalidation("permission", "task", "mutation", "success")
 	m.RecordInvalidation("permission", "project", "project", "success")
+	m.RecordLookup("visibility", "issue_visibility", "miss")
+	m.RecordLookup("visibility", "issue_visibility", "shared")
+	m.ObserveLoad("visibility", "issue_visibility", "success", 5*time.Millisecond)
+	m.ObserveVisibilityResolution("hit", time.Millisecond)
 	for range 3 {
 		m.RecordLookup("private-user", "/api/issues/private-id", "private-filter")
 		m.ObserveLoad("private-user", "private-id", "private-filter", time.Millisecond)
@@ -40,6 +44,10 @@ func TestReadCacheMetricsRegisteredAndLabelsBounded(t *testing.T) {
 		`multica_read_cache_fallbacks_total{cache="permission",endpoint="issue_grants",reason="expired"} 1`,
 		`multica_read_cache_invalidations_total{cache="permission",reason="mutation",result="success",scope="task"} 1`,
 		`multica_read_cache_invalidations_total{cache="permission",reason="project",result="success",scope="project"} 1`,
+		`multica_read_cache_requests_total{cache="visibility",endpoint="issue_visibility",result="miss"} 1`,
+		`multica_read_cache_requests_total{cache="visibility",endpoint="issue_visibility",result="shared"} 1`,
+		`multica_read_cache_load_duration_seconds_count{cache="visibility",endpoint="issue_visibility",result="success"} 1`,
+		`multica_read_cache_visibility_resolution_duration_seconds_count{result="hit"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing metric %s", want)
@@ -55,4 +63,5 @@ func TestReadCacheMetricsRegisteredAndLabelsBounded(t *testing.T) {
 	disabled.ObserveLoad("organization", "table_rows", "success", time.Millisecond)
 	disabled.RecordFallback("response", "table_rows", "store_error")
 	disabled.RecordInvalidation("response", "workspace", "issue", "success")
+	disabled.ObserveVisibilityResolution("hit", time.Millisecond)
 }

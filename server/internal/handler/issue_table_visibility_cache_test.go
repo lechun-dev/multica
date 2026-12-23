@@ -14,7 +14,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/pkg/projectauth"
+	promtest "github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 // 2026-12-23 coder(lq): With the frequent-read cache enabled, the first table
@@ -232,6 +234,8 @@ func TestIssueTableVisibilityCacheCoalescesConcurrentMisses(t *testing.T) {
 	handler := *testHandler
 	handler.ProjectAuth = projectauth.New(newProjectAuthRepository(testPool), true)
 	handler.FrequentReadCache = NewFrequentReadCache(nil, t.Name())
+	metrics := obsmetrics.NewReadCacheMetrics()
+	handler.FrequentReadCache.Metrics = metrics
 
 	const callers = 4
 	state := &visibilityGateState{first: make(chan struct{}), release: make(chan struct{})}
@@ -287,5 +291,13 @@ func TestIssueTableVisibilityCacheCoalescesConcurrentMisses(t *testing.T) {
 	}
 	if state.count.Load() != 1 {
 		t.Fatalf("post-wait visibility probes = %d, want 1", state.count.Load())
+	}
+	if got := promtest.ToFloat64(metrics.Requests.WithLabelValues("visibility", "issue_visibility", "miss")); got != 1 {
+		t.Fatalf("visibility miss counter = %v, want 1", got)
+	}
+	hits := promtest.ToFloat64(metrics.Requests.WithLabelValues("visibility", "issue_visibility", "hit"))
+	shared := promtest.ToFloat64(metrics.Requests.WithLabelValues("visibility", "issue_visibility", "shared"))
+	if hits+shared != callers-1 {
+		t.Fatalf("visibility hit+shared = %v, want %d (hit=%v shared=%v)", hits+shared, callers-1, hits, shared)
 	}
 }
