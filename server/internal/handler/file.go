@@ -445,6 +445,12 @@ func (h *Handler) UploadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.MultipartForm.RemoveAll()
 
+	// 2026-12-21 coder(lq): Scoped uploads can only stage a comment on the issue in the route.
+	if issue := chi.URLParam(r, "id"); issue != "" && (issue != r.FormValue("issue_id") || r.FormValue("comment_draft") != "true" || r.FormValue("comment_id") != "" || r.FormValue("chat_session_id") != "" || r.FormValue("task_id") != "" || workspaceID == "") {
+		writeError(w, http.StatusBadRequest, "invalid issue draft")
+		return
+	}
+
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("missing file field: %v", err))

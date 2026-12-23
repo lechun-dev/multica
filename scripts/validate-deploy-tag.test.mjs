@@ -143,6 +143,9 @@ ${workflowBlock("WRITE_DEPLOY_POLICY")}`], { cwd: dir, encoding: "utf8" });
       assert.deepEqual([...saved.matchAll(/^  ([\w-]+):$/gm)].map((match) => match[1]), [service]);
       assert.ok(saved.includes("PROJECT_PERMISSION_ROLLOUT_PHASE: ${PROJECT_PERMISSION_ROLLOUT_PHASE:-}"));
       assert.ok(saved.includes("PROJECT_OWNER_BYPASS_ENABLED: ${PROJECT_OWNER_BYPASS_ENABLED:-true}"));
+      for (const key of ["MISSION_V2_EXCHANGE_SECRET", "MISSION_V2_WORKSPACE_ID"]) {
+        assert.equal(saved.includes(key + ": ${" + key + ":-}"), environment === "staging");
+      }
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
 });

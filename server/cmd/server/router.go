@@ -36,6 +36,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/integrations/wecom"
 	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/middleware"
+	"github.com/multica-ai/multica/server/internal/missionevents"
 	"github.com/multica-ai/multica/server/internal/realtime"
 	"github.com/multica-ai/multica/server/internal/scheduler"
 	"github.com/multica-ai/multica/server/internal/seatcapacity"
@@ -451,6 +452,11 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		ServerVersion:                 normalizeServerVersion(version),
 	}
 	h := handler.New(queries, pool, hub, bus, emailSvc, store, cfSigner, analyticsClient, signupConfig, daemonHub)
+	if bus != nil {
+		missionEvents := missionevents.New()
+		h.MissionEvents = missionEvents
+		registerMissionEventSink(bus, newMissionEventProjects(queries), missionEvents)
+	}
 	invitationRateLimits := handler.DefaultInvitationRateLimits()
 	invitationRateLimits.Actor.Limit = envNonNegativeInt("RATE_LIMIT_INVITATION_ACTOR_10M", invitationRateLimits.Actor.Limit)
 	invitationRateLimits.Workspace.Limit = envNonNegativeInt("RATE_LIMIT_INVITATION_WORKSPACE_24H", invitationRateLimits.Workspace.Limit)
@@ -1517,6 +1523,12 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	r.With(authRL).Post("/auth/dingtalk", dingtalkLogin.ServeHTTP)
 	r.Post("/auth/logout", h.Logout)
 	r.With(middleware.MissionExchangeAuth(strings.TrimSpace(os.Getenv("MISSION_EXCHANGE_SECRET")), rdb)).Post("/internal/auth/dingtalk/exchange", h.ExchangeDingTalkReadToken)
+	// 2026-12-20 coder(lq): A separately provisioned trust relationship; never inherit the read-only gateway key.
+	if key := strings.TrimSpace(os.Getenv("MISSION_V2_EXCHANGE_SECRET")); len(key) >= 32 && key != strings.TrimSpace(os.Getenv("MISSION_EXCHANGE_SECRET")) {
+		if workspace := strings.TrimSpace(os.Getenv("MISSION_V2_WORKSPACE_ID")); workspace != "" {
+			r.With(middleware.MissionExchangeAuth(key, rdb)).Post("/internal/auth/v2/exchange", h.MissionV2Exchange(workspace))
+		}
+	}
 
 	// Public API
 	r.Get("/api/config", h.GetConfig)
@@ -1652,6 +1664,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		r.Use(middleware.RefreshCloudFrontCookies(cfSigner))
 		r.Use(h.FrequentReadMutationMiddleware)
 		r.Use(h.PermissionReadMutationMiddleware)
+		r.Get("/api/v2/events", h.MissionV2Events)
 
 		// Purpose-specific read-only surface for newDingSDK. These routes stay
 		// outside the ordinary /api/issues tree so an owner-scoped Mission JWT
@@ -2146,6 +2159,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Get("/usage", h.GetIssueUsage)
 					r.Post("/reactions", h.AddIssueReaction)
 					r.Delete("/reactions", h.RemoveIssueReaction)
+					r.Get("/attachments/{fileID}", h.DownloadIssueFile)
+					r.Post("/attachments/draft", h.UploadFile)
 					r.Get("/attachments", h.ListAttachments)
 					r.Get("/children", h.ListChildIssues)
 					r.Get("/labels", h.ListLabelsForIssue)

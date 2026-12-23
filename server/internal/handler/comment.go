@@ -30,6 +30,8 @@ import (
 type CommentResponse struct {
 	ID             string  `json:"id"`
 	IssueID        string  `json:"issue_id"`
+	AuthorName     string  `json:"author_name,omitempty"`
+	AuthorAvatar   string  `json:"author_avatar,omitempty"`
 	AuthorType     string  `json:"author_type"`
 	AuthorID       string  `json:"author_id"`
 	Content        string  `json:"content"`
@@ -674,6 +676,21 @@ func (h *Handler) ListComments(w http.ResponseWriter, r *http.Request) {
 			clipped, truncated := summarizeContent(resp[i].Content)
 			resp[i].Content = clipped
 			resp[i].ContentTruncated = &truncated
+		}
+	}
+
+	// 2026-12-21 coder(lq): Only resolve identities from this authorized page, never expose the workspace directory.
+	if r.Header.Get("X-Issue-Authors") == "1" && !summary {
+		actors := make([]TimelineEntry, len(resp))
+		for i, c := range resp {
+			if c.DeletedAt == nil {
+				actors[i] = TimelineEntry{ActorType: c.AuthorType, ActorID: c.AuthorID}
+			}
+		}
+		h.hydrateTimelineActors(r.Context(), issue.WorkspaceID, actors)
+		for i, a := range actors {
+			resp[i].AuthorName = a.ActorName
+			resp[i].AuthorAvatar = a.ActorAvatarURL
 		}
 	}
 
