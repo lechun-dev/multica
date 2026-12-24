@@ -294,6 +294,17 @@ export function createZhDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.35",
+        date: "2026-12-24",
+        title: "MissionOS V2 企业连接",
+        changes: [],
+        features: [],
+        improvements: [],
+        fixes: [
+          "修复 MissionOS V2 企业交换接口被 Web 入口当作页面请求返回 404 的问题；现在该接口会准确转发到后端。",
+        ],
+      },
+      {
         version: "0.5.33",
         date: "2026-12-18",
         title: "Windows 上的 WorkBuddy 安装与识别",

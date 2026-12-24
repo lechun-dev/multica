@@ -270,6 +270,17 @@ export function createJaDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.35",
+          date: "2026-12-24",
+          title: "MissionOS V2 企業接続",
+          changes: [],
+          features: [],
+          improvements: [],
+          fixes: [
+            "MissionOS V2 の企業交換エンドポイントが Web ページの 404 を返す問題を修正しました。該当エンドポイントは正確にバックエンドへ転送されます。",
+          ],
+        },
+        {
           version: "0.5.33",
           date: "2026-12-18",
           title: "Windows での WorkBuddy のセットアップ",

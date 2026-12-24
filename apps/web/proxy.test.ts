@@ -216,6 +216,25 @@ describe("proxy runtime upstream rewrites", () => {
     }
   });
 
+  it("rewrites only the exact MissionOS V2 exchange request to the runtime API origin", () => {
+    const previous = process.env.REMOTE_API_URL;
+    process.env.REMOTE_API_URL = "http://backend:8080";
+    try {
+      const res = proxy(makeRequest("/internal/auth/v2/exchange"));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-middleware-rewrite")).toBe(
+        "http://backend:8080/internal/auth/v2/exchange",
+      );
+      expect(
+        proxy(makeRequest("/internal/auth/v2/exchange/other")).headers.get(
+          "x-middleware-rewrite",
+        ),
+      ).not.toBe("http://backend:8080/internal/auth/v2/exchange/other");
+    } finally {
+      restoreEnv("REMOTE_API_URL", previous);
+    }
+  });
+
   it.each([
     [
       "/internal/agent/members?q=%E6%9D%8E%E7%BE%A4&limit=1&offset=0",

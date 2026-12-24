@@ -130,6 +130,7 @@ export const config = {
     "/docs/:path*",
     "/ws",
     "/internal/auth/dingtalk/exchange",
+    "/internal/auth/v2/exchange",
     "/internal/agent/issues",
     "/internal/agent/members",
     "/internal/agent/projects",

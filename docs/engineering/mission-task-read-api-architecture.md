@@ -538,6 +538,7 @@ curl --get "$SDK_BASE_URL/lechun-ding/chats/mission/tasks" \
 
 ```text
 /internal/auth/dingtalk/exchange
+/internal/auth/v2/exchange
 /internal/agent/issues
 /internal/agent/issues/:path*
 /internal/agent/members
@@ -592,4 +593,3 @@ curl --get "$SDK_BASE_URL/lechun-ding/chats/mission/tasks" \
 - `newDingSDK/docs/mission-tasks-agent-guide.md`：面向智能体的调用与翻页指南。
 - `multica/docs/engineering/mission-read-api.md`：MissionOS 服务间交换、权限和部署验证说明。
 - `deploy-inventory/apps/lechun/backend/newdingsdk.yml`：部署变量清单（不包含 secret 实际值）。
-

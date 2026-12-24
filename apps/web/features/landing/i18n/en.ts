@@ -294,6 +294,17 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.35",
+        date: "2026-12-24",
+        title: "MissionOS V2 enterprise connection",
+        changes: [],
+        features: [],
+        improvements: [],
+        fixes: [
+          "Fixed the MissionOS V2 enterprise exchange endpoint returning a web page 404; the exact endpoint is now forwarded to the backend.",
+        ],
+      },
+      {
         version: "0.5.33",
         date: "2026-12-18",
         title: "WorkBuddy setup on Windows",

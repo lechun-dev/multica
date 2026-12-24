@@ -149,6 +149,12 @@ export function runtimeRewriteDestination(
   if (pathname === "/internal/auth/dingtalk/exchange") {
     return appendPath(remoteApiUrl, pathname);
   }
+  // The MissionOS enterprise V2 exchange is also a service-to-service POST,
+  // not a browser page. Keep this exact endpoint on the backend origin without
+  // exposing the rest of /internal through the web origin.
+  if (pathname === "/internal/auth/v2/exchange") {
+    return appendPath(remoteApiUrl, pathname);
+  }
   // Purpose-specific MissionOS reads used by newDingSDK. Keep this match
   // narrow: other /internal routes must not become reachable through the web
   // origin merely because these agent-facing endpoints are proxied.

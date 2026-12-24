@@ -93,6 +93,10 @@ const nextConfig: NextConfig = {
               destination: `${remoteApiUrl}/internal/auth/dingtalk/exchange`,
             },
             {
+              source: "/internal/auth/v2/exchange",
+              destination: `${remoteApiUrl}/internal/auth/v2/exchange`,
+            },
+            {
               source: "/internal/agent/issues",
               destination: `${remoteApiUrl}/internal/agent/issues`,
             },

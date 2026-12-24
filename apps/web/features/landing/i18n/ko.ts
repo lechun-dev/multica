@@ -269,6 +269,17 @@ export function createKoDict(allowSignup: boolean): LandingDict {
       },
       entries: [
         {
+          version: "0.5.35",
+          date: "2026-12-24",
+          title: "MissionOS V2 기업 연결",
+          changes: [],
+          features: [],
+          improvements: [],
+          fixes: [
+            "MissionOS V2 기업 교환 엔드포인트가 웹 페이지 404를 반환하던 문제를 수정했습니다. 이제 해당 엔드포인트가 백엔드로 정확히 전달됩니다.",
+          ],
+        },
+        {
           version: "0.5.33",
           date: "2026-12-18",
           title: "Windows에서 WorkBuddy 설치 및 인식",

@@ -326,6 +326,18 @@ describe("runtimeRewriteDestination", () => {
     ).toBeUndefined();
   });
 
+  it("maps only the exact MissionOS V2 exchange to the runtime API origin", () => {
+    const env = { REMOTE_API_URL: "http://backend:8080" };
+
+    expect(runtimeRewriteDestination("/internal/auth/v2/exchange", env)).toBe(
+      "http://backend:8080/internal/auth/v2/exchange",
+    );
+    expect(
+      runtimeRewriteDestination("/internal/auth/v2/exchange/other", env),
+    ).toBeUndefined();
+    expect(runtimeRewriteDestination("/internal/auth/v2", env)).toBeUndefined();
+  });
+
   it("maps websocket paths to the runtime API origin", () => {
     expect(
       runtimeRewriteDestination("/ws", {
