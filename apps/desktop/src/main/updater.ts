@@ -1,5 +1,7 @@
+import { configureAms, amsUrl } from "./ams-provider";
 import { autoUpdater, type UpdateDownloadedEvent } from "electron-updater";
-import { app, net, session, type BrowserWindow, ipcMain } from "electron";
+import { createAmsCheck, verifyMacIdentity, type AmsCheckResult } from "./ams-consent";
+import { app, dialog, net, session, type BrowserWindow, ipcMain } from "electron";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import type {
@@ -271,11 +273,17 @@ export function setupAutoUpdater(
     autoUpdater.channel = options.channel;
     autoUpdater.allowDowngrade = false;
   }
+  const ams = configureAms(autoUpdater);
   const preferencesFilePath = updaterPreferencesPath(app.getPath("userData"));
   const macUpdateCacheDirectory = join(app.getPath("userData"), "updates", "macos");
   let macUpdateInfo: MacUpdateInfo | null = null;
   let downloadedMacUpdate: DownloadedMacUpdate | null = null;
   let macDownloadPromise: Promise<DownloadedMacUpdate> | null = null;
+  const showProgress = (percent: number) => {
+    const win = getMainWindow();
+    if (ams && win && !win.isDestroyed()) win.setProgressBar(percent / 100);
+    sendToLiveRenderer(win, "updater:download-progress", { percent });
+  };
   // 2026-08-29 coder(lq): Coalesce event-driven and manual downloads so two
   // renderer actions cannot overwrite the same verified update archive.
   const downloadMacUpdateOnce = (info: MacUpdateInfo): Promise<DownloadedMacUpdate> => {
@@ -286,7 +294,7 @@ export function setupAutoUpdater(
       // deleting its extraction directory and downloading it again.
       const preparedUpdate = downloadedMacUpdate;
       if (
-        preparedUpdate &&
+        !ams && preparedUpdate &&
         (await isPreparedMacUpdateReusable(preparedUpdate, info.version))
       ) {
         return preparedUpdate;
@@ -294,7 +302,7 @@ export function setupAutoUpdater(
       const file = selectMacUpdateFile(info, process.arch);
       const resolvedFile = {
         ...file,
-        url: resolveMacUpdateUrl(file.url, info.tag),
+        url: amsUrl(info) ?? resolveMacUpdateUrl(file.url, info.tag),
       };
       sendToLiveRenderer(getMainWindow(), "updater:download-progress", { percent: 0 });
       const update = await prepareMacUpdate(
@@ -302,10 +310,7 @@ export function setupAutoUpdater(
         macUpdateCacheDirectory,
         info.version,
         process.arch,
-        (percent) =>
-          sendToLiveRenderer(getMainWindow(), "updater:download-progress", {
-            percent,
-          }),
+        showProgress,
         requestMacUpdateWithElectron,
       );
       update.releaseNotes = info.releaseNotes;
@@ -320,6 +325,50 @@ export function setupAutoUpdater(
       .catch(() => undefined);
     return promise;
   };
+  const amsFailure = () => app.getLocale().startsWith("zh")
+    ? "无法完成更新，请重新检查版本和网络连接。"
+    : "Update failed. Check your connection and check for updates again.";
+  const amsFlow = ams ? createAmsCheck({
+    current: autoUpdater.currentVersion.version,
+    reminderPath: join(app.getPath("userData"), "ams-update-reminder.json"),
+    check: () => checkForUpdatesOnce() as Promise<AmsCheckResult>,
+    onApprovalFailure: () => {
+      sendToLiveRenderer(getMainWindow(), "updater:update-error", { message: amsFailure() });
+      dialog.showErrorBox(app.getName(), amsFailure());
+    },
+    ask: async (info) => {
+      const zh = app.getLocale().startsWith("zh");
+      const size = ((info.files[0].size ?? 0) / 1048576).toFixed(1);
+      const notes = typeof info.releaseNotes === "string" ? info.releaseNotes : "";
+      const choice = await dialog.showMessageBox({
+        type: "info",
+        message: zh ? "发现新版本" : "Update available",
+        detail: [
+          (zh ? "当前版本 " : "Installed ") + autoUpdater.currentVersion.version,
+          (zh ? "最新版本 " : "Available ") + info.version + " · " + size + " MiB",
+          notes,
+        ].join("\n"),
+        buttons: zh ? ["立即下载", "稍后提醒"] : ["Download now", "Remind me later"],
+        defaultId: 1, cancelId: 1, noLink: true,
+      });
+      return choice.response === 0;
+    },
+    download: async (info) => {
+      const payload = { version: info.version, releaseNotes: info.releaseNotes, ams: true };
+      sendToLiveRenderer(getMainWindow(), "updater:update-available", payload);
+      try {
+        if (useMacCustomUpdater) {
+          await downloadMacUpdateOnce(info);
+          sendToLiveRenderer(getMainWindow(), "updater:update-downloaded", payload);
+        } else {
+          await autoUpdater.downloadUpdate();
+        }
+      } finally {
+        const win = getMainWindow();
+        if (win && !win.isDestroyed()) win.setProgressBar(-1);
+      }
+    },
+  }) : null;
   let automaticUpdatesEnabled =
     updatesAvailable && DEFAULT_UPDATER_PREFERENCES.automaticUpdates;
   let startupCheckElapsed = false;
@@ -337,10 +386,11 @@ export function setupAutoUpdater(
     void preferencesReady
       .then(() => {
         if (!updatesAvailable || !automaticUpdatesEnabled) return;
+        if (amsFlow) return amsFlow.check(false);
         return checkForUpdatesOnce();
       })
       .catch((err) => {
-        console.error(errorMessage, err);
+        if (!ams) console.error(errorMessage, err);
       });
   };
 
@@ -380,6 +430,7 @@ export function setupAutoUpdater(
   };
 
   autoUpdater.on("update-available", (info) => {
+    if (ams) return;
     // Forwarded for renderer-side state tracking only; the notification UI
     // does not render an "available" affordance with autoDownload=true.
     sendToLiveRenderer(getMainWindow(), "updater:update-available", {
@@ -404,6 +455,7 @@ export function setupAutoUpdater(
   });
 
   autoUpdater.on("update-not-available", () => {
+    if (ams) return;
     if (useMacCustomUpdater) {
       macUpdateInfo = null;
       downloadedMacUpdate = null;
@@ -411,19 +463,19 @@ export function setupAutoUpdater(
   });
 
   autoUpdater.on("download-progress", (progress) => {
-    sendToLiveRenderer(getMainWindow(), "updater:download-progress", {
-      percent: progress.percent,
-    });
+    showProgress(progress.percent);
   });
 
   autoUpdater.on("update-downloaded", (info: UpdateDownloadedEvent) => {
     sendToLiveRenderer(getMainWindow(), "updater:update-downloaded", {
+      ...(ams ? { ams: true } : {}),
       version: info.version,
       releaseNotes: info.releaseNotes,
     });
   });
 
   autoUpdater.on("error", (err) => {
+    if (ams) return;
     console.error("Auto-updater error:", err);
     sendToLiveRenderer(getMainWindow(), "updater:update-error", {
       message: formatUpdaterError(err),
@@ -433,6 +485,7 @@ export function setupAutoUpdater(
   // Retained for IPC back-compat with older renderer bundles. On macOS this
   // also provides an explicit retry for the custom download path.
   ipcMain.handle("updater:download", async () => {
+    if (ams) throw Error("Check for updates and confirm the download first");
     if (!useMacCustomUpdater) return autoUpdater.downloadUpdate();
     if (!macUpdateInfo) throw new Error("No macOS update is available to download");
     const update = await downloadMacUpdateOnce(macUpdateInfo);
@@ -445,6 +498,7 @@ export function setupAutoUpdater(
 
   ipcMain.handle("updater:install", async (): Promise<InstallUpdateResult> => {
     try {
+      if (amsFlow) await amsFlow.beforeInstall();
       if (useMacCustomUpdater) {
         if (!downloadedMacUpdate) {
           throw new Error("The macOS update has not finished downloading");
@@ -454,6 +508,7 @@ export function setupAutoUpdater(
         const bundleIndex = executablePath.indexOf(bundleMarker);
         if (bundleIndex < 0) throw new Error("Unable to locate the current macOS app bundle");
         const currentAppPath = executablePath.slice(0, bundleIndex + ".app".length);
+        if (ams) await verifyMacIdentity(currentAppPath, downloadedMacUpdate.appPath);
         await installMacUpdate(
           downloadedMacUpdate,
           currentAppPath,
@@ -466,6 +521,10 @@ export function setupAutoUpdater(
       autoUpdater.quitAndInstall(false, true);
       return { success: true };
     } catch (err) {
+      if (amsFlow) {
+        amsFlow.resetInstall();
+        return { success: false, error: amsFailure() };
+      }
       const message = formatUpdaterError(err);
       // 2026-08-28 coder(lq): Return installation failures to the renderer so
       // the update prompt does not silently ignore a failed restart.
@@ -518,6 +577,15 @@ export function setupAutoUpdater(
       return { ok: false, error: privateDeploymentUpdateMessage };
     }
     try {
+      if (amsFlow) {
+        const result = await amsFlow.check(true);
+        if (result.ok && result.amsStatus === "downloaded") {
+          sendToLiveRenderer(getMainWindow(), "updater:update-downloaded", {
+            version: result.latestVersion, ams: true,
+          });
+        }
+        return result;
+      }
       const result = (await checkForUpdatesOnce()) as
         | { updateInfo: { version: string }; isUpdateAvailable?: boolean }
         | null;
@@ -535,6 +603,7 @@ export function setupAutoUpdater(
         available: result?.isUpdateAvailable ?? false,
       };
     } catch (err) {
+      if (ams) return { ok: false, error: amsFailure() };
       console.error("Failed to check for updates:", err);
       return { ok: false, error: formatUpdaterError(err) };
     }

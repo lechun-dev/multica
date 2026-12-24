@@ -301,3 +301,14 @@ new behavior in this table.
 5. Run `make private-contracts` and the normal `make check` before release.
 
 2026-11-24: Scheduled `run_only` autopilot runs failed every issue operation with `404 project not found` once project authorization enforced: their tasks carry no source issue, and both the issue subject and the project relationship subject required one or used the task token's runtime owner. Issue reads/writes/creates (including by identifier), comments and project checks now resolve the durable task's originator, or its accountable human for scheduled runs, as the subject; the source-issue `AgentUse` recheck remains for issue-bound tasks only, and issue-less comments judge the target's comment permission for that human. Assigning private workers from an unattributed run keeps the MUL-6691 refusal; workspace-shared workers are unaffected. Contract tests create project-bound data through the same delegated human, so no runtime-owner bypass is borrowed. Contracts: `TestIssueLessRunAuthorizesProjectIssueOperations`, `TestIssueLessRunWithoutAuthorizationHumanIsDenied`, `TestIssueLessRunOutsideProjectAccessIsDenied`, and `TestScheduledAgentIssueOperationsUseAccountableHuman`.
+
+## Desktop update migration
+
+Only a release matching AMS_BRIDGE_TAG opts into the GitHub transition. It uses
+the configured public AMS update endpoint without user credentials. Other
+GitHub builds retain the existing feed. AMS builds use their own channel and
+target, compare full tags and verify SHA-512. Ask before
+downloading, defer automatic prompts for that version for 24 hours, and
+recheck the publication before download and installation. Verify the macOS
+bundle signature, identifier and team before replacement. See the provider
+and consent tests under apps/desktop/src/main/ams-*.test.ts.

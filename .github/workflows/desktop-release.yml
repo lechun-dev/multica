@@ -131,6 +131,10 @@ jobs:
             runner: ubuntu-latest
 
     runs-on: ${{ matrix.target.runner }}
+    env:
+      AMS_BRIDGE_TAG: ${{ vars.AMS_BRIDGE_TAG }}
+      AMS_BRIDGE_API: ${{ vars.AMS_BRIDGE_API }}
+      AMS_BRIDGE_PROJECT: ${{ vars.AMS_BRIDGE_PROJECT }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@v5

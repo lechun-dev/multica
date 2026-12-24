@@ -362,8 +362,8 @@ const dwsAPI = {
 };
 
 const updaterAPI = {
-  onUpdateAvailable: (callback: (info: { version: string; releaseNotes?: string }) => void) => {
-    const handler = (_: unknown, info: { version: string; releaseNotes?: string }) => callback(info);
+  onUpdateAvailable: (callback: (info: { version: string; releaseNotes?: string; ams?: boolean }) => void) => {
+    const handler = (_: unknown, info: { version: string; releaseNotes?: string; ams?: boolean }) => callback(info);
     ipcRenderer.on("updater:update-available", handler);
     return () => ipcRenderer.removeListener("updater:update-available", handler);
   },
@@ -373,9 +373,9 @@ const updaterAPI = {
     return () => ipcRenderer.removeListener("updater:download-progress", handler);
   },
   onUpdateDownloaded: (
-    callback: (info: { version: string; releaseNotes?: string }) => void,
+    callback: (info: { version: string; releaseNotes?: string; ams?: boolean }) => void,
   ) => {
-    const handler = (_: unknown, info: { version: string; releaseNotes?: string }) =>
+    const handler = (_: unknown, info: { version: string; releaseNotes?: string; ams?: boolean }) =>
       callback(info);
     ipcRenderer.on("updater:update-downloaded", handler);
     return () => ipcRenderer.removeListener("updater:update-downloaded", handler);

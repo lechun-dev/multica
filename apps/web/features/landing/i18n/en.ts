@@ -305,6 +305,18 @@ export function createEnDict(allowSignup: boolean): LandingDict {
         ],
       },
       {
+        version: "0.5.34",
+        date: "2026-12-23",
+        title: "Faster, permission-aware task reads",
+        changes: [],
+        features: [],
+        improvements: [
+          "Task lists, boards, and filters now share the authorized task set, reducing repeated permission work under concurrent load and improving response time.",
+          "Task detail, attachment, and realtime event APIs continue to apply existing project permissions and only return content within that scope.",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.33",
         date: "2026-12-18",
         title: "WorkBuddy setup on Windows",

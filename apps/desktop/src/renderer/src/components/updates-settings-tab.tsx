@@ -109,6 +109,12 @@ export function UpdatesSettingsTab() {
       setState({ status: "error", message: result.error });
       return;
     }
+    if (result.amsStatus) {
+      setState(result.amsStatus === "deferred"
+        ? { status: "idle" }
+        : { status: "downloaded", version: result.latestVersion });
+      return;
+    }
     setState(
       result.available
         ? { status: "available", latestVersion: result.latestVersion }

@@ -14,5 +14,6 @@ export type ManualUpdateCheckResult =
       currentVersion: string;
       latestVersion: string;
       available: boolean;
+      amsStatus?: "deferred" | "downloaded";
     }
   | { ok: false; error: string };
