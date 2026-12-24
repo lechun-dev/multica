@@ -1,0 +1,26 @@
+name: TEMP inspect production gateway
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            set -eu
+            echo '--- docker ps ---'
+            sudo -n docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' 2>&1 | head -30 || docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' 2>&1 | head -30
+            echo '--- nginx binaries/dirs ---'
+            ls -ld /etc/nginx /usr/local/openresty /opt/openresty 2>&1 || true
+            command -v nginx || true
+            echo '--- listeners ---'
+            (ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null || true) | head -30
+            echo '--- hostname ---'
+            hostname
