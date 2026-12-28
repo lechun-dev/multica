@@ -268,6 +268,18 @@ export function createKoDict(allowSignup: boolean): LandingDict {
         fixes: "버그 수정",
       },
       entries: [
+      {
+        version: "0.5.36",
+        date: "2026-12-28",
+        title: "작업 및 에이전트 읽기 성능 개선",
+        changes: [],
+        features: [],
+        improvements: [
+          "작업 목록, 필터, 하위 작업 진행 상황이 사용자 및 권한 세대별로 캐시된 가시 작업 ID 집합을 공유해 반복 권한 CTE 실행을 줄였습니다.",
+          "에이전트 디렉터리(스킬 및 런타임 상태 포함)와 에이전트 작업 스냅샷에 단기 캐시를 추가했습니다. 에이전트, 권한, 작업 상태가 바뀌면 즉시 무효화됩니다.",
+        ],
+        fixes: [],
+      },
         {
           version: "0.5.35",
           date: "2026-12-24",

@@ -294,6 +294,18 @@ export function createEnDict(allowSignup: boolean): LandingDict {
     },
     entries: [
       {
+        version: "0.5.36",
+        date: "2026-12-28",
+        title: "Faster issue and agent reads",
+        changes: [],
+        features: [],
+        improvements: [
+          "Issue lists, filters, and child progress now share one cached visible-issue snapshot per user and permission generation, replacing repeated visibility queries with a cached id set.",
+          "The agent directory (including skills and runtime availability) and the agent task snapshot now use short-lived caches that are invalidated by agent, permission, and task changes.",
+        ],
+        fixes: [],
+      },
+      {
         version: "0.5.35",
         date: "2026-12-24",
         title: "MissionOS V2 enterprise connection",

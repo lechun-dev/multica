@@ -269,6 +269,18 @@ export function createJaDict(allowSignup: boolean): LandingDict {
         fixes: "バグ修正",
       },
       entries: [
+      {
+        version: "0.5.36",
+        date: "2026-12-28",
+        title: "タスクとエージェントの読み込みを高速化",
+        changes: [],
+        features: [],
+        improvements: [
+          "タスク一覧・フィルター・子タスクの進捗が、ユーザーと権限世代ごとにキャッシュした可視タスク ID を共有するようになり、権限 CTE の繰り返し実行を削減しました。",
+          "エージェント一覧（スキルとランタイム状態を含む）とエージェントタスクスナップショットに短期キャッシュを追加しました。エージェント・権限・タスクの変更時には無効になります。",
+        ],
+        fixes: [],
+      },
         {
           version: "0.5.35",
           date: "2026-12-24",
