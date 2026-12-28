@@ -330,3 +330,116 @@ func TestIssueTableVisibilityCacheCoalescesConcurrentMisses(t *testing.T) {
 		t.Fatalf("visibility hit+shared = %v, want %d (hit=%v shared=%v)", hits+shared, callers-1, hits, shared)
 	}
 }
+
+// The visible id snapshot is workspace-wide, not query-filter-specific. List
+// and child-progress requests must both reuse the same snapshot the table
+// reads fill, and their cached path must return exactly the inline result.
+func TestIssueVisibilitySnapshotSharedByListAndChildProgress(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	fixture := newIssueTableVisibilityFixture(t)
+	ctx := context.Background()
+	var childID, parentID string
+	if err := testPool.QueryRow(ctx, `SELECT id::text FROM issue WHERE workspace_id = $1 AND title = 'Shared todo'`, fixture.ws).Scan(&childID); err != nil {
+		t.Fatalf("find child issue: %v", err)
+	}
+	if err := testPool.QueryRow(ctx, `SELECT id::text FROM issue WHERE workspace_id = $1 AND title = 'Shared done'`, fixture.ws).Scan(&parentID); err != nil {
+		t.Fatalf("find parent issue: %v", err)
+	}
+	if _, err := testPool.Exec(ctx, `UPDATE issue SET parent_issue_id = $1::uuid WHERE id = $2::uuid`, parentID, childID); err != nil {
+		t.Fatalf("make child issue: %v", err)
+	}
+
+	previous := testHandler.ProjectAuth
+	previousCache := testHandler.FrequentReadCache
+	testHandler.ProjectAuth = projectauth.New(newProjectAuthRepository(testPool), true)
+	testHandler.FrequentReadCache = NewFrequentReadCache(nil, t.Name())
+	t.Cleanup(func() {
+		testHandler.ProjectAuth = previous
+		testHandler.FrequentReadCache = previousCache
+	})
+	metrics := obsmetrics.NewReadCacheMetrics()
+	testHandler.FrequentReadCache.Metrics = metrics
+	hitCount := func() float64 {
+		return promtest.ToFloat64(metrics.Requests.WithLabelValues("visibility", "issue_visibility", "hit"))
+	}
+	missCount := func() float64 {
+		return promtest.ToFloat64(metrics.Requests.WithLabelValues("visibility", "issue_visibility", "miss"))
+	}
+	beforeHit, beforeMiss := hitCount(), missCount()
+
+	listRequest := func() *http.Request {
+		req := newRequestAs(fixture.reader, http.MethodGet, "/api/issues?sort=position&limit=50", nil)
+		req.Header.Set("X-Workspace-ID", fixture.ws)
+		return req
+	}
+	callList := func() int64 {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		testHandler.ListIssues(recorder, listRequest())
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("ListIssues status = %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var body struct {
+			Total  int64            `json:"total"`
+			Issues []map[string]any `json:"issues"`
+		}
+		if err := json.NewDecoder(recorder.Body).Decode(&body); err != nil {
+			t.Fatalf("decode ListIssues: %v", err)
+		}
+		if body.Total != int64(fixture.expected) || len(body.Issues) != fixture.expected {
+			t.Fatalf("ListIssues total=%d rows=%d want %d", body.Total, len(body.Issues), fixture.expected)
+		}
+		return body.Total
+	}
+
+	callList()
+	if got := missCount() - beforeMiss; got != 1 {
+		t.Fatalf("first list should fill the snapshot once, miss delta=%v", got)
+	}
+	if got := hitCount() - beforeHit; got != 0 {
+		t.Fatalf("first list unexpectedly hit snapshot, hit delta=%v", got)
+	}
+	callList()
+	if got := hitCount() - beforeHit; got != 1 {
+		t.Fatalf("second list should reuse the snapshot, hit delta=%v", got)
+	}
+
+	childRequest := newRequestAs(fixture.reader, http.MethodGet, "/api/issues/child-progress", nil)
+	childRequest.Header.Set("X-Workspace-ID", fixture.ws)
+	childRecorder := httptest.NewRecorder()
+	testHandler.ChildIssueProgress(childRecorder, childRequest)
+	if childRecorder.Code != http.StatusOK {
+		t.Fatalf("cached ChildIssueProgress status = %d: %s", childRecorder.Code, childRecorder.Body.String())
+	}
+	var progress struct {
+		Progress []struct {
+			ParentIssueID string `json:"parent_issue_id"`
+			Total         int64  `json:"total"`
+			Done          int64  `json:"done"`
+		} `json:"progress"`
+	}
+	if err := json.Unmarshal(childRecorder.Body.Bytes(), &progress); err != nil {
+		t.Fatalf("decode ChildIssueProgress: %v", err)
+	}
+	if len(progress.Progress) != 1 || progress.Progress[0].ParentIssueID != parentID ||
+		progress.Progress[0].Total != 1 || progress.Progress[0].Done != 0 {
+		t.Fatalf("cached ChildIssueProgress = %+v", progress)
+	}
+	if got := hitCount() - beforeHit; got != 2 {
+		t.Fatalf("child progress should reuse the list snapshot, hit delta=%v", got)
+	}
+
+	// The cached snapshot must match the original live visibility CTE path.
+	uncached := *testHandler
+	uncached.FrequentReadCache = nil
+	fallbackRecorder := httptest.NewRecorder()
+	uncached.ChildIssueProgress(fallbackRecorder, childRequest.Clone(context.Background()))
+	if fallbackRecorder.Code != http.StatusOK {
+		t.Fatalf("fallback ChildIssueProgress status = %d: %s", fallbackRecorder.Code, fallbackRecorder.Body.String())
+	}
+	if fallbackRecorder.Body.String() != childRecorder.Body.String() {
+		t.Fatalf("cached child progress differs from inline path:\ncached:   %s\nfallback: %s", childRecorder.Body.String(), fallbackRecorder.Body.String())
+	}
+}

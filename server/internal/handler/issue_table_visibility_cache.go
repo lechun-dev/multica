@@ -98,19 +98,16 @@ func decodeIssueTableVisibleIDs(payload string) ([]pgtype.UUID, bool) {
 	return ids, true
 }
 
-// applyIssueTableVisibilityCache swaps the statement-local CTE for the cached
-// visible ids when they are available. The first caller in a cache window pays
-// one visibility evaluation and fills the cache; sibling requests reuse it.
-// Any cache failure leaves the original compiled SQL untouched.
-func (h *Handler) applyIssueTableVisibilityCache(r *http.Request, q issueTableSQL, userID string) issueTableSQL {
-	metrics := h.visibilityCacheMetrics()
-	started := time.Now()
-	resolved, result := h.resolveIssueTableVisibilityCache(r, q, userID)
-	if metrics != nil {
-		metrics.RecordLookup("visibility", "issue_visibility", result)
-		metrics.ObserveVisibilityResolution(result, time.Since(started))
+// applyIssueTableVisibilityCache swaps the statement-local CTE for the
+// workspace-wide visible issue ids when a snapshot is available. The first
+// caller in a cache window pays one visibility evaluation; list, table and
+// child-progress requests then reuse the same ids.
+func (h *Handler) applyIssueTableVisibilityCache(r *http.Request, q issueTableSQL, userID string, includeWorkspaceOwned bool) issueTableSQL {
+	ids, ok := h.issueVisibilitySnapshot(r, q.workspaceID, userID, includeWorkspaceOwned)
+	if !ok {
+		return q
 	}
-	return resolved
+	return issueTableSQLWithVisibleIDs(q, ids)
 }
 
 func (h *Handler) visibilityCacheMetrics() *obsmetrics.ReadCacheMetrics {
@@ -120,33 +117,49 @@ func (h *Handler) visibilityCacheMetrics() *obsmetrics.ReadCacheMetrics {
 	return h.FrequentReadCache.Metrics
 }
 
-// resolveIssueTableVisibilityCache returns the cache outcome label alongside
-// the compiled query: hit, miss (this caller ran the probe), shared (waited for
-// another caller's probe) or bypass (cache not applicable or unavailable).
-func (h *Handler) resolveIssueTableVisibilityCache(r *http.Request, q issueTableSQL, userID string) (issueTableSQL, string) {
+// issueVisibilitySnapshot returns the viewer's workspace-wide visible issue id
+// snapshot, independent of any list/table filter. Sharing one snapshot across
+// callers means a distinct filter no longer causes another visibility probe.
+func (h *Handler) issueVisibilitySnapshot(r *http.Request, workspaceID pgtype.UUID, userID string, includeWorkspaceOwned bool) ([]pgtype.UUID, bool) {
 	metrics := h.visibilityCacheMetrics()
-	if h.FrequentReadCache == nil || q.visibilityCTEs == "" || userID == "" {
-		return q, "bypass"
+	started := time.Now()
+	ids, result, ok := h.resolveIssueVisibilitySnapshot(r, workspaceID, userID, includeWorkspaceOwned)
+	if metrics != nil {
+		metrics.RecordLookup("visibility", "issue_visibility", result)
+		metrics.ObserveVisibilityResolution(result, time.Since(started))
+	}
+	return ids, ok
+}
+
+// resolveIssueVisibilitySnapshot returns the cache outcome label alongside the
+// ids: hit, miss (this caller ran the probe), shared (waited for another
+// caller's probe) or bypass (cache not applicable or unavailable).
+func (h *Handler) resolveIssueVisibilitySnapshot(r *http.Request, workspaceID pgtype.UUID, userID string, includeWorkspaceOwned bool) ([]pgtype.UUID, string, bool) {
+	metrics := h.visibilityCacheMetrics()
+	if h.FrequentReadCache == nil || userID == "" {
+		return nil, "bypass", false
 	}
 	ctx := r.Context()
-	workspace := util.UUIDToString(q.workspaceID)
+	workspace := util.UUIDToString(workspaceID)
 	generation, err := h.FrequentReadCache.generation(ctx, workspace)
 	if err != nil {
 		if metrics != nil {
 			metrics.RecordFallback("visibility", "issue_visibility", "generation_unavailable")
 		}
-		return q, "bypass"
+		return nil, "bypass", false
 	}
-	key := issueTableVisibilityCacheKey(h.FrequentReadCache, generation, workspace, userID, q.fingerprint+"|"+issueTableVisibilityRolloutKey(h))
+	// The owner toggle changes the visible id set, so it must be part of the
+	// key just like the rollout state. Unlike the old per-filter cache there is
+	// deliberately no query fingerprint in the key.
+	fingerprint := "base:" + strconv.FormatBool(includeWorkspaceOwned) + "|" + issueTableVisibilityRolloutKey(h)
+	key := issueTableVisibilityCacheKey(h.FrequentReadCache, generation, workspace, userID, fingerprint)
 	if payload, err := h.FrequentReadCache.read(ctx, key); err == nil {
 		if ids, ok := decodeIssueTableVisibleIDs(payload); ok {
-			return issueTableSQLWithVisibleIDs(q, ids), "hit"
+			return ids, "hit", true
 		}
 	}
-	// One table render fans the same visibility key out to many concurrent
-	// requests. Without coalescing, every one of them would miss before the
-	// first fills the cache and would rebuild the CTE in parallel. Singleflight
-	// makes exactly one caller pay for the load; the rest wait for its ids.
+	// One render fans the same snapshot out to many concurrent requests. A
+	// failed visibility probe must not let every waiting request repeat it.
 	probeRan := false
 	resultCh := h.FrequentReadCache.loads.DoChan(key+":ids", func() (any, error) {
 		probeRan = true
@@ -156,7 +169,7 @@ func (h *Handler) resolveIssueTableVisibilityCache(r *http.Request, q issueTable
 			}
 		}
 		probeStarted := time.Now()
-		ids, ttl, ok := h.loadIssueTableVisibleIDs(r, q, userID)
+		ids, ttl, ok := h.loadIssueVisibilitySnapshotIDs(r, workspaceID, userID, includeWorkspaceOwned)
 		if !ok {
 			if metrics != nil {
 				metrics.ObserveLoad("visibility", "issue_visibility", "error", time.Since(probeStarted))
@@ -173,7 +186,7 @@ func (h *Handler) resolveIssueTableVisibilityCache(r *http.Request, q issueTable
 				// describe a permission state that changed under this statement.
 				if current, err := h.FrequentReadCache.generation(ctx, workspace); err == nil && current == generation {
 					if err := h.FrequentReadCache.save(ctx, key, payload, ttl); err != nil {
-						slog.Warn("issue table visibility cache save failed", append(logger.RequestAttrs(r), "error", err)...)
+						slog.Warn("issue visibility cache save failed", append(logger.RequestAttrs(r), "error", err)...)
 						if metrics != nil {
 							metrics.RecordFallback("visibility", "issue_visibility", "store_error")
 						}
@@ -187,7 +200,7 @@ func (h *Handler) resolveIssueTableVisibilityCache(r *http.Request, q issueTable
 	})
 	select {
 	case <-ctx.Done():
-		return q, "bypass"
+		return nil, "bypass", false
 	case loaded := <-resultCh:
 		// DoChan sends only after the shared function returns, so this read is
 		// ordered after the probeRan write for whichever caller ran the probe.
@@ -196,13 +209,13 @@ func (h *Handler) resolveIssueTableVisibilityCache(r *http.Request, q issueTable
 			outcome = "miss"
 		}
 		if loaded.Err != nil {
-			return q, outcome
+			return nil, outcome, false
 		}
 		ids, ok := loaded.Val.([]pgtype.UUID)
 		if !ok {
-			return q, "bypass"
+			return nil, "bypass", false
 		}
-		return issueTableSQLWithVisibleIDs(q, ids), outcome
+		return ids, outcome, true
 	}
 }
 
@@ -259,26 +272,35 @@ func issueTableSQLWithVisibleIDs(q issueTableSQL, ids []pgtype.UUID) issueTableS
 
 var issueTablePlaceholderRe = regexp.MustCompile(`\$([0-9]+)`)
 
-// loadIssueTableVisibleIDs evaluates the compiled visibility CTE once and caps
-// its lifetime by the earliest timed grant, mirroring frequentReadExpiry. A
-// savepoint lets a failed cache probe roll back on its own: PostgreSQL aborts
-// an entire transaction after a statement error, and these callers run inside
-// the repeatable-read table snapshot.
-func (h *Handler) loadIssueTableVisibleIDs(r *http.Request, q issueTableSQL, userID string) ([]pgtype.UUID, time.Duration, bool) {
+// baseIssueVisibilityCTE evaluates the same visibility rules with no candidate
+// filter. The candidateWhere == "TRUE" path skips the direct-parent widening
+// because every issue is already a candidate, so this is a complete snapshot.
+func baseIssueVisibilityCTE(includeWorkspaceOwned bool) string {
+	return issueVisibilityDefs("$1", "$2", includeWorkspaceOwned, "TRUE", userOrganizationIDsSQL("$1", "$2"), listCandidateIDs)
+}
+
+// loadIssueVisibilitySnapshotIDs evaluates the full workspace snapshot once and
+// caps its lifetime by the earliest timed grant, mirroring frequentReadExpiry.
+// A savepoint lets a failed probe roll back on its own when the caller already
+// holds a repeatable-read transaction. List/child-progress call this before
+// opening their read transaction, where SAVEPOINT is unavailable; in that case
+// PostgreSQL is in autocommit mode and a failed statement cannot poison work.
+func (h *Handler) loadIssueVisibilitySnapshotIDs(r *http.Request, workspaceID pgtype.UUID, userID string, includeWorkspaceOwned bool) ([]pgtype.UUID, time.Duration, bool) {
 	ctx := r.Context()
-	const savepoint = "issue_table_visibility_cache"
-	if _, err := h.DB.Exec(ctx, "SAVEPOINT "+savepoint); err != nil {
-		return nil, 0, false
+	const savepoint = "issue_visibility_snapshot"
+	usesSavepoint := false
+	if _, err := h.DB.Exec(ctx, "SAVEPOINT "+savepoint); err == nil {
+		usesSavepoint = true
 	}
 	loaded := false
 	defer func() {
-		if !loaded {
+		if usesSavepoint && !loaded {
 			_, _ = h.DB.Exec(context.Background(), "ROLLBACK TO SAVEPOINT "+savepoint)
 		}
 	}()
-	rows, err := h.DB.Query(ctx, "WITH "+q.visibilityCTEs+" SELECT id FROM issue_auth_visible", q.args...)
+	rows, err := h.DB.Query(ctx, "WITH "+baseIssueVisibilityCTE(includeWorkspaceOwned)+" SELECT id FROM issue_auth_visible", workspaceID, parseUUID(userID))
 	if err != nil {
-		slog.Warn("issue table visibility cache probe failed", append(logger.RequestAttrs(r), "error", err)...)
+		slog.Warn("issue visibility snapshot probe failed", append(logger.RequestAttrs(r), "error", err)...)
 		return nil, 0, false
 	}
 	ids := make([]pgtype.UUID, 0, 64)
@@ -300,15 +322,17 @@ func (h *Handler) loadIssueTableVisibleIDs(r *http.Request, q issueTableSQL, use
 	ttl := issueTableVisibilityCacheTTL()
 	var expiry pgtype.Timestamptz
 	if err := h.DB.QueryRow(ctx, `SELECT min(expires_at) FROM projectauth_grant_constraints
-		WHERE workspace_id = $1 AND expires_at > $2`, q.workspaceID, started).Scan(&expiry); err != nil {
-		slog.Warn("issue table visibility expiry lookup failed", append(logger.RequestAttrs(r), "error", err)...)
+		WHERE workspace_id = $1 AND expires_at > $2`, workspaceID, started).Scan(&expiry); err != nil {
+		slog.Warn("issue visibility snapshot expiry lookup failed", append(logger.RequestAttrs(r), "error", err)...)
 		return nil, 0, false
 	}
 	if expiry.Valid {
 		ttl = min(ttl, time.Until(expiry.Time))
 	}
-	if _, err := h.DB.Exec(ctx, "RELEASE SAVEPOINT "+savepoint); err != nil {
-		return nil, 0, false
+	if usesSavepoint {
+		if _, err := h.DB.Exec(ctx, "RELEASE SAVEPOINT "+savepoint); err != nil {
+			return nil, 0, false
+		}
 	}
 	loaded = true
 	if ttl < 0 {

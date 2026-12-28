@@ -529,6 +529,7 @@ func (h *Handler) compileIssueTableQuery(w http.ResponseWriter, r *http.Request,
 	visibilityCTEs := ""
 	visibilityUserRef := ""
 	visibilityUserID := ""
+	visibilityIncludeOwned := false
 	archiveState, ok := parseIssueArchiveState(w, spec.Filters.ArchiveState)
 	if !ok {
 		return issueTableSQL{}, false
@@ -817,6 +818,7 @@ func (h *Handler) compileIssueTableQuery(w http.ResponseWriter, r *http.Request,
 
 	if visibilityUserRef != "" {
 		includeWorkspaceOwned := spec.Filters.IncludeWorkspaceOwned == nil || *spec.Filters.IncludeWorkspaceOwned
+		visibilityIncludeOwned = includeWorkspaceOwned
 		organizationSQL := h.organizationReadSQL(r, "$1", visibilityUserRef, addArg)
 		visibilityCTEs = issueVisibilityCandidateCTEDefsWithOrganizations("$1", visibilityUserRef, includeWorkspaceOwned, strings.Join(where, " AND "), organizationSQL)
 		where = append(where, "i.id IN (SELECT id FROM issue_auth_visible)")
@@ -833,7 +835,7 @@ func (h *Handler) compileIssueTableQuery(w http.ResponseWriter, r *http.Request,
 		// 2026-12-23 coder(lq): The same query is issued once per status
 		// branch plus facets. Reuse the visible id set within the existing
 		// frequent-read generation instead of rebuilding the CTE each time.
-		compiled = h.applyIssueTableVisibilityCache(r, compiled, visibilityUserID)
+		compiled = h.applyIssueTableVisibilityCache(r, compiled, visibilityUserID, visibilityIncludeOwned)
 	}
 	return compiled, true
 }

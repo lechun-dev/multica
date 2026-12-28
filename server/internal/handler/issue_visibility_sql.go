@@ -128,6 +128,25 @@ func terminalIssueStatusSetSQL(workspaceRef string) string {
 		  AND key NOT IN ('backlog', 'todo', 'in_progress', 'in_review', 'done', 'blocked', 'cancelled')`, workspaceRef)
 }
 
+// childIssueProgressVisibleIDsSQL is the cached-snapshot counterpart of
+// childIssueProgressAuthorizedSQL. The viewer's full visible id set has
+// already been computed (with the same ACL rules), so this only materializes
+// those ids and applies the progress aggregation.
+func childIssueProgressVisibleIDsSQL(idsRef string) string {
+	return fmt.Sprintf(`WITH issue_auth_visible AS MATERIALIZED (
+		SELECT unnest(%s::uuid[]) AS id
+	)
+	SELECT i.parent_issue_id,
+		COUNT(*)::bigint AS total,
+		COUNT(*) FILTER (WHERE i.status IN (%s))::bigint AS done
+	FROM issue i
+	JOIN issue_auth_visible child_visible ON child_visible.id = i.id
+	JOIN issue_auth_visible parent_visible ON parent_visible.id = i.parent_issue_id
+	WHERE i.workspace_id = $1
+	  AND i.archived_at IS NULL
+	GROUP BY i.parent_issue_id`, idsRef, terminalIssueStatusSetSQL("$1"))
+}
+
 func childIssueProgressAuthorizedSQL(includeWorkspaceOwned bool, organizationSource ...string) string {
 	// 2026-12-14 coder(lq): Only active children contribute progress. Keep
 	// their parents even when archived; the shared ACL builder also retains

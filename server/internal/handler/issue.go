@@ -1654,6 +1654,7 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	// Build dynamic SQL — same approach as ListGroupedIssues.
 	visibilityCTEs := ""
 	visibilityUserRef := ""
+	visibilityUserID := ""
 	where := []string{"i.workspace_id = $1"}
 	where = appendIssueArchivePredicate(where, archiveState, "i")
 	args := []any{wsUUID}
@@ -1668,6 +1669,7 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		visibilityUserRef = addArg(userID)
+		visibilityUserID = userID
 	}
 
 	if len(statusCategoriesFilter) > 0 {
@@ -1838,6 +1840,8 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	}
 
 	narrowPositionPage := false
+	snapshotWhereSQL := ""
+	snapshotApplied := false
 	if visibilityUserRef != "" && !missionAgentOwnerRead(r) {
 		narrowPositionPage = includeTotal && sortCol == "position"
 		includeWorkspaceOwned := r.URL.Query().Get("include_workspace_owned") != "false"
@@ -1848,8 +1852,32 @@ func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 		}
 		visibilityCTEs = "WITH " + issueVisibilityDefs("$1", visibilityUserRef, includeWorkspaceOwned, strings.Join(where, " AND "), organizationSQL, mode)
 		where = append(where, "i.id IN (SELECT id FROM issue_auth_visible)")
+
+		// Use the same workspace-wide visible id snapshot as the table reads.
+		// It is independent of the list filter, so filtered and unfiltered
+		// requests share one cache entry. The filtered CTE built above remains
+		// the exact fallback whenever the cache is unavailable.
+		q := issueTableSQL{
+			where:          strings.Join(where, " AND "),
+			args:           args,
+			workspaceID:    wsUUID,
+			visibilityCTEs: strings.TrimPrefix(visibilityCTEs, "WITH "),
+		}
+		if resolved := h.applyIssueTableVisibilityCache(r, q, visibilityUserID, includeWorkspaceOwned); resolved.visibilityCTEs == "" {
+			snapshotApplied = true
+			snapshotWhereSQL = resolved.where
+			args = resolved.args
+			visibilityCTEs = ""
+			// The filtered candidate CTE is gone. Let the normal issue query
+			// evaluate the filters and COUNT(*) OVER() instead of aliasing
+			// issue_auth_visible, which no longer exists in this statement.
+			narrowPositionPage = false
+		}
 	}
 	whereSql := strings.Join(where, " AND ")
+	if snapshotApplied {
+		whereSql = snapshotWhereSQL
+	}
 	filterArgCount := len(args)
 
 	// Build ORDER BY clause.
@@ -3001,12 +3029,19 @@ func (h *Handler) ChildIssueProgress(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		includeWorkspaceOwned := r.URL.Query().Get("include_workspace_owned") != "false"
-		args := []any{wsUUID, userID}
-		addArg := func(value any) string {
-			args = append(args, value)
-			return fmt.Sprintf("$%d", len(args))
+		var args []any
+		var query string
+		if ids, ok := h.issueVisibilitySnapshot(r, wsUUID, userID, includeWorkspaceOwned); ok {
+			args = []any{wsUUID, ids}
+			query = childIssueProgressVisibleIDsSQL("$2")
+		} else {
+			args = []any{wsUUID, userID}
+			addArg := func(value any) string {
+				args = append(args, value)
+				return fmt.Sprintf("$%d", len(args))
+			}
+			query = childIssueProgressAuthorizedSQL(includeWorkspaceOwned, h.organizationReadSQL(r, "$1", "$2", addArg))
 		}
-		query := childIssueProgressAuthorizedSQL(includeWorkspaceOwned, h.organizationReadSQL(r, "$1", "$2", addArg))
 		tx, err := beginReadWithoutJIT(r.Context(), h.TxStarter)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to get child issue progress")
