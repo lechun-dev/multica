@@ -1366,6 +1366,12 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	h.FrequentReadCache = handler.NewFrequentReadCache(rdb, signupConfig.PublicURL)
 	h.FrequentReadCache.Metrics = opts.ReadCacheMetrics
 	bus.SubscribeAll(h.FrequentReadCache.Observe)
+	// Presence polling needs its own generation: task transitions must
+	// invalidate this response cache, while issue-list caches must not be
+	// flushed by every task progress event.
+	h.AgentTaskSnapshotReadCache = handler.NewFrequentReadCache(rdb, signupConfig.PublicURL+":agent-task-snapshot")
+	h.AgentTaskSnapshotReadCache.Metrics = opts.ReadCacheMetrics
+	bus.SubscribeAll(h.AgentTaskSnapshotReadCache.ObserveAgentTaskSnapshot)
 	h.OrganizationReadCache = handler.NewOrganizationReadCache(rdb, signupConfig.PublicURL)
 	h.OrganizationReadCache.Metrics = opts.ReadCacheMetrics
 	bus.SubscribeAll(h.OrganizationReadCache.Observe)
@@ -2344,7 +2350,11 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 
 			// Agents
 			r.Route("/api/agents", func(r chi.Router) {
-				r.Get("/", h.ListAgents)
+				// The front-end reads the agent directory (profiles plus skills
+				// and runtime availability) very frequently. Reuse the same
+				// short-lived frequent-read generation as issue lists; agent
+				// mutations and agent:* events invalidate it.
+				r.Get("/", h.CacheFrequentRead(h.ListAgents))
 				// 2026-12-23 coder(lq): CLI name resolution only needs id/name;
 				// keep it off the full profile/skills/availability projection.
 				r.Get("/lookup", h.ListAgentLookup)
@@ -2489,7 +2499,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 
 			// Workspace-wide agent task snapshot for presence derivation:
 			// every active task + each agent's most recent terminal task.
-			r.Get("/api/agent-task-snapshot", h.ListWorkspaceAgentTaskSnapshot)
+			r.Get("/api/agent-task-snapshot", h.CacheAgentTaskSnapshotRead(h.ListWorkspaceAgentTaskSnapshot))
 			r.Get("/api/issue-wakeup-summaries", h.ListWorkspaceWakeupSummaries)
 			r.Get("/api/issue-wakeups", h.ListWorkspaceWakeups)
 

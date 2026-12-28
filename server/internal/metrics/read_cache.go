@@ -44,7 +44,7 @@ func boundedCacheLabel(value string, allowed ...string) string {
 	return "other"
 }
 func cacheEndpointLabel(value string) string {
-	return boundedCacheLabel(value, "issues", "query", "table_rows", "table_groups", "table_facets", "child_progress", "unread_count", "unread_summary", "effective_access", "access_control", "issue_grants", "project_grants", "project_roles", "task_roles", "issue_visibility")
+	return boundedCacheLabel(value, "issues", "query", "table_rows", "table_groups", "table_facets", "child_progress", "unread_count", "unread_summary", "effective_access", "access_control", "issue_grants", "project_grants", "project_roles", "task_roles", "issue_visibility", "agents", "agent_task_snapshot")
 }
 func (m *ReadCacheMetrics) RecordLookup(cache, endpoint, result string) {
 	if m != nil {

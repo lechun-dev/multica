@@ -258,6 +258,7 @@ type Handler struct {
 	MembershipCache              *auth.MembershipCache
 	AgentMetricsCache            *AgentMetricsCache
 	FrequentReadCache            *FrequentReadCache
+	AgentTaskSnapshotReadCache   *FrequentReadCache
 	OrganizationReadCache        *OrganizationReadCache
 	PermissionReadCache          *PermissionReadCache
 	WebhookRateLimiter           WebhookRateLimiter

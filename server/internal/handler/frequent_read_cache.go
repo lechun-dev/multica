@@ -147,7 +147,7 @@ func (c *FrequentReadCache) writeCacheGeneration(key, scope, reason string, ttl 
 }
 
 func (c *FrequentReadCache) Observe(e events.Event) {
-	for _, prefix := range []string{"issue:", "project:", "member:", "workspace:", "inbox:", "organization:", "projectauth:", "permission:"} {
+	for _, prefix := range []string{"issue:", "project:", "member:", "workspace:", "inbox:", "organization:", "projectauth:", "permission:", "agent:"} {
 		if strings.HasPrefix(e.Type, prefix) {
 			c.invalidate(e.WorkspaceID, strings.TrimSuffix(prefix, ":"))
 			return
@@ -171,14 +171,29 @@ func (c *FrequentReadCache) MutationMiddleware(next http.Handler) http.Handler {
 }
 
 func (h *Handler) FrequentReadMutationMiddleware(next http.Handler) http.Handler {
-	return h.FrequentReadCache.mutationMiddleware(next, h.resolveWorkspaceID)
+	next = h.FrequentReadCache.mutationMiddleware(next, h.resolveWorkspaceID)
+	if h.AgentTaskSnapshotReadCache != nil {
+		next = h.AgentTaskSnapshotReadCache.mutationMiddleware(next, h.resolveWorkspaceID)
+	}
+	return next
+}
+
+// ObserveAgentTaskSnapshot invalidates the dedicated presence snapshot cache on
+// task transitions (and on the ordinary agent/issue/permission events). A
+// separate cache keeps task:progress traffic from flushing unrelated lists.
+func (c *FrequentReadCache) ObserveAgentTaskSnapshot(e events.Event) {
+	if strings.HasPrefix(e.Type, "task:") {
+		c.invalidate(e.WorkspaceID, "unknown")
+		return
+	}
+	c.Observe(e)
 }
 
 func (c *FrequentReadCache) mutationMiddleware(next http.Handler, resolve func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		relevant := false
-		for _, prefix := range []string{"/api/issues", "/api/inbox", "/api/projects", "/api/workspaces", "/api/project-permission-roles", "/api/task-permission-roles"} {
+		for _, prefix := range []string{"/api/issues", "/api/inbox", "/api/projects", "/api/workspaces", "/api/project-permission-roles", "/api/task-permission-roles", "/api/agents"} {
 			relevant = relevant || path == prefix || strings.HasPrefix(path, prefix+"/")
 		}
 		readPost := r.Method == http.MethodPost && (strings.HasPrefix(path, "/api/issues/table/") || path == "/api/issues/query")
@@ -257,6 +272,10 @@ func readCacheEndpoint(path string) string {
 		return "table_facets"
 	case "/api/issues/child-progress":
 		return "child_progress"
+	case "/api/agents":
+		return "agents"
+	case "/api/agent-task-snapshot":
+		return "agent_task_snapshot"
 	case "/api/inbox/unread-count":
 		return "unread_count"
 	case "/api/inbox/unread-summary":
@@ -268,6 +287,10 @@ func readCacheEndpoint(path string) string {
 
 func (h *Handler) CacheFrequentRead(next http.HandlerFunc) http.HandlerFunc {
 	return h.cacheReadResponse(next, h.FrequentReadCache, "response", nil)
+}
+
+func (h *Handler) CacheAgentTaskSnapshotRead(next http.HandlerFunc) http.HandlerFunc {
+	return h.cacheReadResponse(next, h.AgentTaskSnapshotReadCache, "response", nil)
 }
 
 // 2026-10-09 coder(lq): Permission responses reuse the bounded response store,

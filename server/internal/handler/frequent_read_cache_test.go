@@ -87,6 +87,45 @@ func TestFrequentReadCacheIsolationTTLAndInvalidation(t *testing.T) {
 	if calls != 7 {
 		t.Fatal("mutation did not invalidate entry")
 	}
+	cache.Observe(events.Event{Type: "agent:updated", WorkspaceID: "ws-a"})
+	runFrequentCache(cached, frequentCacheRequest("reader-a", "ws-a", "?limit=1", `{}`))
+	if calls != 8 {
+		t.Fatal("agent mutation did not invalidate entry")
+	}
+}
+
+func TestListAgentsUsesFrequentReadCache(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	h := *testHandler
+	h.FrequentReadCache = NewFrequentReadCache(nil, t.Name())
+	metrics := obsmetrics.NewReadCacheMetrics()
+	h.FrequentReadCache.Metrics = metrics
+	listAgents := h.CacheFrequentRead(h.ListAgents)
+
+	call := func() *httptest.ResponseRecorder {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		listAgents(recorder, newRequest(http.MethodGet, "/api/agents", nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("cached ListAgents status=%d: %s", recorder.Code, recorder.Body.String())
+		}
+		return recorder
+	}
+	first := call()
+	second := call()
+	if first.Body.String() != second.Body.String() {
+		t.Fatal("cached ListAgents response differs from the live response")
+	}
+	if got := promtest.ToFloat64(metrics.Requests.WithLabelValues("response", "agents", "hit")); got != 1 {
+		t.Fatalf("ListAgents response cache hits = %v, want 1", got)
+	}
+	h.FrequentReadCache.Observe(events.Event{Type: "agent:updated", WorkspaceID: testWorkspaceID})
+	call()
+	if got := promtest.ToFloat64(metrics.Requests.WithLabelValues("response", "agents", "hit")); got != 1 {
+		t.Fatalf("agent event did not invalidate ListAgents cache: hits = %v", got)
+	}
 }
 
 func TestFrequentReadCacheCoalescesConcurrentMisses(t *testing.T) {
@@ -545,5 +584,34 @@ func TestFrequentReadCacheDatabaseOrganizationRevocation(t *testing.T) {
 	actual, live := read(true), read(false)
 	if actual.Total >= before.Total || !reflect.DeepEqual(actual, live) {
 		t.Fatalf("revocation drift: before=%d cached=%d live=%d", before.Total, actual.Total, live.Total)
+	}
+}
+
+func TestAgentTaskSnapshotCacheUsesTaskInvalidation(t *testing.T) {
+	cache := NewFrequentReadCache(nil, t.Name())
+	h := &Handler{AgentTaskSnapshotReadCache: cache}
+	calls := 0
+	cached := h.CacheAgentTaskSnapshotRead(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"load":%d}`, calls)
+	})
+	call := func() *httptest.ResponseRecorder {
+		return runFrequentCache(cached, newRequest(http.MethodGet, "/api/agent-task-snapshot", nil))
+	}
+	first := call()
+	second := call()
+	if calls != 1 || first.Body.String() != second.Body.String() {
+		t.Fatal("identical agent task snapshot request missed cache")
+	}
+	cache.ObserveAgentTaskSnapshot(events.Event{Type: "task:progress", WorkspaceID: testWorkspaceID})
+	call()
+	if calls != 2 {
+		t.Fatal("task event did not invalidate the task snapshot cache")
+	}
+	cache.ObserveAgentTaskSnapshot(events.Event{Type: "agent:updated", WorkspaceID: testWorkspaceID})
+	call()
+	if calls != 3 {
+		t.Fatal("agent event did not invalidate the task snapshot cache")
 	}
 }
