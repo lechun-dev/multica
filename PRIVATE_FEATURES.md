@@ -51,6 +51,13 @@ private integration branch.
 
 ### 2026-12-31
 
+Keep release tag sync separate from the main mirror. The workflow in
+`.github/workflows/sync-gitlab-tags.yml` copies a newly created stable or
+Beta tag from GitHub to GitLab only after both main branches contain its
+commit. Preserve the original tag object. Verify lightweight and annotated
+tags, repeat delivery and rejection of conflicting tags. Never force a push
+or propagate deletions. GitLab notifies AMS for the configured platforms.
+
 MissionOS shows the full AMS preview tag in the desktop version and update
 settings when its numeric part matches the installed package. Mark preview
 builds explicitly and keep the native package version numeric. Preserve
