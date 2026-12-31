@@ -49,6 +49,14 @@ private integration branch.
 
 ## Private change register
 
+### 2026-12-31
+
+MissionOS shows the full AMS preview tag in the desktop version and update
+settings when its numeric part matches the installed package. Mark preview
+builds explicitly and keep the native package version numeric. Preserve
+GitHub versions and stable builds. See `app-version.test.ts`,
+`updates-settings-tab.test.tsx` and `ams-provider.test.ts`.
+
 ### 2026-12-23
 
 Reuse the issue-table visibility set across the independent status-branch, facet and group reads. The first request in its configurable visibility TTL (default 5m) caches the concrete visible issue ids; sibling reads bind them as a uuid array instead of rebuilding `issue_auth_visible`. Concurrent misses for the same key coalesce through singleflight so one probe fills the cache for the whole render instead of every request rebuilding the CTE in parallel. The key includes workspace, viewer, compiled fingerprint and rollout state, the TTL is capped by the earliest expiring grant, and a savepoint lets any cache probe fail back to the original statement-local CTE. Timed-grant expiry and permission/generation invalidation preserve the existing authorization boundary. Expose hit/miss/shared/bypass counters, leader-probe duration and per-request visibility-resolution duration under `multica_read_cache_*` so the hit rate and latency comparison are measurable; see PERFORMANCE.md. See `TestIssueTableVisibilityCacheMatchesInlinePredicate`, `TestIssueTableViewCacheKeySeparatesViewersAndRollout` and `TestIssueTableVisibilityCacheCoalescesConcurrentMisses`.
