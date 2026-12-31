@@ -131,6 +131,7 @@ export function UpdatesSettingsTab() {
         <SettingsRow label={t(($) => $.desktop.updates.current_version)}>
           <span className="font-mono text-caption text-muted-foreground">
             v{currentVersion}
+            {/-(beta|rc)\.\d+$/.test(currentVersion) && " · " + t(($) => $.desktop.updates.prerelease)}
           </span>
         </SettingsRow>
 

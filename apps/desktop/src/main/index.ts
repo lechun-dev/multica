@@ -644,6 +644,9 @@ if (!gotTheLock) {
   if (coldStartDeepLink) handleDeepLink(coldStartDeepLink);
 
   app.whenReady().then(async () => {
+    if (app.isPackaged && getAppVersion() !== app.getVersion()) {
+      app.setAboutPanelOptions({ applicationVersion: "v" + getAppVersion(), version: "" });
+    }
     const viteEnv = import.meta.env as ImportMetaEnv & {
       readonly VITE_API_URL?: string;
       readonly VITE_WS_URL?: string;

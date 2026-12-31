@@ -17,6 +17,7 @@ const translations = {
       title: "Updates",
       description: "Update preferences",
       current_version: "Current version",
+      prerelease: "Pre-release",
       changelog_title: "Changelog",
       changelog_description: "See what changed",
       view_changelog: "View changelog",
@@ -113,6 +114,16 @@ describe("UpdatesSettingsTab", () => {
   let updateProgress: (progress: { percent: number }) => void;
   let updateDownloaded: (info: { version: string }) => void;
   let updateError: (error: { message: string }) => void;
+
+  it("shows the full preview tag once and links to its release", () => {
+    Object.assign(window.desktopAPI.appInfo, { version: "0.5.38-beta.1" });
+    render(<UpdatesSettingsTab />);
+    expect(screen.getByText("v0.5.38-beta.1 · Pre-release")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View changelog" }));
+    expect(mocks.openExternal).toHaveBeenCalledWith(
+      "https://mission.example/changelog#release-0-5-38-beta-1",
+    );
+  });
 
   it("opens the changelog for the installed version", () => {
     render(<UpdatesSettingsTab />);

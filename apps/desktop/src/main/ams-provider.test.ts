@@ -48,3 +48,10 @@ it.each([{url:url+"&Signature=x"},{url:url+"&Expires=42"},{url:url.replace("4102
   {tag:"v2.0.0-rc.8",version:"2.0.0-rc.8"},{tag:"v2.0.0",version:"2.0.0"}])("refuses invalid metadata %j",async override=>{
   await expect(checkAms(config,config.target,async()=>Response.json({...data,...override}))).rejects.toThrow();
 });
+
+it("accepts Beta after increasing the RC patch, but never downgrades", async () => {
+  const check = (version: string) => checkAms(config, config.target, async () =>
+    Response.json({ ...data, tag: "v" + version, version }));
+  await expect(check("2.0.1-beta.1")).resolves.toMatchObject({ version: "2.0.1-beta.1" });
+  await expect(check("2.0.0-beta.1")).rejects.toThrow("Invalid AMS update manifest");
+});

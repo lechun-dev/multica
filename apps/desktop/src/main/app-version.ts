@@ -1,11 +1,19 @@
 import { app } from "electron";
 import { execFileSync } from "node:child_process";
 
+declare const __AMS_UPDATE__: { tag: string; channel: string } | null;
+
+// Keep the native package version numeric. UI callers add the leading v.
+export function displayVersion(base: string, release: typeof __AMS_UPDATE__) {
+  const match = release?.tag.match(/^v(\d+\.\d+\.\d+)-(?:beta|rc)\.[1-9]\d*$/);
+  return release?.channel === "prerelease" && match?.[1] === base
+    ? release.tag.slice(1)
+    : base;
+}
+
 /**
- * Resolve the running app version. In packaged builds this is the value
- * `electron-builder` baked into package.json via `extraMetadata.version`
- * (driven by `git describe` — see `apps/desktop/scripts/package.mjs`), so
- * `app.getVersion()` matches the GitHub Release tag exactly.
+ * GitHub builds already carry the full version. AMS builds store the release
+ * tag separately from the numeric version required by native packaging.
  *
  * In dev (`pnpm dev:desktop`) `app.getVersion()` only sees the static
  * `apps/desktop/package.json` value, which is "0.1.0" and never bumped —
@@ -17,7 +25,7 @@ import { execFileSync } from "node:child_process";
  */
 export function getAppVersion(): string {
   if (app.isPackaged) {
-    return app.getVersion();
+    return displayVersion(app.getVersion(), typeof __AMS_UPDATE__ === "undefined" ? null : __AMS_UPDATE__);
   }
   try {
     // argv array, not a shell string: the `v[0-9]*` match pattern must reach

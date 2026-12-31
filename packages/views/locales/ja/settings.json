@@ -1288,6 +1288,7 @@
     },
     "updates": {
       "title": "アップデート",
+      "prerelease": "プレリリース版",
       "current_version": "現在のバージョン",
       "changelog_title": "変更履歴",
       "changelog_description": "このバージョンの新機能、改善点、修正内容を確認します。",

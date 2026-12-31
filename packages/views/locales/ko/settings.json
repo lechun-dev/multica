@@ -1029,6 +1029,7 @@
     },
     "updates": {
       "title": "업데이트",
+      "prerelease": "사전 출시 버전",
       "current_version": "현재 버전",
       "changelog_title": "변경 로그",
       "changelog_description": "이 버전의 새 기능, 개선 사항 및 수정 내용을 확인합니다.",

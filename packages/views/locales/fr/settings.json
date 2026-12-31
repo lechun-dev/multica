@@ -1183,6 +1183,7 @@
     },
     "updates": {
       "title": "Mises à jour",
+      "prerelease": "Préversion",
       "current_version": "Version actuelle",
       "automatic_updates_title": "Mises à jour automatiques en arrière-plan",
       "automatic_updates_description": "Vérifier peu après le lancement puis toutes les heures, et télécharger les mises à jour disponibles en arrière-plan.",

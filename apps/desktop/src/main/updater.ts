@@ -344,8 +344,8 @@ export function setupAutoUpdater(
         type: "info",
         message: zh ? "发现新版本" : "Update available",
         detail: [
-          (zh ? "当前版本 " : "Installed ") + autoUpdater.currentVersion.version,
-          (zh ? "最新版本 " : "Available ") + info.version + " · " + size + " MiB",
+          (zh ? "当前版本 v" : "Installed v") + autoUpdater.currentVersion.version,
+          (zh ? "最新版本 v" : "Available v") + info.version + " · " + size + " MiB",
           notes,
         ].join("\n"),
         buttons: zh ? ["立即下载", "稍后提醒"] : ["Download now", "Remind me later"],
