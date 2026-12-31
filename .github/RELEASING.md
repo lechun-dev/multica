@@ -186,3 +186,16 @@ unresolved reachable vulnerability.
 
 Every Go binary retains its compiler version in the standard Go build metadata;
 use `go version -m <binary>` when auditing a downloaded release artifact.
+
+## AMS desktop tag sync
+
+Push a new `vX.Y.Z-beta.N` or `vX.Y.Z` tag from a reviewed commit on GitHub
+`main`. **Sync release tag to GitLab** waits for the main mirror and copies the
+original tag object using the existing sync environment. Its token needs permission
+to create protected version tags. If sync fails, check the mirror and permissions
+and rerun the failed job. Never replace a conflicting tag.
+
+For enabled projects, AMS receives the GitLab tag and builds the selected
+platforms. Check the AMS automatic build status and build history separately
+from GitHub Release jobs. Existing tags, RC tags and branch pushes do not start
+new AMS builds. The independent GitHub Desktop release remains manual.

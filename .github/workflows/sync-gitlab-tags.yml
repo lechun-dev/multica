@@ -1,0 +1,87 @@
+name: Sync release tag to GitLab
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: gitlab-release-tag-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ github.repository == 'lechun-dev/multica' && github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: gitlab-main-sync
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_CONFIG_NOSYSTEM: "1"
+      GIT_CONFIG_GLOBAL: /dev/null
+    steps:
+      - name: Verify the original tag and its ancestry without executing repository code
+        id: source
+        shell: bash
+        env:
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || exit 0
+          git init --quiet --bare "$RUNNER_TEMP/source.git"
+          cd "$RUNNER_TEMP/source.git"
+          git fetch -q --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            refs/heads/main:refs/heads/main "$GITHUB_REF:$GITHUB_REF"
+          object=$(git rev-parse "$GITHUB_REF")
+          commit=$(git rev-parse "$GITHUB_REF^{commit}")
+          [[ "$AFTER" == "$object" || "$AFTER" == "$commit" ]]
+          [[ "$GITHUB_SHA" == "$object" || "$GITHUB_SHA" == "$commit" ]]
+          git merge-base --is-ancestor "$commit" refs/heads/main
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the main mirror and copy exactly one immutable tag
+        if: steps.source.outputs.verified == 'true'
+        shell: bash
+        env:
+          TARGET_URL: ${{ secrets.SYNC_REPOSITORY_URL }}
+          SYNC_TOKEN: ${{ secrets.SYNC_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source.git"
+          [[ "$TARGET_URL" == "https://gitlab.lechun.cc/lechun/backend/multica.git" ]]
+          : "${SYNC_TOKEN:?Missing environment write token}"
+          target_git() {
+            git -c http.followRedirects=false -c credential.helper= \
+              -c 'credential.helper=!f() { if test "$1" = get; then printf "username=oauth2\npassword=%s\n" "$SYNC_TOKEN"; fi; }; f' \
+              "$@" 2>/dev/null
+          }
+          commit=$(git rev-parse "$GITHUB_REF^{commit}")
+          object=$(git rev-parse "$GITHUB_REF")
+          for attempt in {1..30}; do
+            target_git fetch -q --no-tags "$TARGET_URL" refs/heads/main
+            git merge-base --is-ancestor "$commit" FETCH_HEAD && break
+            sleep 10
+          done
+          git merge-base --is-ancestor "$commit" FETCH_HEAD || {
+            echo "::error::Destination main does not contain the tagged commit."
+            exit 1
+          }
+          current=$(git ls-remote --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_REF" | cut -f1)
+          [[ "$current" == "$object" ]]
+          read_tag() {
+            target_git ls-remote --refs "$TARGET_URL" "$GITHUB_REF" | cut -f1
+          }
+          previous=$(read_tag)
+          if [[ -z "$previous" ]]; then
+            target_git push --quiet --no-follow-tags "$TARGET_URL" "$GITHUB_REF:$GITHUB_REF" >/dev/null || {
+              echo "::error::Tag push rejected. Check protected tag permissions."
+              exit 1
+            }
+          elif [[ "$previous" != "$object" ]]; then
+            echo "::error::A different destination tag exists. Refusing to overwrite it."
+            exit 1
+          fi
+          verified=$(read_tag)
+          [[ "$verified" == "$object" ]]
+          echo "Verified release tag at $commit"
